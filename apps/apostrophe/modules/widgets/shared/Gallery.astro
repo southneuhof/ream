@@ -1,0 +1,112 @@
+---
+import Heading from '../../../../site/src/hkr/Heading.astro'
+import Media from '../../../../site/src/hkr/Media.astro'
+import { asset, background, linkFor } from '../../../../site/src/hkr/links.js'
+
+const link = linkFor(Astro)
+
+const { widget } = Astro.props
+const type = widget.type
+const items: any[] = widget.items ?? []
+const popup = asset(widget.image)
+const href = link(widget.link)
+const isEdit = !!Astro.url.searchParams.get('aposEdit')
+const ratio = widget.preserveAspect ? '16 / 9' : undefined
+---
+{type === 'popup-banner' ? (
+  <section data-hkr-section={type} class="hkr-popup-anchor">
+    {popup && (
+      isEdit ? (
+        <div class="hkr-popup-editor"><img src={popup} alt="Pop-up Banner" /> <p>Pop-up Banner</p></div>
+      ) : (
+        <dialog class="hkr-popup" data-hkr-popup={widget._id} data-show-once={!!widget.showOnce} aria-label="Pop-up Banner">
+          <button type="button" data-close-dialog aria-label="Tutup"><i class="ri-close-line" aria-hidden="true"></i></button>
+          {href ? <a href={href} target="_blank" rel="noopener noreferrer"><img src={popup} alt="Pop-up Banner" /></a> : <img src={popup} alt="Pop-up Banner" />}
+        </dialog>
+      )
+    )}
+  </section>
+) : type === 'project-categories' ? (
+  <section data-hkr-section={type} class="hkr-business-categories" aria-label="Kategori bisnis">
+    {items.map((item, index) => (
+      <a class="hkr-business-category" href={link(item.link)} data-active={index === 0 ? 'true' : undefined}
+        style={`background-image: linear-gradient(rgba(0,0,0,.16), rgba(0,0,0,.16)), linear-gradient(to top, rgba(0,0,0,.16), transparent 30%), ${background(item.image)}`}>
+        <h2>{item.title}</h2><p>{item.description}</p>
+        <span>Lihat Selengkapnya <i class="ri-arrow-right-up-line" aria-hidden="true"></i></span>
+      </a>
+    ))}
+  </section>
+) : type === 'testimonials' ? (
+  <section class="flex flex-col gap-lg max-w-screen-xl mx-auto px-6 lg:px-12 py-6 lg:py-12 w-full" data-hkr-section={type}>
+    <Heading {widget} align="center" />
+    <div class="hkr-testimonials flex flex-wrap justify-center gap-base">
+      {items.map(item => (
+        <div class="relative w-full flex flex-col gap-6 justify-between p-8 rounded-sm outline outline-outline-variant">
+          {item.body ? <div class="rtf-content m-base" set:html={item.body} /> : <p class="rtf-content m-base">{item.description}</p>}
+          <div class="flex items-center gap-base">
+            {asset(item.image) ? <Media value={item.image} label="" class="hkr-testimonial-photo rounded-full object-cover aspect-square" /> :
+              <span class="hkr-testimonial-photo bg-gray-200 text-gray-500 rounded-full grid place-items-center aspect-square" aria-hidden="true">
+                <i class="ri-user-fill text-xl"></i>
+              </span>}
+            <div><p>{item.title}</p>{item.subtitle && <p class="text-sm text-outline">{item.subtitle}</p>}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  </section>
+) : (
+  <section class="flex flex-col gap-8 py-6 lg:py-12 w-full" data-hkr-section={type} data-hkr-carousel>
+    <div class="w-full max-w-screen-xl mx-auto px-6 lg:px-12"><Heading {widget} align="center" /></div>
+    {items.length > 0 && (
+      <>
+        {widget.namedTabs && <div class="hkr-tabs overflow-auto" aria-label="Pilihan slide">
+          {items.map((item, index) => <button type="button" data-carousel-select={index} aria-pressed={index === 0}>{item.title || index + 1}</button>)}
+        </div>}
+        <div class="hkr-carousel-layout" data-carousel-layout={widget.timeline ? 'timeline' : 'photo'} data-navigation={widget.navigation}>
+          <div class="hkr-carousel-strip" data-carousel-track style={ratio ? `--hkr-carousel-ratio:${ratio}` : undefined}>
+            {items.map((item, index) => (
+              <article data-carousel-slide class:list={['hkr-carousel-item', widget.timeline && 'hkr-timeline-item']}>
+                {widget.timeline ? (
+                  <div class="hkr-timeline-track" data-start={index === 0} data-end={index === items.length - 1}>
+                    <div class="hkr-timeline-dot" aria-hidden="true"></div>
+                    {item.subtitle && <p>{item.subtitle}</p>}
+                    <div class="hkr-timeline-copy">
+                      <Media value={item.image} label={item.title || ''} class="w-full object-cover object-center rounded-sm" />
+                      {item.title && <h3 class="text-lg font-bold">{item.title}</h3>}
+                      {item.description && <p class="text-sm text-outline">{item.description}</p>}
+                    </div>
+                  </div>
+                ) : (
+                  <div class="hkr-carousel-picture">
+                    <Media value={item.image} label={item.title || ''} class="absolute inset-0 w-full h-full object-cover object-center" />
+                    {(item.title || item.subtitle || item.description || link(item.link)) && (
+                      <div class="hkr-carousel-caption">
+                        <div class="flex flex-col gap-xs">
+                          {item.title && <h3 class="text-2xl md:text-3xl font-bold">{item.title}</h3>}
+                          {item.subtitle && <p class="font-semibold text-xl">{item.subtitle}</p>}
+                        </div>
+                        <div class="flex flex-col gap-sm">
+                          {item.description && <p class="text-sm md:text-base">{item.description}</p>}
+                          {link(item.link) && <a href={link(item.link)} class="underline text-sm">Lihat Selengkapnya</a>}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+          {items.length > 1 && <div class="hkr-carousel-controls" aria-label="Navigasi slide">
+            <button type="button" data-carousel-step="-1" aria-label="Sebelumnya"><i class="ri-arrow-left-s-line" aria-hidden="true"></i></button>
+            {widget.navigation !== 'center' && <div class="hkr-carousel-dots">
+              {items.map((_, index) => (
+                <button type="button" data-carousel-select={index} aria-pressed={index === 0} aria-label={`Slide ${index + 1}`}></button>
+              ))}
+            </div>}
+            <button type="button" data-carousel-step="1" aria-label="Berikutnya"><i class="ri-arrow-right-s-line" aria-hidden="true"></i></button>
+          </div>}
+        </div>
+      </>
+    )}
+  </section>
+)}

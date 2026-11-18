@@ -1,0 +1,47 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import Login from './views/Login.vue'
+import Pages from './views/Pages.vue'
+import Record from './views/Record.vue'
+import AuthenticatedLayout from './layouts/AuthenticatedLayout.vue'
+import PublicLayout from './layouts/PublicLayout.vue'
+import { allows, refreshSession, session, sessionError } from './session'
+import { masterEntries, masterPermission } from './master-data'
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    {
+      path: '/login',
+      component: PublicLayout,
+      children: [{ path: '', name: 'login', component: Login }],
+    },
+    {
+      path: '/',
+      component: AuthenticatedLayout,
+      children: [
+        { path: '', redirect: { name: 'pages' } },
+        { path: 'pages', name: 'pages', component: Pages, meta: { permission: 'pages.read' } },
+        { path: 'pages/:id/edit', name: 'page-edit', component: Record, props: true, meta: { permission: 'pages.manage' } },
+        ...masterEntries.flatMap(({ kind }) => [
+          { path: 'masters/' + kind, name: kind, component: () => import('./views/Masters.vue'), props: { kind }, meta: { permission: masterPermission } },
+          { path: 'masters/' + kind + '/new', name: kind + '-new', component: () => import('./views/MasterForm.vue'), props: { kind }, meta: { permission: masterPermission } },
+          { path: 'masters/' + kind + '/:id/edit', name: kind + '-edit', component: () => import('./views/MasterForm.vue'),
+            props: (route: { params: Record<string, unknown> }) => ({ kind, id: route.params.id }), meta: { permission: masterPermission } },
+        ]),
+        { path: 'accounts', name: 'accounts', component: () => import('./views/Accounts.vue'), meta: { permission: 'accounts.manage' } },
+        { path: 'accounts/new', name: 'account-new', component: () => import('./views/AccountForm.vue'), meta: { permission: 'accounts.manage' } },
+        { path: 'accounts/:id/edit', name: 'account-edit', component: () => import('./views/AccountForm.vue'), props: true, meta: { permission: 'accounts.manage' } },
+        { path: 'roles', name: 'roles', component: () => import('./views/Roles.vue'), meta: { permission: 'accounts.manage' } },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: { name: 'pages' } },
+  ],
+})
+
+router.beforeEach(async to => {
+  if (!session.value) await refreshSession()
+  if (sessionError.value) return
+  if (to.name === 'login') return session.value?.account ? { name: 'pages' } : undefined
+  if (!session.value?.account) return { name: 'login', query: { redirect: to.fullPath } }
+  if (typeof to.meta.permission === 'string' && !allows(to.meta.permission)) return { name: 'pages' }
+})

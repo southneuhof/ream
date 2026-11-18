@@ -1,0 +1,40 @@
+---
+import { actionClass, linkFor } from '../../../../site/src/hkr/links.js'
+import ContentGalleryItems from './ContentGalleryItems.astro'
+import { sectionWidth } from '../../../../site/src/hkr/sections/presentation.js'
+
+const link = linkFor(Astro)
+
+const { widget } = Astro.props
+const href = link(widget.link)
+const alignment = widget.align === 'right' ? 'items-end text-right'
+  : widget.align === 'left' ? 'items-start text-left' : 'items-center text-center'
+const linkAlignment = widget.linkAlign === 'right' ? 'justify-end'
+  : widget.linkAlign === 'center' ? 'justify-center' : 'justify-start'
+const layout = widget.layout === 'horizontal' ? 'grid grid-cols-1 gap-lg md:grid-cols-2' : 'flex flex-col gap-6'
+---
+<section data-hkr-section="content-gallery" class="flex w-full items-center justify-center">
+  <div class:list={['w-full justify-center px-6 lg:px-12 lg:py-12', sectionWidth(widget.width), layout, alignment]}>
+    {widget.imageFirst && <ContentGalleryItems {widget} />}
+    {(widget.title || widget.subtitle || widget.body || href) && (
+      <div class:list={['flex flex-col justify-center gap-4', alignment]}>
+        {(widget.title || widget.subtitle) && (
+          <div class="flex flex-col gap-xs">
+            {widget.subtitle && <p>{widget.subtitle}</p>}
+            {widget.title && <h2 class="text-2xl font-bold md:text-3xl">{widget.title}</h2>}
+          </div>
+        )}
+        {widget.body && <div class:list={['rtf-content -mt-4', widget.removeMargin && 'm-base']} set:html={widget.body} />}
+        {href && (
+          <div class:list={['flex w-full items-center', linkAlignment]}>
+            <a href={href} class={widget.linkStyle === 'text' ? 'inline-flex items-center font-semibold' : actionClass}>
+              <span class:list={[widget.linkStyle === 'text' && 'underline']}>{widget.linkLabel || 'Lihat Selengkapnya'}</span>
+              <i class="ri-arrow-right-line" aria-hidden="true"></i>
+            </a>
+          </div>
+        )}
+      </div>
+    )}
+    {!widget.imageFirst && <ContentGalleryItems {widget} />}
+  </div>
+</section>

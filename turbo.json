@@ -1,0 +1,17 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [".env"],
+  "globalPassThroughEnv": ["APOS_*", "CARTA_*", "HOST", "PORT"],
+  "tasks": {
+    "dev": { "cache": false, "persistent": true },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "public/apos-frontend/**"],
+      "env": ["APOS_*", "CARTA_*"]
+    },
+    "@carta/apostrophe#build": { "cache": false, "dependsOn": ["^build"] },
+    "@southneuhof/loom#build": { "dependsOn": ["^build"], "outputs": [] },
+    "@southneuhof/utilities#build": { "dependsOn": ["^build"], "outputs": [] },
+    "type-check": { "dependsOn": ["^type-check"] }
+  }
+}

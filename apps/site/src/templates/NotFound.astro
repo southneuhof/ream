@@ -1,0 +1,5 @@
+---
+const { errorFetchingPage, visitorLabels, home } = Astro.props.aposData
+---
+<h1>{errorFetchingPage ? visitorLabels?.unavailable ?? 'Page unavailable' : visitorLabels?.notFound ?? 'Page not found'}</h1>
+<a href={home?._url ?? '/'}>{visitorLabels?.home ?? 'Home'}</a>

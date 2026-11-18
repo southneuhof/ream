@@ -1,0 +1,59 @@
+{
+  "revision": "44c97b62683d253611e355fc25f4aff152aa12a4",
+  "packages": {
+    "packages/loom": "36fb51f52a608b30a339f000acf21805ae2ddc0bd23dca7936dc66a6a5385f39",
+    "packages/spool": "761bbaeaba8671fa3fb23c082af110972f3a0caf0f6e8e0bad783a20fbcd6b5e",
+    "packages/utilities": "3c553fd27c215604177dcd789a35a255f188254a9d6ae5a6a7cc67dd8dba967a"
+  },
+  "copies": {
+    "index.html": "2d20a5240df61a1f9ba8fa42636ce900189a075785c41ec7cb95ea1e2f91cead",
+    "postcss.config.cjs": "251ecddd4672c9cf467547e3dc535de00ad2129df26e7e7ae728fa4e5ac45fc5",
+    "public/apple-touch-icon.png": "5b4c1c18a3fba31d4b37cfffc1ff1c0c08dc04f4867e44f41d04ac9dd090c5b2",
+    "public/favicon-96x96.png": "6a0e2562a94ba1a53af427ac6acd380fa6ad080eea942fe121deba2870d37fce",
+    "public/favicon.ico": "f06471520d12879b04bb820bb06c73077e2c750fbfd7897fb90de7685af53f1c",
+    "public/favicon.svg": "1656afe78dba6aefc7e3fe914738727204e7166bce08b85d04ed81ae2b1e0320",
+    "public/site.webmanifest": "91a78d4fe16316df93ec91b33a15c7ed84aab2b0de8a9959da40f108dfc2154e",
+    "public/web-app-manifest-192x192.png": "6f4d3d851d4a66af8c23cd9b082a4b6392258ae8fad2286f3926e78e068ede0a",
+    "public/web-app-manifest-512x512.png": "d424741475125664e738edf8661cf88abc45e8b37eace17d44caa42d4c72fa85",
+    "src/assets/app/login/login-background.svg": "7093e4ed6fc531eceac0199050660de35558c255e777c48880b87d9da28a2034",
+    "src/assets/corporate/assets/app-logo.svg": "2745aeb9a572c1b23d58eee87125561a8b2ab46cf3986cb77b793166cbe60ee7",
+    "src/assets/corporate/common/Logo.vue": "269141ccddb28b82e9d1aa87be11e979594ca26f1a234660d3e7511d08d6d1d5",
+    "src/assets/fonts/Geist-Black.otf": "c09b6ea1f21bc154060fb3d0204112e041f1f05ea74c8cc3de417c946567aba6",
+    "src/assets/fonts/Geist-Bold.otf": "599e95087e21b10360ca13d8c28293223a5b19bdbd13fc8e609513db7c7d3868",
+    "src/assets/fonts/Geist-Light.otf": "8d50ba531d5747915d172d7a517a975b191aeca04767b0bf59efdd63bbeb7522",
+    "src/assets/fonts/Geist-Medium.otf": "c092a1f6a7dff32c4096854d03cb66a7e6581f54f8859e038aa0f1ea52c401ab",
+    "src/assets/fonts/Geist-Regular.otf": "1c001ad2dee6165be19e7887ddc02a9816ec22c2edba4cf71a977bbb1a2c9e93",
+    "src/assets/fonts/Geist-SemiBold.otf": "cf5cdfd6295496ff4859033dc280eddd44c1006348178c593ba121eba317ea06",
+    "src/assets/fonts/Geist-Thin.otf": "8dff0c8105784a2f6882eafb50fa434b67bab4e2912fefbc9abd1420fa63babe",
+    "src/assets/fonts/Geist-UltraBlack.otf": "113308161659a36b317402d1074a73b1366ce2f986f7721a2f8fc34c9741d57a",
+    "src/assets/fonts/Geist-UltraLight.otf": "d986ef4e3094c285f6df86ec59264611d1a690272d8482d2e6533166bd429841",
+    "src/assets/main.css": "84cae97e72f60130574c75fa057640866bd5efeb1cfe3d5a7f152ee3c9fb2997",
+    "src/assets/themes/dark-extension.css": "ce482152328ae1ae53e7c33deec08d6ce9463493dea3ad1e9ba2afcea2b94184",
+    "src/assets/themes/dark.css": "f8d1668d746a95f042a928997cff3ee28d2116b73d6357ffc62fec65ea74ffdc",
+    "src/assets/themes/light-extension.css": "08ffc1642b6b51436d14f802e020ab8bfe43bfb821285db2997e111242355815",
+    "src/assets/themes/light.css": "f47465e7b9f576615d6dbcd9ec0c2cd5ae0e6eba4eb937fb46bd1f344bb243e4",
+    "src/framework/adapters/query/routeQuery.ts": "f494f8ae70aa4197fe29ecb79cd2d8de278688436decab83b75fc0abe6b60019",
+    "src/layouts/AuthenticatedLayout.vue": "d5fee1033282a48fe2d9761ac8c99ea9e0875a74e94be66e7ef0e341421555a8",
+    "src/layouts/PublicLayout.vue": "3a27ee92c27ee4c695844779abc16b3a43d0c9155fc5f63d9b6c779892afe615",
+    "src/reload.ts": "b9dd377b44bba52c99fbf8449e900a164bbf607cb6c11aa0cfcffea8510efc89",
+    "src/stores/screen.ts": "429d7843b2da3a2c5811693fcc05d39cc363ee3d8baad8fa2625530bba4cce0e",
+    "tailwind.config.cjs": "1f7090c6caac9ebca59706599549107a26d98c7f96c7d9e7cdf6a023fa2245e0"
+  },
+  "presentation": {
+    "src/App.vue": "e82fbc536646d1286779852a794061d5bfdbb00cf46d6b531868208581a5a9c6",
+    "src/components/navigations/CommandPalette.vue": "279a1a5266062e78c8d41d854390890d290a750c7062e631ea88d31b19787595",
+    "src/components/navigations/GlobalToolbar.vue": "cc3efea2f0972ef785318b96b3c8a5166e7e38193e9030cb08c8dfa2f83dac0c",
+    "src/components/navigations/MobileNavigation.vue": "ed9103d57ae2b28205be7c8f9abab5e27b2a1606e748e156b77a768d389b8c78",
+    "src/components/navigations/sidebar/rail/Sidebar.vue": "46732b24e0869e939a0811bbbc26e8740207f26197bce932e452663240527e81",
+    "src/components/routing/AppRouterView.vue": "394012ae68f9842de92ae99134339110dd7e0e6fca2e0439abdd1895784671a9",
+    "src/views/Login.vue": "5af59152219fdf33cbfb7b8ca1c6f8d6cf82ed3f5f5a1b9c6490ef2e73aaec42"
+  },
+  "stylesheets": [
+    "@vuepic/vue-datepicker/dist/main.css",
+    "./assets/main.css",
+    "@southneuhof/loom/styles/state-layers.css",
+    "vue-sonner/style.css",
+    "remixicon/fonts/remixicon.css",
+    "tippy.js/dist/tippy.css"
+  ]
+}

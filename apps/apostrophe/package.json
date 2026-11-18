@@ -1,0 +1,16 @@
+{
+  "name": "@carta/apostrophe",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env app.js",
+    "start": "NODE_ENV=production node --env-file-if-exists=../../.env app.js",
+    "seed:hkr": "node --env-file-if-exists=../../.env app.js hkr:seed",
+    "build": "NODE_ENV=production node --env-file-if-exists=../../.env app.js @apostrophecms/asset:build"
+  },
+  "dependencies": {
+    "@apostrophecms/vite": "1.2.0",
+    "@carta/contracts": "workspace:*",
+    "apostrophe": "4.34.1"
+  }
+}

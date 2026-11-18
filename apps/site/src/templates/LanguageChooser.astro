@@ -1,0 +1,35 @@
+---
+import type { LanguageLink } from '../locale'
+
+interface Props {
+  links: LanguageLink[]
+  label?: string
+  appearance?: 'plain' | 'hkr-desktop' | 'hkr-mobile'
+}
+
+const { links, label = 'Language', appearance = 'plain' } = Astro.props
+const mobile = appearance === 'hkr-mobile'
+---
+{links.length > 1 && (appearance === 'plain' ? (
+  <nav aria-label={label}>
+    <ul>
+      {links.map(version => (
+        <li><a href={version.href} lang={version.languageTag} hreflang={version.languageTag}
+          aria-current={version.current ? 'page' : undefined}>{version.label}</a></li>
+      ))}
+    </ul>
+  </nav>
+) : links.filter(version => !version.current).map(version => {
+  const code = version.languageTag.split('-')[0]
+  const flag = code === 'en' || code === 'id' ? `/hkr/branding/${code}.svg` : undefined
+  const size = mobile ? 12 : 16
+  return (
+    <a class:list={['hkr-language flex items-center gap-sm bg-surface text-on-surface outline outline-outline-variant',
+      mobile ? 'px-1.5 py-1 text-xs' : 'rounded-full px-3 py-2']}
+      data-mobile-language={mobile ? '' : undefined} hidden={mobile} href={version.href}
+      lang={version.languageTag} hreflang={version.languageTag} aria-label={version.label} title={version.label}>
+      {flag && <img src={flag} alt="" width={size} height={size} />}
+      <span class="font-bold">{code.toUpperCase()}</span>
+    </a>
+  )
+}))}

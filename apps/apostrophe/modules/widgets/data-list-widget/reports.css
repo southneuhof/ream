@@ -1,0 +1,132 @@
+.hkr-site .hkr-report-search {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: .75rem 1rem;
+  border-radius: .25rem;
+  outline: 1px solid var(--colors-outline-variant);
+}
+
+.hkr-site .hkr-report-search:focus-within {
+  outline-color: var(--colors-outline);
+}
+
+.hkr-site .hkr-report-search i {
+  font-size: .875rem;
+}
+
+.hkr-site .hkr-report-search input {
+  width: 100%;
+  padding: 0 0 0 .5rem;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  box-shadow: none;
+}
+
+.hkr-site .hkr-report-cover {
+  aspect-ratio: var(--hkr-cover-ratio, 2 / 3);
+}
+
+.hkr-site .hkr-report-image {
+  cursor: zoom-in;
+}
+
+.hkr-site .hkr-report-record {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--colors-outline-variant);
+}
+
+.hkr-site .hkr-report-thumbnail {
+  flex: 0 0 64px;
+  aspect-ratio: 1;
+}
+
+.hkr-site .hkr-report-thumbnail img { width: 100%; height: 100%; }
+
+.hkr-site .hkr-document-group > summary,
+.hkr-site .hkr-report-content > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.hkr-site :is(.hkr-document-group, .hkr-report-content) > summary::-webkit-details-marker {
+  display: none;
+}
+
+.hkr-site .hkr-document-group > summary,
+.hkr-site .hkr-document-group-title {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 700;
+}
+
+.hkr-site :is(.hkr-document-group > summary, .hkr-document-group-title)::after {
+  order: 1;
+  flex: 1;
+  height: 1px;
+  background: var(--colors-outline);
+  content: '';
+}
+.hkr-site .hkr-document-group > summary i { order: 2; color: var(--colors-outline); transition: rotate .2s ease; }
+
+.hkr-site .hkr-document-group[open] > summary i { rotate: 180deg; }
+.hkr-site .hkr-report-content[open] > summary i { rotate: 45deg; }
+
+.hkr-site .hkr-report-content {
+  padding: 1rem;
+  border: 1px solid var(--colors-outline-variant);
+  border-radius: .25rem;
+}
+
+.hkr-site .hkr-report-tile {
+  display: flex;
+  width: min(100%, 320px);
+  aspect-ratio: 4 / 3;
+  flex-direction: column;
+  align-items: start;
+  justify-content: end;
+  padding: 1rem;
+  border-radius: .25rem;
+  background-color: var(--colors-outline-variant);
+  background-position: center;
+  background-size: cover;
+  color: white;
+  cursor: zoom-in;
+  text-align: start;
+}
+
+.hkr-site .hkr-document-card {
+  display: flex;
+  min-height: 12rem;
+  flex-direction: column;
+  align-items: start;
+  justify-content: end;
+  padding: 1.5rem;
+  border: 1px solid var(--colors-outline-variant);
+  border-radius: .25rem;
+  background-position: center;
+  background-size: cover;
+}
+
+@media (min-width: 40rem) {
+  .hkr-site .hkr-report-search:not(.hkr-report-search-full) {
+    max-width: 284px;
+  }
+}
+
+@media (min-width: 48rem) {
+  .hkr-site .hkr-report-thumbnail { flex-basis: 96px; }
+}

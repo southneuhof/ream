@@ -1,0 +1,12 @@
+---
+import { getAttachmentUrl, getAttachmentSrcset, getHeight, getWidth } from '@apostrophecms/apostrophe-astro/helpers/universal'
+
+const image = Astro.props.image ?? Astro.props.widget?._image?.[0]
+const url = image && getAttachmentUrl(image)
+const caption = Astro.props.widget?.caption
+---
+
+{url && <figure>
+  <img src={url} srcset={getAttachmentSrcset(image)} alt={image.alt ?? ''} width={getWidth(image)} height={getHeight(image)} loading="lazy" />
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>}

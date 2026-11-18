@@ -1,0 +1,60 @@
+---
+import Heading from '../../../../site/src/hkr/Heading.astro'
+import Record from './DataListEntry.astro'
+import { hkrLanguage } from '../../../../site/src/hkr/links.js'
+import './reports.css'
+
+const { widget } = Astro.props
+const legacy = !widget.groups?.length && !!widget.items?.length
+const groups = legacy ? [{ items: widget.items }] : (widget.groups ?? [])
+const columns = {
+  list: 'flex flex-col gap-sm',
+  media: 'grid grid-cols-1 gap-lg sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
+  gallery: 'flex flex-wrap items-center justify-center gap-6',
+  content: 'flex flex-col gap-base',
+  card: 'flex w-full flex-col gap-sm',
+}
+const widths = {
+  sm: 'max-w-screen-sm', md: 'max-w-screen-md', lg: 'max-w-screen-lg',
+  xl: 'max-w-screen-xl', full: '',
+}
+const layout = widget.layout in columns ? widget.layout as keyof typeof columns : 'media'
+const width = widget.width in widths ? widths[widget.width as keyof typeof widths] : widths.xl
+const language = hkrLanguage(Astro.locals.cartaLocale?.languageTag)
+const search = language === 'en' ? 'Search...' : 'Cari...'
+---
+<section data-hkr-section="data-list" data-hkr-filter class:list={['w-full mx-auto py-6 lg:py-12 px-6 lg:px-12', width]}>
+  <div class:list={['flex flex-col', widget.title ? 'gap-sm sm:gap-lg' : 'gap-base']}>
+    {(widget.subtitle || widget.body) && <Heading widget={{ ...widget, title: '' }} />}
+    {(widget.title || widget.searchable) && (
+      <div class="flex flex-col items-center justify-between gap-base sm:flex-row">
+        {widget.title && <h2 class="whitespace-nowrap text-xl font-bold">{widget.title}</h2>}
+        {widget.searchable && (
+          <label class:list={['hkr-report-search', !widget.title && 'hkr-report-search-full']}>
+            <i class="ri-search-line" aria-hidden="true"></i>
+            <input type="search" aria-label={language === 'en' ? 'Search documents' : 'Cari laporan'} placeholder={search} data-filter-search />
+          </label>
+        )}
+      </div>
+    )}
+    {groups.map((group: any) => widget.collapsible ? (
+      <details data-filter-group data-initial-open={String(!widget.closed)} open={!widget.closed} class="hkr-document-group">
+        <summary>
+          <span>{group.title}</span><i aria-hidden="true" class="ri-arrow-down-s-line"></i>
+        </summary>
+        <div class:list={[columns[layout], 'pt-4']}>
+          {group.items?.map((item: any) => <Record {item} {layout} {language} {widget} />)}
+        </div>
+      </details>
+    ) : (
+      <div data-filter-group>
+        {groups.length > 1 && <h3 class="hkr-document-group-title">{group.title}</h3>}
+        <div class:list={[columns[layout], 'pt-4']}>
+          {group.items?.map((item: any) => <Record {item} {layout} {language} {widget} />)}
+        </div>
+      </div>
+    ))}
+    {!groups.length && <p class="text-center text-outline py-10">No data available.</p>}
+    <p class="text-center text-outline" data-filter-empty hidden>{language === 'en' ? 'No results.' : 'Tidak ada hasil.'}</p>
+  </div>
+</section>

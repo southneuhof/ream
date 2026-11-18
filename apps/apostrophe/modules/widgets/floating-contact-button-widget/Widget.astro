@@ -1,0 +1,21 @@
+---
+import { linkFor } from '../../../../site/src/hkr/links.js'
+
+const link = linkFor(Astro)
+
+const { widget } = Astro.props
+const links: any[] = widget.items ?? []
+---
+{links.length > 0 && (
+  <details class="hkr-project-contact" data-hkr-project-contact data-hkr-section="floating-contact-button">
+    <summary aria-label="Kontak proyek"><i class="ri-customer-service-2-line" aria-hidden="true"></i></summary>
+    <div>
+      {links.map(item => link(item.link) && (
+        <a href={link(item.link)} aria-label={item.title || item.image?.replace(/^ri-/, '').split('-')[0] || 'Kontak'}>
+          {/^ri-[a-z0-9-]+$/.test(item.image) && <i class={item.image} aria-hidden="true"></i>}
+          {item.title}
+        </a>
+      ))}
+    </div>
+  </details>
+)}

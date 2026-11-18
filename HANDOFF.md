@@ -1,0 +1,325 @@
+# Carta with Apostrophe and Astro
+
+This document records the user's decisions and the research context for the implementation agent. It is self-contained and does not require the original conversation.
+
+## Current state and task boundary
+
+The project root is `/Users/gamer/Documents/projects/apostrophe-cms`.
+
+The workspace implements the local foundation in `apps/web`, `apps/apostrophe`, and `apps/site`. Run it with the commands in [README.md](README.md). The first implementation starts from the clean handoff. The old bootstrap was deleted and its checks remain historical.
+
+The user narrowed the foundation to Loom and Apostrophe integration. The sample Products, Projects, Project Categories, ranked product section, nested tabs, and Cases were removed from the application. The original capability examples below are design references for future projects. The cleanup removes code and routes. Existing local database records and uploaded files remain on disk.
+
+The user requested poteto-mode during architecture and implementation. Its local skill is `/Users/gamer/.agents/skills/poteto-mode/SKILL.md`.
+
+## Implemented local defaults
+
+| Decision | Implementation |
+| --- | --- |
+| Dependencies | Apostrophe 4.34.1, its Astro integration 1.18.1, Astro 7.4.12, and Node adapter 11.1.13. The lockfile fixes the full dependency graph. pnpm uses its hoisted linker so Apostrophe's generated editor source can resolve its dependencies. |
+| Carta packages | The Loom, Spool, and Utilities trees match Carta `44c97b6`. The standalone Loom `1db6342` and Spool `4e45d64` subtree revisions used for the initial implementation precede the trees embedded in that Carta revision. Utilities still matches `193308c`. Review future standalone subtree updates against the pinned Carta source. |
+| Carta frontend | The management app uses Carta's startup HTML and icons, app shell, layouts, login template, navigation, global stylesheet, themes, fonts, Tailwind and PostCSS config, and global vendor styles. The entry point registers Pinia, Loom, Vue Tippy, and page readiness. It uses Carta's route query adapter. Login, access, profile data and actions, and CMS assets use Apostrophe. |
+| Interface names | **Admin Panel** is the management app. **Editor** is the visual editing interface on Astro. The frontend source check accounts for the local display labels when checking Carta's pinned templates. |
+| Persistence | Apostrophe uses its existing database interface for CMS content and user records. The migrated HKR checkout uses PostgreSQL over WireGuard. Fresh checkouts and the disposable verifier default to SQLite. |
+| Account identity | Each Carta account is one internal Apostrophe user. Apostrophe stores credentials in its password safe. Carta's login route verifies credentials with Apostrophe's throttled authentication primitives and creates an Apostrophe Passport session. Stock local login is disabled. |
+| Application policy | Carta stores the application role on the internal user and maps it to a CMS role on every authenticated request. The stored native role is `guest`. Carta administrators and publishers map to `editor`, authors to `contributor`, and viewers to `guest`. |
+| Local routing | Vite management at `localhost:5173`, Astro at `localhost:4321`, and Apostrophe at `localhost:3000`. Both browser frontends proxy CMS requests at their own origin and share the host-scoped session cookie. Vite waits for the Apostrophe session endpoint before it listens in development. |
+| Editor entry | **Open Editor** opens the draft on Astro in the same tab. The page seeds Apostrophe's edit context when the backend grants edit access. The stock editor acquires its advisory lock. The **Back to Admin Panel** button uses Apostrophe's stock button and arrow icon in the toolbar's logo position. It returns to the Pages or Articles list and releases the current tab’s advisory lock when the browser leaves. The editor retains the context bar, media and relationship pickers, and account menu. |
+| Page list | The Loom list renders Apostrophe's hierarchy as an expandable tree in native sibling order. Search keeps visible ancestors and title sorting applies within each level. The visual editor link uses the same eye icon as Loom's detail action. **Create** and the plus icon on a parent row open Loom `DialogForm` on the tree. The dialog shows the generated full URL in a read-only field. Apostrophe computes the path from the title and current parent under its page tree lock. |
+| Management defaults | Accounts and Roles use Loom resource lists. Pages shows Open Editor, Edit, Delete, and Add child in that order. Delete uses Loom's confirmation and Apostrophe's archive tree operation. Confirming it removes the page and its descendants from the list and the public site. Home and parked pages are protected. |
+| Media | Apostrophe's local media library serves ordinary site uploads from `apps/apostrophe/public/uploads`. The Astro frontend proxies those URLs. |
+| Contracts | Custom Carta endpoints validate their wire inputs and outputs with `@carta/contracts`. The SDK validates its responses and custom write inputs. Native CMS calls use the endpoint shapes verified in the application. |
+| Build | Apostrophe module entry points use ESM JavaScript. The SDK and contracts compile from TypeScript to ESM with declaration files. |
+| Content | Standard pages use Apostrophe areas with text and the native image widget. Astro renders both. |
+| Site presentation | The baseline uses Apostrophe's stock editor styles and browser defaults for public content. A new page starts with an empty body and keeps its title as metadata. Project-specific navbar, footer, theme, and per-page shell controls are future additions. |
+| SEO | Carta page settings can edit the search description. Astro emits the description and canonical URL and marks draft pages for exclusion from indexing. |
+
+The built-in role list is fixed in `apps/apostrophe/lib/policy.js`. Administrators manage accounts and role assignments. Publishers manage pages. Authors edit page content in drafts. Page settings, page management, and publication require publisher or administrator access through the direct CMS endpoints as well as through Carta. Viewers see public published content. The backend applies permissions to commands and record queries. The management interface uses session permissions to decide which controls to show.
+
+The website frontend uses its own resource definitions and compatible locked npm versions. The media library runs in the native Apostrophe editor. Loom uploads use the Apostrophe asset adapter. Carta's optional Sprindle-backed file browser, app-specific display renderers, and dictionary require project configuration if a future screen needs them.
+
+The theme store accepts both the plain-text values saved by early website builds and Carta's JSON-encoded preference. It writes Carta's format after loading. The browser verifier starts with a legacy preference and checks the rendered surface and outline colors before and after a theme change and reload.
+
+## HK Realtindo website
+
+The `hkr-proof-of-concept` branch builds on `004b417`. The existing bare page type still renders the baseline. HK Realtindo pages use the branded Astro layout, responsive navigation, footer, and 38 native widget instances across the seven requested routes. The full Cluster Cemara promotion uses the native article show route and belongs to three independent category records. Other imported article cards lead to their public originals. Project finders and directories select shared Project records via Apostrophe relationships. The H City product and location widgets use nested arrays for cluster, tab, and travel-time content.
+
+The fixtures come from the public site. `scripts/capture-hkr.mjs --website` reads the published page payload and collects public assets. The leadership directory uses rendered public content because its public page payload omits the profiles. The fixtures serve the seed. Apostrophe owns the page document, section composition, draft, and publication lifecycle after import. HKR's utility stylesheet, typefaces, icons, and theme values are scoped to the HKR layout. Astro owns the public interactions and applies page-level navbar and footer visibility.
+
+The expanded fixture adds 53 pages to the original seven, with 31 substantive English translations. Menu groups required for the native page tree retain their public behavior. The expanded pages reuse the original article records, categories, and links.
+
+Publishers and administrators manage Projects, Business Categories, Articles, and Article Categories under Masters in Carta. The custom API validates metadata and related category selections, and Apostrophe persists those pieces. Projects and categories publish on save. Article metadata saves to the draft and the Editor handles body edits and publication.
+
+Contact, project inquiry, and document request submissions use a validated HKR endpoint in Apostrophe and are saved locally. The annual and quarterly report action opens the local request form with the report title prefilled. Disclosures with a public attachment open the local document preview. The reporting pages link to HKR's official reporting service. The maps, YouTube videos, and Damar virtual tour use their original embedded providers. A missing public attachment and a refused third-party sustainability image remain source limitations.
+
+`pnpm verify:hkr` builds on the foundation checks with HTTP coverage for all imported pages, desktop and mobile captures, locale switching, project filters, nested tabs, leadership profiles, the mortgage calculator, charts, disclosure search and preview, document request and inquiry persistence, article category filtering and pagination, and native page and article draft publication. It seeds a disposable database and leaves the working database alone.
+
+## Shared content localization
+
+Apostrophe owns localized page and piece identities, tree positions, copying, and per-locale drafts and publication. Pages uses Loom's language filter for its page hierarchy. Masters groups pieces by their native document identity in a Loom tree, with the configured default locale as the root when available. The grouped collection searches variant titles and paginates families. Child rows expose the available locales, statuses, and translation actions. Detail opens the full Loom record view for the selected locale in a dialog. Carta's request-scoped `aposLocale` selects the record or relationship choices for individual operations. The Editor retains the native Localize wizard, and Masters creates missing drafts through the native piece manager with overwrite disabled. Operational accounts and submissions keep their existing single-record lifecycle.
+
+The HKR seed associates English counterparts with their Indonesian source through Apostrophe’s native localization methods. The Astro shell and unbranded pages use one set of published, publicly accessible locale URLs for switching, canonical links, and hreflang. HKR's desktop menu stays centered across translated and single-language pages. Piece URLs resolve through the localized index page, and a translated article can have its own slug. The branded presentation uses the native public language metadata. Imported navigation and widget links resolve their original paths against the published variants of each document. They follow a new translated slug after publication. When a menu destination has no published English page, it opens the Indonesian page if available.
+
+The default `en` storage key predates localization and contains Indonesian content. Keeping that key preserves the working database. The locale configuration maps it to Indonesian for presentation and assigns English its own prefix. The editor flow and integration contract are in [the localization guide](README.md#localize-content).
+
+## Product purpose
+
+Build a reusable website development platform under the Carta architecture. It combines a website builder, structured content management, and optional project-specific application features.
+
+The old MJL framework used a Vue control panel and a SvelteKit website backend. The user found visual editing, nested content, reusable masters, and SEO integration difficult. MJL is a requirements reference. This project is a new system, with no requested migration of MJL code or data.
+
+The user chose one Carta installation per website initially. A central installation that manages multiple clients or websites is outside the agreed initial architecture.
+
+## Agreed application structure
+
+Use the standard Carta workspace shape. Replace its `apps/api` backend with `apps/apostrophe`. Keep the Loom management application in `apps/web`. Add the Astro website in `apps/site`.
+
+The intended structure is:
+
+```text
+apostrophe-cms/
+├── apps/
+│   ├── web/
+│   ├── apostrophe/
+│   └── site/
+├── packages/
+│   ├── contracts/
+│   ├── sdk/
+│   ├── loom/
+│   ├── spool/
+│   └── utilities/
+├── package.json
+├── pnpm-workspace.yaml
+└── turbo.json
+```
+
+Use pnpm workspaces and Turbo in the Carta style. Preserve Carta's established method for consuming or managing its shared packages. The tree does not require copying library source into a new fork.
+
+The user permits `npx create-carta-app apostrophe-cmss` only if the generator helps. The extra `s` in that example is not a request to change the agreed project directory. Bootstrap directly or use the generator selectively. A full Sprindle scaffold is unnecessary if its backend and integration would immediately be replaced.
+
+The earlier proposal to reuse the old Apostrophe bootstrap is obsolete because the user deleted it. A fresh official Apostrophe and Astro starter can supply equivalent integration code.
+
+Carta's existing scripts and SDK explicitly reference the old API package, Hono, and Sprindle. Replacing that integration requires dependency, import, build, and script changes. Renaming the backend directory alone is insufficient.
+
+## Ownership
+
+Carta is the product and application framework we own. Apostrophe is its CMS and backend host. Our custom backend modules run within the Apostrophe application. Sprindle is not part of the agreed target backend.
+
+| Part | Responsibility |
+| --- | --- |
+| `apps/web` | Vue and Loom management interface for accounts, roles, and pages. |
+| `apps/apostrophe` | CMS configuration, piece and page definitions, widgets, custom application APIs, business logic, and backend authorization. |
+| `apps/site` | Astro page components, public website rendering, and public application interfaces such as report submission and tracking. |
+| `packages/contracts` | Browser-safe request and response schemas for APIs we own, with derived TypeScript types. |
+| `packages/sdk` | Project API client using those contracts and verified CMS endpoint definitions. |
+| Loom adapter | Conversion between Apostrophe API behavior and Loom conventions. Initially located in `apps/web/src/framework/apostrophe`. |
+| Apostrophe core | CMS persistence behavior, areas, widgets, drafts, publishing, localization, media library, and actual visual editing controls. |
+
+The adapter handles query encoding, record identities, collections, response envelopes, errors, access metadata, and assets. The SDK handles API calls. Keep those responsibilities clear without creating duplicate layers for individual operations.
+
+This is one backend with two frontend experiences. A monorepo does not make all components one process. Production hosting and routing remain undecided.
+
+## Management and visual editing
+
+The user wants a custom Carta management experience with less visual noise. The foundation manages users, roles, and pages in Loom screens.
+
+The actual visual editor remains Apostrophe's editor. Loom does not render or recreate that editor.
+
+The intended flow is:
+
+1. The user opens the page list in the Admin Panel.
+2. The user selects **Open Editor**.
+3. Navigation opens the Astro-rendered page with Apostrophe's editing interface active.
+4. The user edits using Apostrophe's controls.
+5. The return arrow leads back to the Admin Panel.
+
+The implementation uses same-tab navigation and a host-scoped session. Production routing is open.
+
+Reduce unrelated Apostrophe navigation while preserving the controls and dialogs the editor requires. Image selection and relationship selection may still need Apostrophe components. Hiding a menu item does not enforce permissions or remove its API.
+
+## Authentication and permissions
+
+Carta owns the account-management experience and application RBAC policy. The backend enforces those rules on every relevant operation. Loom checks control presentation and do not grant backend access.
+
+Apostrophe still needs an authenticated identity and CMS permissions for its stock visual editor. The proposed bridge maps the application identity to a minimal internal Apostrophe identity per person. This supports CMS attribution, editing locks, and permission checks.
+
+The local foundation implements that bridge using Apostrophe Passport sessions. The local implementation resolves account storage, session handling, role mapping, and initial provisioning as described above. The decision to use a custom account interface does not imply that Apostrophe's internal user and permission modules can be removed.
+
+Earlier source inspection found coarse built-in CMS roles and separate action checks and query filters. Custom application RBAC must map to both permitted actions and visible content. An unrestricted administrator identity for all editors would defeat that goal.
+
+Disabling Apostrophe's local login does not remove its internal identity requirements. A shared administrator API key in the browser is not the authentication bridge.
+
+## API contracts and types
+
+Use HK Shield's API-adapter structure with shared API contracts for custom modules we own.
+
+HK Shield's Loom frontend has its own Zod schemas and derives frontend types from them. Its actions validate outgoing requests and incoming responses. Its Laravel backend maintains separate PHP field definitions. The inspected implementation has no automatic compile-time linkage between those PHP definitions and frontend schemas.
+
+Carta's current Sprindle integration derives a Hono client from backend route contracts and imports backend schemas into frontend code. That provides useful compile-time checks but couples the frontend to backend source structure.
+
+For this project:
+
+- Share explicit API input and output schemas through `packages/contracts`.
+- Derive TypeScript types from those schemas. Zod fits the existing Loom applications.
+- Validate custom API inputs and outputs against the contracts.
+- Keep database tables, server modules, and secrets inside the backend.
+- Let Loom consume typed actions through the Apostrophe adapter.
+- Keep runtime validation even when frontend and backend share types.
+
+Apostrophe's official open-source OpenAPI generator can generate a TypeScript client for CMS endpoints. Its output needs verification against the actual endpoints used. Source inspection showed that custom routes without a matching schema can receive generic object definitions. Route discovery does not infer arbitrary handler inputs and outputs.
+
+There is no requirement to recreate Sprindle's full Hono RPC mechanism. There is also no requirement to add a Laravel backend because HK Shield supplies the integration reference.
+
+## Backend and persistence
+
+Apostrophe runs on Node.js and Express. Its core and module configuration are JavaScript-first. Custom services and shared contracts can use TypeScript with a compilation setup that supplies the JavaScript module entry points Apostrophe expects.
+
+Research used Apostrophe 4.34.1 in the deleted bootstrap. Treat that version as research context, not a version pin for the new project. Select compatible current versions and verify the installation.
+
+Apostrophe supports MongoDB, SQLite, and PostgreSQL. The HKR implementation uses SQLite for a fresh local setup and PostgreSQL for the migrated development checkout. Production hosting and database provisioning remain open.
+
+Custom application entities do not have to be pieces. A normal Apostrophe module can expose custom CRUD endpoints and use custom persistence.
+
+Two supported approaches were identified:
+
+- Use custom collections through Apostrophe's document-oriented database interface.
+- Initialize a separate driver or ORM connection inside an Apostrophe module for conventional SQL tables, schemas, and migrations.
+
+Apostrophe's SQL compatibility layer is not a promise of arbitrary relational DDL or full MongoDB API equivalence. Choose the persistence approach before relying on specific query, transaction, or migration behavior.
+
+Custom records do not automatically receive piece features such as drafts, publication, localization, CMS relationship fields, or CMS authorization. The custom module owns the capabilities its records require.
+
+## Content model examples for future projects
+
+The following cases motivated the architecture and are available as design references.
+
+| Case | Intended model |
+| --- | --- |
+| Reusable products across pages | Product piece type with relationships from content. |
+| Reusable projects | A separate project piece type when projects are website content. |
+| Project categories | Category piece type referenced by project relationships. |
+| Top-ten product section | A backend query with an explicit selection and sort rule, rather than ten separately maintained copies. |
+| Tabs with nested subtabs and zero or more images | Nested array fields or structured areas, selected according to authoring needs. |
+| Independently managed content reused in several places | Pieces and relationships rather than duplicated embedded definitions. |
+| Operational cases and workflows | Custom records and APIs where publishing behavior adds no value. |
+
+The example ranks products by descending rank, then by title and ID. The tabs example uses nested arrays with media relationships. Product and project masters are examples, not fixed global platform entities.
+
+## Assets and SEO
+
+Use Apostrophe's built-in media library for ordinary website images and files. Configure its storage backend, including bucket-backed storage where required. Local media uses Apostrophe's filesystem storage. A production bucket provider is open.
+
+Confidential operational uploads need private storage and checked delivery. Do not treat ordinary CMS media URLs as private evidence storage. A project can use the same storage provider with separate private access behavior.
+
+The user plans to integrate their own agentic SEO solution. CMS SEO fields and supported APIs supply the content integration points. The earlier research distinguished standard open-source SEO capabilities from the paid SEO Assistant. The platform does not depend on that paid assistant. Confirm extension compatibility and licensing when choosing versions.
+
+Astro emits title, description, canonical and draft robots metadata. A sitemap, structured data, and the custom SEO agent remain future integrations.
+
+## Hiring and anonymous reporting examples
+
+MJL's inspected hiring feature was simple. It included job and category data, job-linked forms, submissions, and a read flag. Advanced recruitment stages, interviews, and scheduling were not established requirements. Apostrophe can host custom hiring code without a separate Sprindle server.
+
+The WBS example is an anonymous reporting workflow with these capabilities:
+
+- An anonymous visitor submits a report and receives a tracking reference.
+- The visitor returns to a custom tracking interface.
+- The visitor adds documents after submission.
+- An administrator requests additional documents.
+- The system records status changes and the relevant interaction history.
+
+The proposed model includes reports, document requests, private evidence, reporter-visible messages, internal notes, and events. These can be operational records with custom APIs rather than pieces.
+
+Anonymous means the reporter needs no account. Access must still be limited to that report. An unguessable tracking credential can provide that access. A short sequential reference needs a separate secret or equivalent report-scoped access mechanism.
+
+Tracking responses expose the reporter's status, messages, and requests. Internal staff notes stay separate. Evidence uploads and downloads require access checks for the owning report.
+
+These are custom application capabilities that Apostrophe can host. They are not a stock reporting product supplied by its piece APIs or form builder. Neither a WBS implementation nor its detailed security design exists in this project yet.
+
+## Open decisions
+
+- Production hosting, HTTPS and routing for the three processes, and production session and database configuration.
+- The production media provider and private evidence storage for any operational project that needs it.
+- OpenAPI generation once the native CMS endpoint set grows enough to need it. The current SDK uses a small set of parsed native responses and explicit schemas for custom routes.
+- Sitemaps, structured data, and the custom SEO agent.
+- Project-specific role policy, content types, and workflows.
+
+## Original implementation sequence
+
+These were the implementation gates defined in the original handoff. Items 5 and 6 describe the removed sample modules. Current runtime results are recorded below.
+
+1. Establish the Carta workspace with `apps/web`, `apps/apostrophe`, and `apps/site`. Verify development and production builds for the fresh Apostrophe and Astro integration.
+2. Connect one Loom resource through the Apostrophe adapter. Verify list queries, detail loading, writes, validation errors, and record identities against real HTTP responses.
+3. Implement the application identity and editor bridge. Verify navigation from Loom to the Astro page, editing, persistence, return navigation, and access denial for a restricted user.
+4. Verify the full content lifecycle. Save a draft, reload it, publish it with the appropriate permission, and observe the public Astro page.
+5. Prove a reusable piece relationship, a query-driven section, and the required nested content shape with representative data.
+6. Prove one small custom entity outside the piece model through the same Loom action boundary. Expand into hiring or WBS only when that project scope is requested.
+
+Runtime proof must distinguish frontend presentation from backend enforcement. A successful build does not prove the visual editor works. A hidden button does not prove a forbidden API request is rejected.
+
+## Runtime verification
+
+The local workspace passed `pnpm type-check` and `pnpm build` on Node.js 26.9.0. `pnpm verify` exercises the built applications against a fresh SQLite and media directory. Its HTTP and Chromium checks cover:
+
+- Carta startup and failure screens, animated sign-in, return to a requested authenticated URL, a corresponding Apostrophe identity, password-protected sessions, CSRF rejection, and effective role changes on existing sessions.
+- Carta’s desktop rail and breadcrumbs, keyboard navigation search, profile theme and sign-out controls, and mobile menu focus and role filtering.
+- Loaded date-picker and tooltip styles, the Geist font, a Loom table filter persisting across reload, and an Apostrophe upload round-tripping through Loom's asset adapter.
+- Account creation and editing through Loom's default actions, with the edit form loading after a direct reload. Roles can be searched from its standard list.
+- Top-level and child page creation dialogs with a read-only generated URL and focus restoration, an expandable page tree with path-aware search and nested page settings, and an author opening, editing, and reloading a draft on Astro. A competing session receives a lock conflict. The author returns to Carta, and a separate publisher publishes and returns to a tree that shows the published state. The verifier creates and opens a published child at `/test/test`.
+- The reduced editor menu, return from the native toolbar with advisory lock release, and image selection through the native media library.
+- Viewers denied draft access, page writes, and account administration. Authors are also denied native page settings changes, deletion, draft sharing, and publication.
+- The removed sample navigation is absent and the sample API endpoints return 404.
+- Anonymous rendering, including an unstyled empty page, authored content, and canonical and description metadata after publication.
+
+The proof script is [scripts/verify.mjs](scripts/verify.mjs). Local results are in `.local/verification.log`, and server logs and screenshots are under `.local/verify-*`. The decision trail is in `.local/decisions.tsv`.
+
+The source check in [scripts/verify-carta-frontend.mjs](scripts/verify-carta-frontend.mjs) runs at build and verification time. It checks the source fingerprint, entry styles, and required stylesheet packages without needing a separate Carta checkout. In a disposable copy, it rejected a removed spinner rule, a missing font, an omitted tooltip stylesheet import, and an undeclared date-picker dependency. `pnpm verify:loom` passed 455 unit tests and 58 Chromium tests. Its standalone rich-text fixture emits a TinyMCE evaluation-mode warning.
+
+The Vite build reports a size warning for the generated Loom rich-text chunk. Production hosting and external storage remain outside local verification.
+
+### PostgreSQL migration
+
+The HKR development checkout moved to the dedicated `carta_hkr` database on PostgreSQL 18.6. The `carta_hkr` login owns the database and uses SCRAM authentication. The server's `carta-postgres-wg.socket` and `carta-postgres-wg.service` units accept connections at `10.8.69.69:5432` from `10.8.69.70` on the WireGuard interface and relay to the existing loopback listener. The checkout uses the WireGuard address directly. The shared PostgreSQL cluster continued running during setup. [systemd socket proxy](https://www.freedesktop.org/software/systemd/man/latest/systemd-socket-proxyd.html)
+
+Apostrophe's dump and restore tools copied the SQLite snapshot to PostgreSQL. The cutover used a new snapshot after stopping the development stack. Exporting PostgreSQL back out matched all 970 documents across 13 collections by ID and canonical SHA-256, including 588 CMS documents and 310 version records. All 30 logical index definitions matched. [Apostrophe's database migration guide](https://apostrophecms.com/docs/guide/using-sqlite-and-postgres.html)
+
+The rehearsal passed Chromium sign-in, draft creation, native Editor publication, anonymous Astro rendering after publication, and return to the Admin Panel. After switching the running app, four existing public routes rendered across both languages, the management API returned HTTP 401 to an anonymous request, and Chromium passed sign-in and the Editor round trip on the migrated homepage. PostgreSQL reported active app connections to `carta_hkr`. Connections to the separate `carta_hkr_verify` rehearsal database are disabled.
+
+The original SQLite database remains under `apps/apostrophe/data`. The restricted directory `.local/postgres-migration` contains the cutover snapshot `final.sqlite`, the comparison log `final-compare.log`, and the pre-cutover `sqlite.env`. To return to that pre-cutover state, stop the local stack before restoring `sqlite.env` as `.env`. Preserve any subsequent PostgreSQL writes before reverting. Apostrophe media files are stored alongside the checkout and were outside the database transfer.
+
+## Source projects and research references
+
+The handoff is the authority for the agreed target design. Reference repositories explain existing implementation patterns. Read their applicable instructions before using their code.
+
+| Source | Useful material |
+| --- | --- |
+| `/Users/gamer/Documents/projects/carta` | Standard workspace, Loom management app, package management, existing Hono SDK coupling. |
+| `/Users/gamer/Documents/projects/hk-shield-ads/produksi/website` | API adapter, operation schemas, request and response parsing, Loom resource composition. |
+| `/Users/gamer/Documents/projects/hk-shield-ads/produksi/backend` | Separate Laravel contracts and field metadata. Reference only, not a target runtime dependency. |
+| `/Users/gamer/Documents/projects/mjl-landing` | Legacy capability examples. No migration requested. |
+
+Specific source locations inspected during the discussion include:
+
+- Carta `packages/loom/src/adapters/projectAdapters.ts`.
+- Carta `packages/sdk/src/client.ts`.
+- Carta `apps/web/src/framework/hono/actions.ts`.
+- HK Shield `produksi/website/src/framework/data/actions.ts`.
+- HK Shield `produksi/website/src/framework/laravel/envelopes.ts`.
+- HK Shield `produksi/website/src/resources/sop-categories.ts`.
+- HK Shield `produksi/backend/app/Models/Uom.php`.
+
+Official references used during the research are:
+
+- [Apostrophe module configuration and custom APIs](https://apostrophecms.com/docs/reference/module-api/module-overview.html).
+- [Direct database access and custom database connections](https://apostrophecms.com/docs/guide/database-access.html).
+- [Apostrophe Express module](https://apostrophecms.com/docs/reference/modules/express.html).
+- [OpenAPI generator](https://apostrophecms.com/extensions/openapi-generator).
+- [OpenAPI generator request and response implementation](https://github.com/apostrophecms/apostrophe/blob/main/packages/openapi-generator/lib/spec-merger.js).
+- [Uploadfs storage configuration](https://apostrophecms.com/docs/reference/modules/uploadfs.html).
+
+Recheck current dependency behavior during implementation. Source-level feasibility findings in this document are not a substitute for proof against the new application.
+
+## Widget organization and type migration
+
+Custom widgets live under `apps/apostrophe/modules/widgets`, discovered through Apostrophe's `nestedModuleSubdirs` and the local `modules.js`. Each widget owns its schema and Astro entry point; components shared by several widgets live in `widgets/shared`, with common site presentation helpers under `apps/site/src/hkr`. Astro maps widget types directly to their entry points. Widget types no longer carry the `hkr-` prefix; page and piece types retain it. The seed and page allowlist use the new widget types.
+
+Existing databases require an explicit one-time content migration before serving the renamed modules. Stop all application writers and take a database backup first. From `apps/apostrophe`, run `node --env-file-if-exists=../../.env app.js hkr:migrate-widget-types` to report changes, then run the same command with `--apply`. It walks areas in every current document, including locales and draft/published variants, and rewrites unpacked history through Apostrophe's version API. The migration is idempotent and defaults to a dry run. Restart the applications only after applying it. A copied SQLite cutover snapshot reported 182 documents, 91 versions and 1,242 widgets, matched on apply, and reported zero on a second apply. The working PostgreSQL database was backed up under `.local/widget-type-migration/` before cutover. The migration updated 182 current documents and 92 saved revisions, renaming 1,254 widget instances. A final dry run found zero legacy types. After restart, the live Pages and Masters APIs, both public homepages, and native editing of the Indonesian homepage draft passed.

@@ -1,0 +1,35 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "vite/client"
+    ],
+    "noEmit": true,
+    "paths": {
+      "@southneuhof/loom/*": [
+        "../../packages/loom/src/*"
+      ],
+      "vue3-google-map": [
+        "../../node_modules/vue3-google-map/dist/types/index.d.ts"
+      ],
+      "typescript": [
+        "./node_modules/typescript"
+      ],
+      "@/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.vue",
+    "vite.config.ts"
+  ]
+}

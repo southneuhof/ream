@@ -1,0 +1,11 @@
+---
+const { heading, body }: { heading: string; body?: string } = Astro.props.widget
+const lines = body ? body.split(/\r\n?|\n/) : []
+---
+
+<section>
+  <h2>{heading}</h2>
+  {lines.length > 0 && (
+    <p>{lines.map((line, index) => <>{index > 0 && <br />}{line}</>)}</p>
+  )}
+</section>

@@ -1,0 +1,229 @@
+---
+import indonesianNavigation from './navigation.json'
+import englishNavigation from './navigation.en.json'
+import { linkFor } from './links.js'
+import LanguageChooser from '../templates/LanguageChooser.astro'
+import type { LanguageLink } from '../locale'
+import './shell.css'
+
+interface Props {
+  path: string
+  language: 'id' | 'en'
+  links?: LanguageLink[]
+  article?: boolean
+  hideNavbar?: boolean
+  hideFooter?: boolean
+}
+
+const { path, language, links = [], article = false, hideNavbar = false, hideFooter = false } = Astro.props
+const official = 'https://hkrealtindo.com'
+const branding = '/hkr/branding'
+const settings = {
+  id: {
+    navigation: indonesianNavigation, desktop: 'Navigasi utama', mobile: 'Navigasi seluler',
+    closeMenu: 'Tutup menu', contact: 'Hubungi Kami', contactOptions: 'Pilihan kontak',
+  },
+  en: {
+    navigation: englishNavigation, desktop: 'Main navigation', mobile: 'Mobile navigation',
+    closeMenu: 'Close menu', contact: 'Contact Us', contactOptions: 'Contact options',
+  },
+}
+const { navigation, ...labels } = settings[language]
+const link = linkFor(Astro)
+function destination(href: string) {
+  return link(new URL(href, official).href)
+}
+
+const current = navigation.menu.find(item => path === item.path || path.startsWith(item.path + '/'))
+const currentChild = current?.children.find(item => path === item.path || path.startsWith(item.path + '/'))
+const lightNav = !article
+---
+
+<link rel="stylesheet" href="/hkr/reference.css" />
+
+<hkr-shell class="hkr-site" data-light-nav={lightNav ? '' : undefined}>
+  {!hideNavbar && (
+    <Fragment>
+      <div class="hkr-desktop">
+        <div class="hkr-nav-backdrop" data-nav-backdrop hidden></div>
+        <div class="hkr-nav-gradient" aria-hidden="true"></div>
+        <header class="hkr-navbar">
+          <nav class="hkr-nav-row mx-auto grid w-full max-w-screen-xl items-center px-12 py-6" aria-label={labels.desktop}>
+            <a href={destination(navigation.home)}>
+              <img class="hkr-logo hkr-logo-inverse" src={`${branding}/hkr-w.svg`} width="64" height="27" alt="HK Realtindo" />
+              <img class="hkr-logo hkr-logo-default" src={`${branding}/hkr-sil.svg`} width="64" height="27" alt="HK Realtindo" />
+            </a>
+            <div class="flex flex-row items-center gap-base text-sm xl:text-base">
+              {navigation.menu.map(item => {
+                const trigger = item.children.length ? { 'data-nav-open': item.path, 'aria-expanded': false, 'aria-controls': `mega-${item.path.slice(1)}` } : {}
+                const label = (
+                  <Fragment>
+                    {item.name}
+                    {item.children.length > 0 && <i class="ri-arrow-down-s-line" aria-hidden="true"></i>}
+                  </Fragment>
+                )
+                return item.href
+                  ? <a href={destination(item.href)} class="hkr-nav-trigger" {...trigger}>{label}</a>
+                  : <button type="button" class="hkr-nav-trigger" {...trigger}>{label}</button>
+              })}
+            </div>
+            <div class="hkr-nav-language">
+              <LanguageChooser {links} appearance="hkr-desktop" />
+            </div>
+          </nav>
+          <div class="hkr-mega">
+            {navigation.menu.filter(item => item.children.length).map(item => (
+              <section id={`mega-${item.path.slice(1)}`} class="hkr-mega-panel mx-auto max-w-screen-xl" data-nav-panel={item.path} hidden>
+                <div class="hkr-mega-grid grid grid-cols-3 gap-lg px-12 pt-6 pb-10 text-sm xl:text-base">
+                  <div class="flex flex-col gap-xs">
+                    <p class="text-lg font-bold xl:text-xl">{item.name}</p>
+                    <p class="text-sm text-outline">{item.description}</p>
+                  </div>
+                  <ul class="flex flex-col gap-base">
+                    {item.children.map(child => {
+                      const open = child.children.length ? { 'data-nav-category': child.path, 'aria-expanded': false, 'aria-controls': `mega-category-${child.path.slice(1).replaceAll('/', '-')}` } : {}
+                      const icon = child.children.length
+                        ? <i class="ri-arrow-right-s-line text-outline-variant" aria-hidden="true"></i>
+                        : child.href?.startsWith('https:') && <i class="ri-arrow-right-up-line" aria-hidden="true"></i>
+                      return <li>
+                        {child.href
+                          ? <a class="hkr-mega-link" href={destination(child.href)} {...open}>{child.name}{icon}</a>
+                          : child.children.length
+                            ? <button type="button" class="hkr-mega-link text-outline" {...open}>{child.name}{icon}</button>
+                            : <span class="text-outline">{child.name}</span>}
+                      </li>
+                    })}
+                  </ul>
+                  <div>
+                    {item.children.filter(child => child.children.length).map(child => (
+                      <ul id={`mega-category-${child.path.slice(1).replaceAll('/', '-')}`} class="flex flex-col gap-base" data-nav-projects={child.path} hidden>
+                        {child.children.map(link => (
+                          <li>{link.href ? <a href={destination(link.href)}>{link.name}</a> : <span class="text-outline">{link.name}</span>}</li>
+                        ))}
+                      </ul>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            ))}
+          </div>
+          {current?.showSubmenu && (
+            <nav class="hkr-subnav flex flex-row justify-center gap-4 py-1.5 text-sm" aria-label={current.name}>
+              {current.children.filter(child => child.href).map(child => (
+                <a href={destination(child.href || child.path)} aria-current={currentChild === child ? 'page' : undefined}
+                  class:list={[currentChild === child && 'font-semibold underline']}>{child.name}</a>
+              ))}
+            </nav>
+          )}
+        </header>
+      </div>
+
+      <header class="hkr-mobile bg-surface text-on-surface">
+        <div class="hkr-mobile-row mx-auto flex max-w-screen-xl items-center justify-between px-6 py-3">
+          <a href={destination(navigation.home)} data-mobile-logo>
+            <img src={`${branding}/hkr.svg`} width="51.2" height="21.6" alt="HK Realtindo" />
+          </a>
+          <button type="button" class="flex items-center gap-sm text-sm" data-mobile-back hidden>
+            <i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+            <span data-mobile-back-title></span>
+          </button>
+          <div class="flex items-center gap-2">
+            <LanguageChooser {links} appearance="hkr-mobile" />
+            <button class="hkr-mobile-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="hkr-mobile-navigation" data-mobile-toggle data-close-label={labels.closeMenu}>
+              <i class="ri-menu-line" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <nav id="hkr-mobile-navigation" class="hkr-mobile-navigation bg-surface" aria-label={labels.mobile} hidden>
+          <div class="flex flex-col gap-base px-12 py-6" data-mobile-home>
+            {navigation.menu.map(item => item.children.length > 1
+              ? <button type="button" class="text-start text-xl font-bold" data-mobile-open={item.path}>{item.name}</button>
+              : item.href && <a class="text-xl" href={destination(item.href)}>{item.name}</a>)}
+          </div>
+          {navigation.menu.map(item => (
+            <div class="flex flex-col gap-base px-12 py-6" data-mobile-panel={item.path} data-mobile-title={item.name} hidden>
+              {item.href && <a class="text-xl font-bold" href={destination(item.href)}>{item.name}</a>}
+              {item.children.map(child => (
+                <div class="flex flex-col gap-xs">
+                  {child.href
+                    ? <a class:list={['text-xl', child.children.length > 0 && 'font-bold']} href={destination(child.href)}>{child.name}</a>
+                    : <p class="text-xl font-bold text-outline">{child.name}</p>}
+                  {child.children.map(link => link.href
+                    ? <a href={destination(link.href)}>{link.name}</a>
+                    : <p class="text-outline">{link.name}</p>)}
+                </div>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </header>
+    </Fragment>
+  )}
+
+  <slot />
+
+  {!hideFooter && (
+    <footer>
+      <div class="flex w-full flex-col items-center justify-center border-t border-outline-variant bg-[#ECEFF1] bg-cover bg-center py-16">
+        <div class="grid w-full max-w-screen-xl grid-dynamic-[250px] gap-8 px-12">
+          <div class="flex flex-col gap-base">
+            <div class="flex items-center gap-base">
+              <img src={`${branding}/danantara.png`} alt="Danantara" width="128" height="40" loading="lazy" />
+              <img src={`${branding}/hkr.svg`} class="mt-2" alt="HK Realtindo" width="85" height="36" loading="lazy" />
+            </div>
+            <div class="flex flex-col gap-sm">
+              <p class="font-semibold">{navigation.company.name}</p>
+              <p>{navigation.company.address}</p>
+            </div>
+          </div>
+          <div class="flex flex-col gap-base">
+            <p class="text-xl font-bold">{labels.contact}</p>
+            {navigation.contacts.slice(0, 2).map(contact => (
+              <div class="flex flex-row gap-sm">
+                <i class={contact.icon} aria-hidden="true"></i>
+                <a href={contact.url} aria-label={contact.name}>{contact.label}</a>
+              </div>
+            ))}
+            <div class="flex items-center gap-2">
+              {navigation.contacts.slice(2).map(contact => (
+                <a href={contact.url} aria-label={contact.name} rel="noopener noreferrer" target="_blank">
+                  <i class:list={[contact.icon, 'text-xl']} aria-hidden="true"></i>
+                </a>
+              ))}
+            </div>
+          </div>
+          {navigation.footer.map(section => (
+            <div class="flex flex-col gap-base">
+              <p class="text-xl font-bold">{section.name}</p>
+              {section.links.map(link => (
+                <a class="flex max-w-fit items-center gap-xs underline" href={destination(link.url)}>
+                  {link.icon && <i class={link.icon} aria-hidden="true"></i>}{link.label}
+                </a>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div class="h-[9px] w-full bg-primary"></div>
+      <div class="h-[6px] w-full bg-secondary"></div>
+    </footer>
+  )}
+
+  <aside class="hkr-contact-fab" aria-label={labels.contactOptions}>
+    <a class="hkr-contact-primary" href={destination(navigation.helpCenter)} aria-label="Contact Us">
+      <i class="ri-chat-smile-2-line text-2xl" aria-hidden="true"></i>
+      <span>Contact Us</span>
+    </a>
+    <div class="hkr-contact-options">
+      {navigation.contacts.map(contact => (
+        <a href={contact.url} aria-label={contact.name} rel="noopener noreferrer" target="_blank">
+          <i class:list={[contact.icon, 'text-2xl']} aria-hidden="true"></i>
+        </a>
+      ))}
+    </div>
+  </aside>
+</hkr-shell>
+
+<script>
+  import './shell-client'
+</script>

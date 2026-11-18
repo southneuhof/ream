@@ -1,0 +1,67 @@
+---
+import Media from '../../../../site/src/hkr/Media.astro'
+import { asset, background, linkFor } from '../../../../site/src/hkr/links.js'
+
+const link = linkFor(Astro)
+const { item, layout, language, widget } = Astro.props
+const english = language === 'en'
+const image = asset(item.image)
+const access = link(item.requestLink || (item.requestAccess ? item.link : undefined))
+const destination = link(item.requestAccess && !item.requestLink ? undefined : item.link)
+const attachment = item.requestAccess ? undefined : link(item.attachment)
+const preview = attachment && (language === 'en' ? '/en/media-preview?' : '/media-preview?') + new URLSearchParams({
+  url: attachment,
+  title: item.title || '',
+  description: item.description || '',
+}).toString()
+const learnMore = english ? 'Learn More' : 'Lihat Selengkapnya'
+const photoPreview = (english ? 'Preview' : 'Pratinjau') + ' ' + (item.title || item.subtitle || '')
+const ratio = widget.ratio === '1/1' || widget.ratio === '3/4' ? widget.ratio : '2/3'
+const Card = destination ? 'a' : 'div'
+---
+{layout === 'gallery' ? (
+  <button type="button" class="hkr-report-tile" data-filter-card data-name={item.title} data-image-preview={image}
+    aria-label={photoPreview} style={`background-image: linear-gradient(to top, rgb(0 0 0 / 16%), transparent 75%), ${background(image)}`}>
+    {item.subtitle && <span class="text-sm">{item.subtitle}</span>}
+    {item.title && <span class="font-semibold">{item.title}</span>}
+  </button>
+) : layout === 'content' ? (
+  <details class="hkr-report-content" data-filter-card data-name={item.title}>
+    <summary><span>{item.title}</span><i class="ri-add-line" aria-hidden="true"></i></summary>
+    {item.body ? <div class="rtf-content m-base text-sm text-outline pt-4" set:html={item.body} /> :
+      item.description && <p class="text-sm text-outline pt-4">{item.description}</p>}
+  </details>
+) : layout === 'card' ? (
+  <Card href={destination} class:list={['hkr-document-card', image && 'text-surface']} data-filter-card data-name={item.title}
+    style={image && `background-image: linear-gradient(rgb(0 0 0 / 16%), rgb(0 0 0 / 16%)), linear-gradient(to top, rgb(0 0 0 / 33%), transparent 50%), ${background(image)}`}>
+    {asset(item.attachment) && <Media value={item.attachment} label={item.title} class="max-h-[96px] max-w-fit object-cover" />}
+    <div class="flex flex-col gap-sm mt-7">
+      {item.subtitle && <p>{item.subtitle}</p>}
+      {item.title && <h3 class="text-2xl font-bold">{item.title}</h3>}
+      {item.body && <div class="rtf-content m-base" set:html={item.body} />}
+      {destination && <p class="text-sm">{item.linkLabel || learnMore} <i class="ri-arrow-right-up-line" aria-hidden="true"></i></p>}
+    </div>
+  </Card>
+) : (
+  <article class:list={[layout === 'list' ? 'hkr-report-record' : 'flex flex-col gap-base']} data-filter-card data-name={item.title}>
+    {image && (
+      <button class:list={['hkr-report-image', layout === 'list' ? 'hkr-report-thumbnail' : 'block w-full']} type="button"
+        data-image-preview={image} aria-label={photoPreview} style={`--hkr-cover-ratio:${ratio}`}>
+        <Media value={image} label={item.title} class={['rounded-sm object-center object-cover', layout === 'media' && 'hkr-report-cover w-full', !widget.hideOutline && layout === 'media' && 'border border-outline-variant'].filter(Boolean).join(' ')} />
+      </button>
+    )}
+    <div class="min-w-0 flex flex-col gap-sm">
+      {item.subtitle && <p class="text-sm text-outline">{item.subtitle}</p>}
+      <p class:list={[layout === 'list' ? 'font-semibold' : 'font-bold']}>{item.title}{layout === 'list' && item.requestAccess && <i class="ml-2 ri-lock-line" aria-hidden="true"></i>}</p>
+      {item.body ? <div class="rtf-content m-base text-sm text-outline" set:html={item.body} /> : item.description && <p>{item.description}</p>}
+      <div class="flex flex-wrap items-center gap-base text-sm">
+        {destination && <a href={destination}><span class="underline">{item.linkLabel || learnMore}</span> <i class="ri-arrow-right-up-line" aria-hidden="true"></i></a>}
+        {attachment && <>
+          <a href={preview}><span class="underline">Preview</span> <i class="ri-eye-line" aria-hidden="true"></i></a>
+          <a href={attachment} download><span class="underline">Download</span> <i class="ri-download-line" aria-hidden="true"></i></a>
+        </>}
+        {access && <a href={access}><span class="underline">{english ? 'Download' : 'Unduh Dokumen'}</span> <i class="ri-arrow-right-up-line" aria-hidden="true"></i></a>}
+      </div>
+    </div>
+  </article>
+)}

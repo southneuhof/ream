@@ -1,0 +1,70 @@
+---
+import Heading from '../../../../site/src/hkr/Heading.astro'
+import Media from '../../../../site/src/hkr/Media.astro'
+import { asset, embed, linkFor } from '../../../../site/src/hkr/links.js'
+
+const link = linkFor(Astro)
+
+const { widget } = Astro.props
+const groups: any[] = widget.groups ?? []
+const title = (group: any) => group.title || 'Detail'
+---
+<section class="w-full max-w-screen-xl mx-auto py-6 lg:py-12 px-6 lg:px-12" data-hkr-section="product-showcase">
+  {groups.length > 0 && (
+    <div class="hkr-property grid md:grid-cols-4 grid-cols-1 gap-y-lg md:gap-y-0" data-hkr-tabs>
+      <div class="hkr-property-sidebar flex flex-col gap-lg md:border-r md:border-outline-variant">
+        <Heading {widget} />
+        <div class="hkr-cluster-tabs flex md:flex-col gap-base overflow-auto" role="tablist" aria-label="Cluster perumahan">
+          {groups.map((group, index) => (
+            <button type="button" role="tab" aria-selected={index === 0} aria-controls={`${widget._id}-group-${index}`}
+              id={`${widget._id}-group-tab-${index}`} data-tab-select={index}><span>{title(group)}</span></button>
+          ))}
+        </div>
+      </div>
+      {groups.map((group, index) => (
+        <div data-tab-panel={index} id={`${widget._id}-group-${index}`} role="tabpanel"
+          aria-labelledby={`${widget._id}-group-tab-${index}`} hidden={index !== 0}
+          class="min-w-0 flex flex-col gap-lg md:border-r md:border-outline-variant" data-hkr-tabs>
+          <div class="hkr-unit-tabs flex overflow-auto" role="tablist" aria-label={title(group)}>
+            {(group.tabs ?? []).map((tab: any, tabIndex: number) => (
+              <button type="button" role="tab" aria-selected={tabIndex === 0} aria-controls={`${widget._id}-${index}-tab-${tabIndex}`}
+                id={`${widget._id}-${index}-tab-button-${tabIndex}`} data-tab-select={tabIndex}>{title(tab)}</button>
+            ))}
+          </div>
+          {(group.tabs ?? []).map((tab: any, tabIndex: number) => (
+            <div data-tab-panel={tabIndex} id={`${widget._id}-${index}-tab-${tabIndex}`} role="tabpanel"
+              aria-labelledby={`${widget._id}-${index}-tab-button-${tabIndex}`} hidden={tabIndex !== 0} class="flex flex-col gap-lg">
+              <div class="flex flex-col gap-base md:px-6">
+                <div class="flex justify-between items-start gap-base">
+                  <div>
+                    {tab.contentTitle && <h3 class="text-2xl md:text-3xl font-bold">{tab.contentTitle}</h3>}
+                    {tab.subtitle && <p class="font-medium text-lg">{tab.subtitle}</p>}
+                  </div>
+                  {link(tab.link) && <a class="font-semibold underline shrink-0" href={link(tab.link)}>{tab.linkLabel || 'Selengkapnya'} <i class="ri-arrow-right-line" aria-hidden="true"></i></a>}
+                </div>
+                {tab.description && <p class="rtf-content m-base">{tab.description}</p>}
+                {(asset(tab.image) || embed(tab.embed)) && (
+                  <Media value={tab.image} player={tab.embed} label={tab.contentTitle || title(tab)} class="w-full object-cover object-center" />
+                )}
+              </div>
+              {tab.features?.length > 0 && <div class="flex flex-wrap items-center justify-center gap-xl px-6">
+                {tab.features.map((item: any) => <div class="flex flex-col items-center justify-center gap-sm">
+                  {item.icon && <i class={item.icon} aria-hidden="true"></i>}
+                  <p class="font-bold text-lg">{item.title}</p>
+                  <p>{item.subtitle}</p>
+                </div>)}
+              </div>}
+              {tab.items?.length > 0 && <div class="hkr-unit-gallery" aria-label="Galeri">
+                {tab.items.map((item: any) => (
+                  <button type="button" data-image-preview={asset(item.image)} aria-label={`Pratinjau ${item.title}`}>
+                    <Media value={item.image} label={item.title} class="aspect-square rounded-sm w-full object-cover" />
+                  </button>
+                ))}
+              </div>}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )}
+</section>

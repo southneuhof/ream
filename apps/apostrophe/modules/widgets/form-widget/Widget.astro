@@ -1,0 +1,150 @@
+---
+import { actionClass, asset, hkrLanguage, linkFor } from '../../../../site/src/hkr/links.js'
+import './contact.css'
+
+const link = linkFor(Astro)
+const { widget } = Astro.props
+const english = hkrLanguage(Astro.locals.cartaLocale?.languageTag) === 'en'
+const formId = widget.formId || 'contact'
+const project = formId === 'project-inquiry'
+const documentRequest = formId === 'document-request'
+const reporting = formId === 'reporting-links'
+const variant = project ? 'project' : documentRequest ? 'document' : 'company'
+const fieldId = (key: string) => `hkr-${widget._id}-${key}`
+
+type Field = {
+  key: string
+  label: [string, string]
+  help?: [string, string]
+  type?: 'email' | 'tel' | 'textarea'
+  autocomplete?: string
+  max: number
+  half?: boolean
+}
+const name: Field = { key: 'name', label: ['Nama', 'Name'], autocomplete: 'name', max: 120 }
+const email: Field = { key: 'email', type: 'email', label: ['Email', 'Email'], autocomplete: 'email', max: 254, half: true }
+const phone: Field = { key: 'phone', type: 'tel', label: ['Nomor Telepon', 'Phone Number'], autocomplete: 'tel', max: 30, half: true }
+const message: Field = { key: 'message', type: 'textarea', label: ['Pesan', 'Message'], max: 4000 }
+const layouts: Record<string, Field[]> = {
+  contact: [
+    { ...name, help: ['Nama Lengkap', 'Full Name'] },
+    { ...email, label: ['E-mail', 'E-mail'], help: ['Email', 'Email'] },
+    { ...phone, label: ['No. Telepon/ WA', 'Phone Number/WhatsApp'], help: ['Nomor Telepon', 'Phone Number'] },
+    { key: 'subject', label: ['Subjek', 'Subject'], max: 180 },
+    { ...message, help: ['Detail Pertanyaan', 'Detailed Inquiry'] },
+  ],
+  'project-inquiry': [name, phone, email, message],
+  'document-request': [
+    { ...name, label: ['Nama Lengkap', 'Full Name'] },
+    email,
+    { ...phone, label: ['Nomor Telepon/ WA', 'Phone Number/WhatsApp'] },
+    { key: 'institution', label: ['Instansi', 'Institution'], autocomplete: 'organization', max: 180 },
+    { key: 'nama_dokumen', label: ['Nama Dokumen', 'Document Name'], max: 250 },
+    {
+      key: 'purpose', type: 'textarea', label: ['Keperluan', 'Purpose'], max: 4000,
+      help: ['Deskripsikan keperluan anda terkait dokumen tersebut', 'Describe your needs regarding the document.'],
+    },
+  ],
+}
+const fields = layouts[formId]
+const labelIndex = english ? 1 : 0
+const defaultConfirmation = documentRequest
+  ? (english ? 'Your document request has been received.' : 'Permintaan Anda telah diterima.')
+  : (english ? 'Your message has been received.' : 'Pesan Anda telah diterima.')
+const blocks = (project ? ['lead', 'details', 'form'] : ['lead', 'form', 'details'])
+  .filter(block => block !== 'details' || (!documentRequest && !widget.hideContactDetails))
+const documentName = documentRequest ? Astro.url.searchParams.get('nama_dokumen') : null
+const prefill = documentName && documentName.length <= 250 ? documentName : undefined
+const reportingLinks: { title: string; link: string }[] = widget.reportingLinks ?? []
+---
+<section id="contact-form" class="w-full max-w-screen-xl mx-auto py-6 lg:py-12 px-6 lg:px-12" data-hkr-section="form">
+  {reporting ? (
+    <div class="flex flex-col gap-4">
+      {widget.title && <h2 class="text-lg font-bold">{widget.title}</h2>}
+      {widget.body && <div class="rtf-content m-base text-outline" set:html={widget.body} />}
+      <div class="flex flex-wrap gap-4">
+        {reportingLinks.map(item => {
+          const url = asset(item.link)
+          return url && (
+            <a class={actionClass} href={url}>
+              {item.title} <i class="ri-arrow-right-up-line" aria-hidden="true"></i>
+            </a>
+          )
+        })}
+      </div>
+    </div>
+  ) : fields && (
+    <div class="hkr-contact-layout" data-contact-variant={variant}>
+      {blocks.map(block => block === 'lead' ? (
+        <header class:list={['hkr-contact-lead flex flex-col', project ? 'gap-sm' : 'gap-xs']}>
+          {widget.subtitle && <p class="text-xs md:text-sm">{widget.subtitle}</p>}
+          {widget.title && <h2 class:list={['font-bold', project ? 'text-2xl md:text-3xl' : 'text-lg md:text-xl']}>{widget.title}</h2>}
+          {widget.body && <div class:list={['rtf-content m-base text-outline', project && 'text-sm']} set:html={widget.body} />}
+        </header>
+      ) : block === 'form' ? (
+        <form class="hkr-inquiry hkr-contact-form flex flex-col gap-4" action="/api/v1/hkr/inquiries" method="post" data-hkr-inquiry
+          data-confirmation={widget.confirmation || defaultConfirmation}
+          data-failure={english ? 'Your message could not be sent. Check your details and try again.' : 'Pesan belum terkirim. Periksa isian dan coba lagi.'}>
+          <input type="hidden" name="form" value={formId} />
+          {project && <input type="hidden" name="sourcePath" value={Astro.url.pathname} />}
+          <div class="hkr-honeypot" aria-hidden="true"><label>{english ? 'Website' : 'Situs web'} <input tabindex="-1" name="website" autocomplete="off" /></label></div>
+          <div class="hkr-contact-field-grid">
+            {fields.map(field => (
+              <div class:list={['flex min-w-0 flex-col gap-xs', !field.half && 'hkr-contact-wide-field']}>
+                <label for={fieldId(field.key)} class="text-xs font-medium">
+                  {field.label[labelIndex]} <span class="text-primary" aria-hidden="true">*</span>
+                </label>
+                <div class="hkr-contact-control">
+                  {field.type === 'textarea' ? (
+                    <textarea id={fieldId(field.key)} name={field.key} rows="3" maxlength={field.max} required
+                      aria-describedby={field.help ? fieldId(field.key + '-help') : undefined}></textarea>
+                  ) : (
+                    <input id={fieldId(field.key)} name={field.key} type={field.type || 'text'} required autocomplete={field.autocomplete}
+                      value={field.key === 'nama_dokumen' ? prefill : undefined}
+                      maxlength={field.max} aria-describedby={field.help ? fieldId(field.key + '-help') : undefined} />
+                  )}
+                </div>
+                {field.help && <p id={fieldId(field.key + '-help')} class="text-xs text-outline">{field.help[labelIndex]}</p>}
+              </div>
+            ))}
+          </div>
+          <button class="hkr-contact-submit flex items-center gap-4 rounded-full bg-primary self-end" type="submit">
+            {english ? 'Send' : 'Kirim'} <i class="ri-arrow-right-line" aria-hidden="true"></i>
+          </button>
+          <p role="status" aria-live="polite" data-inquiry-status hidden></p>
+        </form>
+      ) : (
+        <aside class="hkr-contact-details flex min-w-0 flex-col gap-lg rounded-sm p-6 outline outline-outline-variant">
+          {(widget.contactTitle || widget.contactIntro) && (
+            <div class="flex flex-col gap-xs">
+              {widget.contactTitle && <h2 class="text-xl font-semibold">{widget.contactTitle}</h2>}
+              {widget.contactIntro && <p class="text-sm text-outline">{widget.contactIntro}</p>}
+            </div>
+          )}
+          <div class="flex flex-col gap-base">
+            <ul class="flex flex-col gap-base">
+              {(widget.contacts ?? []).map((item: any) => (
+                <li class="flex min-w-0 flex-col gap-xs">
+                  <p class="text-xs text-outline">{item.title}</p>
+                  <div class="flex min-w-0 items-center gap-sm">
+                    {/^ri-[a-z0-9-]+$/.test(item.icon) && <i class:list={[item.icon, 'shrink-0']} aria-hidden="true"></i>}
+                    {link(item.link)
+                      ? <a class="hkr-contact-detail-value text-sm underline" href={link(item.link)}>{item.description}</a>
+                      : <p class="hkr-contact-detail-value text-sm">{item.description}</p>}
+                  </div>
+                </li>
+              ))}
+          </ul>
+          <div class="flex flex-wrap items-center gap-2">
+            {(widget.social ?? []).map((item: any) => link(item.link) &&
+              <a href={link(item.link)} aria-label={item.icon?.replace(/^ri-/, '').split('-')[0] || (english ? 'Social media' : 'Media sosial')} class="text-xl">
+                {/^ri-[a-z0-9-]+$/.test(item.icon) && <i class={item.icon} aria-hidden="true"></i>}
+              </a>
+            )}
+          </div>
+        </div>
+      </aside>
+      ))}
+    </div>
+  )}
+</section>

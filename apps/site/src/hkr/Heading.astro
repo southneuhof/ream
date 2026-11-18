@@ -1,0 +1,29 @@
+---
+import { hkrLanguage, linkFor } from './links.js'
+
+const link = linkFor(Astro)
+const { widget, align = 'left', compact = false, action = true } = Astro.props
+const language = hkrLanguage(Astro.locals.cartaLocale?.languageTag)
+const href = action && link(widget.link)
+const center = !href && align === 'center'
+---
+{(widget.title || widget.subtitle || widget.body) && (
+  <div class:list={[
+    'flex w-full flex-col gap-y-base md:flex-row md:items-center',
+    href ? 'justify-between' : center ? 'justify-center' : 'justify-start',
+  ]}>
+    <div class:list={['flex flex-col gap-sm', center ? 'items-center text-center' : 'items-start text-start']}>
+      <div class="flex flex-col gap-xs">
+        {widget.subtitle && <p class="text-sm">{widget.subtitle}</p>}
+        {widget.title && <h2 class:list={['font-bold', compact ? 'text-lg md:text-xl' : 'text-2xl md:text-3xl']}>{widget.title}</h2>}
+      </div>
+      {widget.body && <div class="rtf-content m-base text-sm text-outline" set:html={widget.body} />}
+    </div>
+    {href && (
+      <a href={href} class="flex shrink-0 items-center gap-sm font-semibold">
+        <span class="underline">{widget.linkLabel || (language === 'en' ? 'Learn More' : 'Lihat Selengkapnya')}</span>
+        <i class="ri-arrow-right-line" aria-hidden="true"></i>
+      </a>
+    )}
+  </div>
+)}

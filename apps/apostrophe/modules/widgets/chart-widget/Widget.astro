@@ -1,0 +1,122 @@
+---
+import type { ChartConfiguration, ChartType } from 'chart.js'
+import { linkFor } from '../../../../site/src/hkr/links.js'
+import { sectionWidth } from '../../../../site/src/hkr/sections/presentation.js'
+
+interface Point {
+  label: string
+  amount: number
+}
+
+const link = linkFor(Astro)
+
+const { widget } = Astro.props
+const href = link(widget.link)
+const items: Point[] = widget.items ?? []
+const formatAmount = new Intl.NumberFormat(Astro.currentLocale || 'id-ID')
+const colors = new Map([
+  ['blue', '33, 150, 243'],
+  ['green', '76, 175, 80'],
+  ['red', '244, 67, 54'],
+  ['yellow', '255, 235, 59'],
+])
+const chartTypes = new Map<string, ChartType>([
+  ['line', 'line'],
+  ['pie', 'pie'],
+  ['donut', 'doughnut'],
+  ['area', 'line'],
+])
+const color = colors.get(widget.color) ?? '255, 152, 0'
+const type = chartTypes.get(widget.chartType) ?? 'bar'
+const config: ChartConfiguration = {
+  type,
+  data: {
+    labels: items.map(item => item.label),
+    datasets: [{
+      label: widget.title,
+      data: items.map(item => item.amount),
+      backgroundColor: `rgba(${color}, 0.2)`,
+      borderColor: `rgba(${color}, 1)`,
+      borderWidth: 1,
+      tension: 0.4,
+      fill: widget.chartType === 'area',
+    }],
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: type === 'pie' || type === 'doughnut' ? {} : { y: { beginAtZero: true } },
+  },
+}
+---
+<section data-hkr-section="chart" class:list={['mx-auto flex w-full flex-col gap-base px-6 py-6 lg:px-12 lg:py-12', sectionWidth(widget.width)]}>
+  {(widget.title || widget.subtitle || widget.body || href) && (
+    <div class:list={['flex w-full flex-col gap-y-base md:flex-row md:items-center', href ? 'justify-between' : 'justify-center']}>
+      <div class:list={['flex flex-col gap-xs', href ? 'items-start text-start' : 'items-center text-center']}>
+        <div class="flex flex-col gap-xs">
+          {widget.title && <h2 class="text-lg font-bold md:text-xl">{widget.title}</h2>}
+          {widget.subtitle && <p class="text-sm">{widget.subtitle}</p>}
+        </div>
+        {widget.body && <div class="rtf-content m-base text-sm text-outline" set:html={widget.body} />}
+      </div>
+      {href && (
+        <a href={href} class="flex shrink-0 items-center gap-sm font-semibold">
+          <span class="underline">{widget.linkLabel || 'Lihat Selengkapnya'}</span>
+          <i class="ri-arrow-right-line" aria-hidden="true"></i>
+        </a>
+      )}
+    </div>
+  )}
+  {items.length > 0 && (
+    <>
+      <hkr-chart data-config={JSON.stringify(config)} aria-hidden="true"><canvas></canvas></hkr-chart>
+      <table class="sr-only">
+        <caption>{widget.title || 'Data grafik'}</caption>
+        <tbody>
+          {items.map(item => <tr><th scope="row">{item.label}</th><td>{formatAmount.format(item.amount)}</td></tr>)}
+        </tbody>
+      </table>
+    </>
+  )}
+</section>
+
+<script>
+  import type { Chart as ChartInstance } from 'chart.js'
+
+  class HkrChart extends HTMLElement {
+    private chart?: ChartInstance
+
+    async connectedCallback() {
+      const canvas = this.querySelector('canvas')
+      const source = this.dataset.config
+      if (!canvas || !source) return
+      const { default: Chart } = await import('chart.js/auto')
+      if (!this.isConnected || this.chart) return
+      const config = JSON.parse(source)
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) config.options.animation = false
+      this.chart = new Chart(canvas, config)
+    }
+
+    disconnectedCallback() {
+      this.chart?.destroy()
+      this.chart = undefined
+    }
+  }
+  customElements.define('hkr-chart', HkrChart)
+</script>
+
+<style>
+  hkr-chart {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-height: 300px;
+    aspect-ratio: 2;
+  }
+
+  hkr-chart canvas {
+    position: absolute;
+    inset: 0;
+  }
+</style>

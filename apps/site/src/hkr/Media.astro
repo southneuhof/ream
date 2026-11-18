@@ -1,0 +1,15 @@
+---
+import { asset, embed } from './links.js'
+
+const { value, label = '', class: className = '', video = false, player, eager = false } = Astro.props
+const url = asset(value)
+const frame = embed(player)
+const poster = video && url?.startsWith('/hkr/media/') ? url + '-poster.webp' : undefined
+---
+{frame ? (
+  <iframe src={frame} title={label || 'Media'} class:list={['hkr-embed w-full', className]} loading="lazy" allow="fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+) : url && (video ? (
+  <video class={className} src={url} poster={poster} autoplay={eager} muted loop playsinline preload={eager ? 'auto' : 'none'} aria-label={label}></video>
+) : (
+  <img class={className} src={url} alt={label} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+))}

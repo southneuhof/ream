@@ -1,0 +1,166 @@
+---
+import { background } from '../../../../site/src/hkr/links.js'
+
+interface Quote {
+  body?: string
+  image?: string
+  title?: string
+  subtitle?: string
+}
+
+const { widget } = Astro.props
+const items: Quote[] = widget.items ?? []
+const multiple = items.length > 1
+---
+<section data-hkr-section="quote-gallery" class:list={['w-full', widget.lightText ? 'text-surface' : 'text-on-surface']}>
+  {items.length > 0 && (
+    <hkr-quote-gallery class="block w-full" data-loop={String(!!widget.loop)} role="region" aria-roledescription="carousel" aria-label="Kutipan">
+      <div class="overflow-hidden" data-quote-viewport tabindex={multiple ? 0 : undefined}>
+        <div class="flex">
+          {items.map((item, index) => (
+            <div class="quote-slide grid w-full min-w-0 shrink-0 grid-cols-1 md:grid-cols-2"
+              role="group" aria-roledescription="slide" aria-label={`${index + 1} dari ${items.length}`}>
+              <div class="order-2 flex flex-col items-center justify-center p-6 sm:p-8 md:order-1 lg:p-12">
+                <figure class="quote relative mx-auto flex w-full max-w-3xl flex-col gap-4 sm:gap-6">
+                  <span class="quote-mark quote-start" aria-hidden="true">"</span>
+                  <span class="quote-mark quote-end" aria-hidden="true">"</span>
+                  {item.body && <blockquote class="rtf-content m-base relative text-xl font-bold sm:text-2xl md:text-3xl" set:html={item.body} />}
+                  <figcaption class="mt-2 flex w-full flex-col sm:mt-4">
+                    {item.title && <p class="text-base font-medium sm:text-lg">{item.title}</p>}
+                    {item.subtitle && <p class="text-xs text-outline sm:text-sm">{item.subtitle}</p>}
+                  </figcaption>
+                </figure>
+              </div>
+              <div class="quote-picture relative order-1 md:order-2" aria-hidden="true">
+                <div class="quote-mask absolute inset-0 bg-cover bg-center" style={`background-image: ${background(item.image)}`}></div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </hkr-quote-gallery>
+  )}
+</section>
+
+<script>
+  import EmblaCarousel from 'embla-carousel'
+  import Autoplay from 'embla-carousel-autoplay'
+
+  class QuoteGallery extends HTMLElement {
+    private carousel?: ReturnType<typeof EmblaCarousel>
+
+    connectedCallback() {
+      const viewport = this.querySelector<HTMLElement>('[data-quote-viewport]')
+      if (!viewport || !viewport.hasAttribute('tabindex')) return
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+      this.carousel = EmblaCarousel(viewport, {
+        containScroll: false,
+        dragFree: true,
+        loop: this.dataset.loop === 'true',
+      }, [Autoplay({
+        delay: 5000,
+        playOnInit: !reducedMotion.matches,
+        stopOnMouseEnter: true,
+      })])
+      this.carousel.on('slidesInView', this.syncFocusableSlides)
+      this.syncFocusableSlides(this.carousel)
+      viewport.addEventListener('keydown', this.handleKey)
+    }
+
+    disconnectedCallback() {
+      this.querySelector('[data-quote-viewport]')?.removeEventListener('keydown', this.handleKey)
+      this.carousel?.destroy()
+      this.carousel = undefined
+    }
+
+    private syncFocusableSlides = (carousel: ReturnType<typeof EmblaCarousel>) => {
+      const shown = new Set(carousel.slidesInView())
+      if (shown.size === 0) shown.add(carousel.selectedScrollSnap())
+      carousel.slideNodes().forEach((slide, index) => {
+        slide.inert = !shown.has(index)
+      })
+    }
+
+    private handleKey = (event: Event) => {
+      if (!(event instanceof KeyboardEvent) || event.target !== event.currentTarget) return
+      const carousel = this.carousel
+      if (!carousel || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+      event.preventDefault()
+      carousel.plugins().autoplay.stop()
+      const jump = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (event.key === 'ArrowLeft') carousel.scrollPrev(jump)
+      else carousel.scrollNext(jump)
+    }
+  }
+  customElements.define('hkr-quote-gallery', QuoteGallery)
+</script>
+
+<style>
+  .quote-slide {
+    min-height: 50vh;
+  }
+
+  .quote {
+    isolation: isolate;
+  }
+
+  .quote-mark {
+    position: absolute;
+    z-index: -1;
+    font-size: 3.75rem;
+    line-height: 1;
+    color: #e5e7eb;
+  }
+
+  .quote-start {
+    top: -1rem;
+    left: -1.5rem;
+  }
+
+  .quote-end {
+    right: -1.5rem;
+    bottom: -1rem;
+  }
+
+  .quote-picture {
+    min-height: 12rem;
+  }
+
+  .quote-mask {
+    mask-image: linear-gradient(to bottom, black, transparent);
+  }
+
+  @media (min-width: 640px) {
+    .quote-picture {
+      min-height: 16rem;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .quote-slide {
+      min-height: 40vh;
+    }
+
+    .quote-mark {
+      font-size: 6rem;
+    }
+
+    .quote-start {
+      top: -2rem;
+      left: -3rem;
+    }
+
+    .quote-end {
+      right: -3rem;
+      bottom: -2rem;
+    }
+
+    .quote-picture {
+      min-height: 0;
+    }
+
+    .quote-mask {
+      mask-image: linear-gradient(90deg, transparent, black 70%);
+    }
+  }
+</style>

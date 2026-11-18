@@ -1,0 +1,33 @@
+---
+import { formatDate, type ArticleSummary } from './published-media'
+
+interface Props {
+  article: ArticleSummary
+}
+
+const { article } = Astro.props
+const categories = article._categories
+---
+<article class="hkr-article-card">
+  <a class="flex flex-col gap-2 group/news" href={article.externalUrl || article._url}>
+    {article.thumbnail && <img class="w-full aspect-square object-center object-cover rounded-sm outline outline-outline-variant" src={article.thumbnail} alt="" loading="lazy" />}
+    <div class="flex flex-col gap-1 mt-1">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:gap-1">
+        <span class="flex flex-row items-center gap-2 text-muted">
+          <i class="ri-calendar-line" aria-hidden="true"></i>
+          <time class="text-xs" datetime={article.publishedOn}>{formatDate(article.publishedOn, Astro.locals.cartaLocale!.languageTag)}</time>
+        </span>
+        {categories.length > 0 && (
+          <>
+            <span class="text-muted font-semibold hidden lg:block" aria-hidden="true">⋅</span>
+            <span class="text-xs text-muted font-semibold">{categories[0].title}{categories.length > 1 ? ', ' + (categories.length - 1) + '+' : ''}</span>
+          </>
+        )}
+      </div>
+      <div class:list={['flex flex-col gap-2 group-hover/news:underline', !article.excerpt && 'pb-2']}>
+        <h3 class="font-semibold">{article.title}</h3>
+        {article.excerpt && <p class="text-sm max-w-full line-clamp-2 overflow-ellipsis text-muted">{article.excerpt}</p>}
+      </div>
+    </div>
+  </a>
+</article>

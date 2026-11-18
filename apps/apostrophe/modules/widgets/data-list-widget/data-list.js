@@ -1,0 +1,31 @@
+const text = label => ({ type: 'string', label })
+const flag = label => ({ type: 'boolean', label })
+const items = {
+  type: 'array', label: 'Entries', titleField: 'title',
+  fields: {
+    add: {
+      title: text('Title'), subtitle: text('Subtitle'), description: text('Description'),
+      body: { type: 'richText', label: 'Text' },
+      image: text('Image URL'), link: text('Link URL'), linkLabel: text('Link label'),
+      attachment: text('File URL'), requestLink: text('Access request URL'),
+      requestAccess: flag('Request access'),
+    },
+  },
+}
+const choice = (label, values, def) => ({
+  type: 'select', label, def, choices: values.map(value => ({ label: value, value })),
+})
+
+export const dataListFields = {
+  items,
+  groups: {
+    type: 'array', label: 'Groups', titleField: 'title',
+    fields: { add: { title: text('Group title'), items } },
+  },
+  layout: choice('Layout', ['list', 'media', 'gallery', 'content', 'card'], 'media'),
+  width: choice('Width', ['sm', 'md', 'lg', 'xl', 'full'], 'xl'),
+  ratio: choice('Cover shape', ['3/4', '1/1', '2/3'], '3/4'),
+  hideOutline: flag('Hide image border'),
+  collapsible: flag('Collapsible groups'),
+  closed: flag('Start collapsed'),
+}

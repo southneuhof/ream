@@ -1,0 +1,12 @@
+---
+import Media from '../../../../site/src/hkr/Media.astro'
+import { sectionWidth } from '../../../../site/src/hkr/sections/presentation.js'
+
+const { widget } = Astro.props
+---
+<section data-hkr-section="single-media" class="flex w-full items-center justify-center">
+  <div class:list={['flex w-full flex-col gap-6 px-6 py-6 lg:px-12 lg:py-12', sectionWidth(widget.width)]}>
+    <Media value={widget.image} label={widget.alt}
+      class={widget.outlineImage ? 'rounded-lg outline outline-outline-variant' : 'rounded-lg'} />
+  </div>
+</section>

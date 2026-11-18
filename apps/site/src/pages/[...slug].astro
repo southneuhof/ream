@@ -1,0 +1,85 @@
+---
+import aposPageFetch from '@apostrophecms/apostrophe-astro/lib/aposPageFetch.js'
+import AposLayout from '@apostrophecms/apostrophe-astro/components/layouts/AposLayout.astro'
+import AposTemplate from '@apostrophecms/apostrophe-astro/components/AposTemplate.astro'
+import NotFound from '../templates/NotFound.astro'
+import LanguageChooser from '../templates/LanguageChooser.astro'
+import Shell from '../hkr/Shell.astro'
+import { hkrLanguage } from '../hkr/links.js'
+import { languageLinks } from '../locale'
+import '../hkr/sections.css'
+
+const aposData = await aposPageFetch(Astro.request)
+if (aposData.redirect) return Astro.redirect(aposData.url, aposData.status)
+const page = aposData.page
+const locale = aposData.cartaLocale
+Astro.locals.cartaLocale = locale
+Astro.locals.hkrNavigation = aposData.hkrNavigation
+const localeHome = locale && new URL(locale.homePageUrl, Astro.url)
+if (!aposData.user && page?.slug === '/' && localeHome && aposData.hkrNavigation?.home &&
+  [localeHome.pathname, localeHome.pathname.slice(0, -1)].includes(Astro.url.pathname)) {
+  const home = new URL(aposData.hkrNavigation.home, Astro.url)
+  home.search = Astro.url.search
+  return Astro.redirect(home.origin === Astro.url.origin ? home.pathname + home.search : home.href, 302)
+}
+const piece = aposData.piece
+const doc = piece ?? page
+const isHkr = page?.type === 'hkr-page' || page?.type === 'hkr-article-page'
+const notFound = aposData.notFound || (page?.navigationGroup && !aposData.user)
+const layoutData = { ...aposData, locale: locale?.languageTag ?? aposData.locale }
+const pageTitle = notFound
+  ? aposData.visitorLabels?.notFound ?? 'Page not found'
+  : doc?.title ?? aposData.visitorLabels?.unavailable ?? 'Page unavailable'
+const title = aposData.user && doc?._edit ? `${pageTitle} | Editor` : isHkr ? `${pageTitle} | HK Realtindo` : pageTitle
+const description = piece?.excerpt || page?.seoDescription
+const links = !notFound && doc?.aposMode === 'published'
+  ? languageLinks(aposData.cartaPublicLocales ?? [], locale?.name, Astro.url, Astro.site)
+  : []
+const canonical = links.find(version => version.current)?.canonical
+const entry = Astro.url.searchParams.get('cartaEdit') === '1' &&
+  !Astro.url.searchParams.has('aposRefresh') &&
+  doc?._edit && doc.aposMode === 'draft'
+const aposDocId = entry ? doc.aposDocId : ''
+if (notFound) Astro.response.status = 404
+if (aposData.errorFetchingPage) Astro.response.status = 503
+if (aposData.user || entry) Astro.response.headers.set('Cache-Control', 'private, no-store')
+---
+
+<AposLayout aposData={layoutData} {title}>
+  <Fragment slot="startHead">
+    {entry && <script define:vars={{ aposDocId }}>
+      try {
+        sessionStorage.setItem('aposLastBaseContext', JSON.stringify({ aposDocId, draftMode: 'draft', editMode: true }))
+        const url = new URL(location.href)
+        url.searchParams.delete('cartaEdit')
+        history.replaceState(history.state, '', url)
+      } catch {}
+    </script>}
+  </Fragment>
+  <Fragment slot="standardHead">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {description && <meta name="description" content={description} />}
+    {canonical && <link rel="canonical" href={canonical} />}
+    {links.length > 1 && links.map(version => <link rel="alternate" hreflang={version.languageTag} href={version.canonical} />)}
+    {(doc?.aposMode === 'draft' || !doc || notFound) && <meta name="robots" content="noindex" />}
+  </Fragment>
+  <Fragment slot="main">
+    {isHkr ? (
+      <Shell path={page.sourcePath || page.slug} language={hkrLanguage(locale?.languageTag)} {links}
+        article={!!piece} hideNavbar={page.hideNavbar} hideFooter={page.hideFooter}>
+        <main>{notFound ? <NotFound {aposData} /> : <AposTemplate {aposData} />}</main>
+      </Shell>
+    ) : (
+      <main>
+        <LanguageChooser {links} label={aposData.visitorLabels?.language} />
+        {aposData.errorFetchingPage ? <NotFound {aposData} /> : <AposTemplate {aposData} />}
+      </main>
+    )}
+  </Fragment>
+  <Fragment slot="endBody">
+    <script>
+      import '../hkr/browser.js'
+    </script>
+  </Fragment>
+</AposLayout>

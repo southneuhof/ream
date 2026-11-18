@@ -1,0 +1,26 @@
+{
+  "name": "@carta/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env astro-task.mjs dev",
+    "build": "node --env-file-if-exists=../../.env astro-task.mjs build",
+    "start": "node --env-file-if-exists=../../.env dist/server/entry.mjs",
+    "type-check": "node --env-file-if-exists=../../.env --run astro:check",
+    "astro:check": "astro check"
+  },
+  "dependencies": {
+    "@apostrophecms/apostrophe-astro": "1.18.1",
+    "@astrojs/node": "11.1.13",
+    "astro": "7.4.12",
+    "chart.js": "4.5.0",
+    "embla-carousel": "8.6.0",
+    "embla-carousel-autoplay": "8.6.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.8",
+    "@types/node": "^24.0.0",
+    "typescript": "6.0.2",
+    "vite": "^8.3.4"
+  }
+}

@@ -1,0 +1,44 @@
+---
+import ArticleCard from './ArticleCard.astro'
+import { publishedArticles, type ArticleSection } from './published-media'
+
+interface Props {
+  section?: ArticleSection
+}
+
+const { section } = Astro.props
+const { name, languageTag } = Astro.locals.cartaLocale!
+const { title, subtitle, description, link, linkLabel = languageTag.startsWith('en') ? 'More' : 'Lebih Banyak' } = section ?? {}
+const any = section?.anyCategories?.map(category => category.slug) ?? []
+const all = section?.allCategories?.map(category => category.slug) ?? []
+const articles = (await publishedArticles(name)).filter(article => {
+  const slugs = article._categories.map(category => category.slug)
+  return all.every(category => slugs.includes(category)) && (!any.length || any.some(category => slugs.includes(category)))
+}).slice(0, 4)
+---
+{articles.length > 0 && (
+  <section class="hkr-article-highlights flex items-center justify-center w-full">
+    <div class="w-full max-w-screen-xl flex flex-col py-6 lg:py-12 gap-6 px-6 lg:px-12">
+      {(title || subtitle || description || link) && (
+        <header class:list={['flex flex-col md:flex-row md:items-center gap-y-base w-full', link ? 'justify-between' : 'justify-start']}>
+          <div class="flex flex-col gap-sm items-start justify-start text-start">
+            <div class="flex flex-col gap-xs">
+              {subtitle && <p class="text-sm">{subtitle}</p>}
+              {title && <h2 class="text-2xl md:text-3xl font-bold">{title}</h2>}
+            </div>
+            {description && <div class="rtf-content m-base text-sm text-outline" set:html={description} />}
+          </div>
+          {link && (
+            <div class="flex flex-row items-center gap-sm flex-shrink-0">
+              <a class="font-semibold underline" href={link}>{linkLabel}</a>
+              <i class="ri-arrow-right-line" aria-hidden="true"></i>
+            </div>
+          )}
+        </header>
+      )}
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-base w-full">
+        {articles.map(article => <ArticleCard {article} />)}
+      </div>
+    </div>
+  </section>
+)}

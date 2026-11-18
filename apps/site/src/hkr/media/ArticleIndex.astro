@@ -1,0 +1,7 @@
+---
+import ArticleList from './ArticleList.astro'
+---
+<section class="hkr-article-index min-h-screen lg:pt-[88px]">
+  <h1 class="max-w-screen-xl mx-auto pt-12 px-6 md:px-8 lg:px-12 text-2xl lg:text-3xl font-semibold font-title">{Astro.locals.cartaLocale!.languageTag.startsWith('en') ? 'Articles' : 'Artikel'}</h1>
+  <ArticleList all />
+</section>

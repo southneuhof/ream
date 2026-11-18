@@ -1,0 +1,56 @@
+---
+import aposPageFetch from '@apostrophecms/apostrophe-astro/lib/aposPageFetch.js'
+import { languageLinks } from '../locale'
+import Shell from './Shell.astro'
+
+interface Props {
+  language: 'en' | 'id'
+}
+
+const { language } = Astro.props
+const raw = Astro.url.searchParams.get('url') ?? ''
+const file = URL.parse(raw, Astro.url.origin)
+const safe = file && /\.(?:pdf|gif|jpe?g|png|webp|avif)$/i.test(file.pathname) && (
+  (file.origin === Astro.url.origin && /^\/(?:hkr\/media|uploads)\//.test(file.pathname)) ||
+  (file.origin === 'https://hkrealtindo.com' && file.pathname.startsWith('/storage/public/'))
+)
+const english = language === 'en'
+const title = Astro.url.searchParams.get('title') || (english ? 'Document preview' : 'Pratinjau dokumen')
+const description = Astro.url.searchParams.get('description')
+const unavailable = english ? 'This document is unavailable.' : 'Dokumen ini tidak tersedia.'
+if (!safe) Astro.response.status = 400
+const home = await aposPageFetch(new Request(new URL('./', Astro.url)))
+if (!home.redirect) Astro.locals.hkrNavigation = home.hkrNavigation
+const links = home.redirect ? [] : languageLinks((home.cartaPublicLocales ?? [])
+  .filter(locale => ['en', 'id'].includes(locale.languageTag))
+  .map(locale => ({ ...locale, href: new URL('media-preview', new URL(locale.homePageUrl, Astro.url)).href })),
+  home.cartaLocale?.name, Astro.url, Astro.site)
+---
+<!doctype html>
+<html lang={language}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{title} | HK Realtindo</title>
+  </head>
+  <body>
+    <Shell path="/media-preview" {language} {links}>
+      <main class="flex min-h-screen justify-center text-on-surface lg:mt-[88px]">
+        <div class="flex w-full max-w-screen-xl flex-col gap-lg px-6 py-12 lg:px-12">
+          <div class="flex items-center gap-base">
+            <button type="button" data-preview-back class="rounded-sm border border-outline-variant p-2" aria-label={english ? 'Go back' : 'Kembali'}><i aria-hidden="true" class="ri-arrow-left-s-line"></i></button>
+            <div>
+              <h1 class="text-2xl font-bold">{title}</h1>
+              {description && <p class="text-sm text-outline">{description}</p>}
+            </div>
+          </div>
+          {safe ? <iframe src={file.href} title={title} class="h-[80vh] border border-outline-variant"></iframe> : <p>{unavailable}</p>}
+        </div>
+      </main>
+    </Shell>
+    <script>
+      document.querySelector('[data-preview-back]')?.addEventListener('click', () => history.back())
+    </script>
+  </body>
+</html>

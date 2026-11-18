@@ -1,0 +1,29 @@
+{
+  "name": "carta-website",
+  "private": true,
+  "packageManager": "pnpm@12.5.1",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @carta/sdk... build && turbo run dev --filter='./apps/*'",
+    "build": "pnpm verify:frontend && turbo run build --filter='./apps/*'",
+    "type-check": "turbo run type-check --filter='./apps/*'",
+    "setup:local": "node scripts/setup-local.mjs",
+    "seed:hkr": "pnpm --filter @carta/sdk... build && pnpm --filter @carta/apostrophe seed:hkr",
+    "verify:frontend": "node scripts/verify-carta-frontend.mjs",
+    "verify:loom": "node scripts/verify-loom.mjs",
+    "verify": "pnpm verify:frontend && node --env-file-if-exists=.env scripts/verify.mjs",
+    "verify:hkr": "pnpm verify --hkr"
+  },
+  "devDependencies": {
+    "acorn": "8.19.0",
+    "playwright": "1.62.0",
+    "postcss": "8.5.33",
+    "postcss-selector-parser": "7.2.1",
+    "sanitize-html": "2.18.2",
+    "sharp": "0.35.5",
+    "turbo": "^2.10.12",
+    "typescript": "7.0.2"
+  }
+}

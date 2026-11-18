@@ -1,0 +1,82 @@
+---
+import ArticleCard from './ArticleCard.astro'
+import { publishedArticles, publishedCategories, type ArticleSection } from './published-media'
+
+interface Props {
+  section?: ArticleSection
+  all?: boolean
+}
+
+const { section, all = false } = Astro.props
+const { name, languageTag } = Astro.locals.cartaLocale!
+const english = languageTag.startsWith('en')
+const searchLabel = english ? 'Search articles' : 'Cari artikel'
+const [articles, categories] = await Promise.all([publishedArticles(name), publishedCategories(name)])
+const mainCategories = all ? [] : section?.mainCategories ?? []
+const tabs = all ? categories : section?.filterCategories ?? []
+const mainSlugs = new Set(mainCategories.map(category => category.slug))
+const chosen = tabs.find(tab => tab.slug === Astro.url.searchParams.get('kategori')) ?? (all ? undefined : tabs[0])
+const search = Astro.url.searchParams.get('cari')?.trim().slice(0, 100) ?? ''
+const term = search.toLocaleLowerCase(languageTag)
+const chosenArticles = articles.filter(article => {
+  const displayed = article._categories.some(category => mainSlugs.has(category.slug))
+  const matchesTab = !chosen || article._categories.some(category => category.slug === chosen.slug)
+  const searchable = `${article.title} ${article.excerpt || ''}`.toLocaleLowerCase(languageTag)
+  return (mainSlugs.size === 0 || displayed) && matchesTab && searchable.includes(term)
+})
+const pageCount = Math.max(1, Math.ceil(chosenArticles.length / 12))
+const page = Math.min(pageCount, Math.max(1, Number.parseInt(Astro.url.searchParams.get('halaman') ?? '1', 10) || 1))
+const displayedArticles = chosenArticles.slice((page - 1) * 12, page * 12)
+
+function listLink(category?: string, number?: number) {
+  const params = new URLSearchParams()
+  if (search) params.set('cari', search)
+  if (category) params.set('kategori', category)
+  if (number && number > 1) params.set('halaman', String(number))
+  const query = params.toString()
+  return Astro.url.pathname + (query ? '?' + query : '')
+}
+
+const tabClasses = 'px-6 py-3 w-full box-border overlay whitespace-nowrap before:bg-on-surface/5 active:before:bg-on-surface/10'
+const selectedTabClasses = 'shadow-[inset_0_-2px_0_0_var(--colors-outline)] text-on-surface bg-on-surface/[12%]'
+const idleTabClasses = 'shadow-[inset_0_-1px_0_0_var(--colors-outline-variant)] text-outline'
+---
+<section class="hkr-article-list flex justify-center w-full" aria-label={english ? 'Articles' : 'Daftar artikel'}>
+  <div class="w-full max-w-screen-xl grid grid-cols-1">
+    <div class="py-12 px-6 md:px-8 lg:px-12 gap-6 flex sm:flex-row flex-col items-center justify-between pb-0">
+      <form method="get" action={Astro.url.pathname} role="search" class="w-full sm:w-[unset]">
+        {chosen && <input type="hidden" name="kategori" value={chosen.slug} />}
+        <div class="px-4 py-3 rounded-sm outline outline-outline-variant focus-within:outline-outline select-none flex flex-row items-center justify-between text-sm tracking-[0.01em]">
+          <button aria-label={searchLabel} type="submit"><i class="ri-search-line" aria-hidden="true"></i></button>
+          <input class="p-0 pl-2 w-full border-none bg-transparent outline-none focus:ring-0 focus:ring-offset-0" type="search" aria-label={searchLabel} name="cari" value={search} placeholder={english ? 'Search…' : 'Cari...'} />
+        </div>
+      </form>
+      {tabs.length > 0 && (
+        <nav aria-label={english ? 'Article categories' : 'Kategori artikel'} class="w-fit max-w-full overflow-auto flex items-center justify-center">
+          <div class="w-full flex flex-row items-center">
+            {all && <a class:list={[tabClasses, !chosen ? selectedTabClasses : idleTabClasses]} href={listLink()} aria-current={!chosen ? 'page' : undefined}>{english ? 'All' : 'Semua'}</a>}
+            {tabs.map(tab => (
+              <a class:list={[tabClasses, chosen?.slug === tab.slug ? selectedTabClasses : idleTabClasses]} href={listLink(tab.slug)} aria-current={chosen?.slug === tab.slug ? 'page' : undefined}>{tab.title}</a>
+            ))}
+          </div>
+        </nav>
+      )}
+    </div>
+    <div class="px-6 md:px-8 lg:px-12 pb-12 pt-6 flex flex-col items-center w-full">
+      {displayedArticles.length > 0 ? (
+        <div class="flex flex-col gap-8 w-full">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-lg gap-y-[48px] w-full">
+            {displayedArticles.map(article => <ArticleCard {article} />)}
+          </div>
+          {pageCount > 1 && (
+            <nav class="flex justify-between items-center pt-4 border-t border-outline-variant" aria-label={english ? 'Article pages' : 'Halaman artikel'}>
+              {page > 1 ? <a href={listLink(chosen?.slug, page - 1)} rel="prev">‹ {english ? 'Previous' : 'Sebelumnya'}</a> : <span></span>}
+              <span class="text-sm">{page} / {pageCount}</span>
+              {page < pageCount ? <a href={listLink(chosen?.slug, page + 1)} rel="next">{english ? 'Next' : 'Berikutnya'} ›</a> : <span></span>}
+            </nav>
+          )}
+        </div>
+      ) : <p class="text-outline text-center py-10">{english ? 'No articles.' : 'Tidak ada artikel.'}</p>}
+    </div>
+  </div>
+</section>

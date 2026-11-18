@@ -1,0 +1,635 @@
+{
+  "home": "/beranda",
+  "helpCenter": "/kontak/pusat-bantuan",
+  "company": {
+    "name": "PT HK Realtindo",
+    "address": "HK Tower Lantai 17 Jl. Letjen M.T Haryono Kav 8, Cawang. Jakarta Timur 13340"
+  },
+  "menu": [
+    {
+      "name": "About Us",
+      "description": "PT HK Realtindo is a subsidiary of PT Hutama Karya (Persero) which operates in the property sector.",
+      "path": "/tentang-kami",
+      "href": null,
+      "showSubmenu": false,
+      "children": [
+        {
+          "name": "Company History",
+          "description": "",
+          "path": "/tentang-kami/sejarah-perusahaan",
+          "href": "/tentang-kami/sejarah-perusahaan",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Vision & Mission Statement",
+          "description": "",
+          "path": "/tentang-kami/visi-misi",
+          "href": "/tentang-kami/visi-misi",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Organizational Structure",
+          "description": "",
+          "path": "/tentang-kami/struktur-organisasi",
+          "href": "/tentang-kami/struktur-organisasi",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Message from the Director",
+          "description": "",
+          "path": "/tentang-kami/pesan-direktur",
+          "href": "/tentang-kami/pesan-direktur",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Management",
+          "description": "",
+          "path": "/tentang-kami/manajemen",
+          "href": "/tentang-kami/manajemen",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Subsidiaries",
+          "description": "",
+          "path": "/tentang-kami/anak-perusahaan",
+          "href": "/tentang-kami/anak-perusahaan",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Awards",
+          "description": "",
+          "path": "/tentang-kami/penghargaan",
+          "href": "/tentang-kami/penghargaan",
+          "showSubmenu": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "Projects",
+      "description": "Business activities in the fields of Housing, Apartments, Hotels, Property Management and Rest Areas",
+      "path": "/bisnis-kami",
+      "href": "/bisnis-kami",
+      "showSubmenu": false,
+      "children": [
+        {
+          "name": "Danantara Housing Exhibition",
+          "description": "",
+          "path": "/bisnis-kami/danantara-housing-expo-2026",
+          "href": "https://danantarahousingexpo.id/developer/hk-realtindo",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Housing",
+          "description": "",
+          "path": "/bisnis-kami/perumahan",
+          "href": null,
+          "showSubmenu": false,
+          "children": [
+            {
+              "name": "H City Sawangan",
+              "description": "",
+              "path": "/bisnis-kami/perumahan/h-city-sawangan",
+              "href": "/bisnis-kami/perumahan/h-city-sawangan",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "H Mansion Pejaten",
+              "description": "",
+              "path": "/bisnis-kami/perumahan/h-mansion-pejaten",
+              "href": "/bisnis-kami/perumahan/h-mansion-pejaten",
+              "showSubmenu": false,
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "Apartment",
+          "description": "",
+          "path": "/bisnis-kami/apartemen",
+          "href": null,
+          "showSubmenu": false,
+          "children": [
+            {
+              "name": "H Residence Amethyst Kemayoran",
+              "description": "",
+              "path": "/bisnis-kami/apartemen/h-residence-kemayoran-amethyst-tower",
+              "href": "/bisnis-kami/apartemen/h-residence-kemayoran-amethyst-tower",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "The Enviro",
+              "description": "",
+              "path": "/bisnis-kami/apartemen/apartemen-the-enviro-cikarang",
+              "href": "/bisnis-kami/apartemen/apartemen-the-enviro-cikarang",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "H Residence MT Haryono",
+              "description": "",
+              "path": "/bisnis-kami/apartemen/h-residence-mt-haryono",
+              "href": "/bisnis-kami/apartemen/h-residence-mt-haryono",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "Kubikahomy",
+              "description": "",
+              "path": "/bisnis-kami/apartemen/kubikahomy",
+              "href": "/bisnis-kami/apartemen/kubikahomy",
+              "showSubmenu": false,
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "Hotel",
+          "description": "",
+          "path": "/bisnis-kami/hotel",
+          "href": null,
+          "showSubmenu": false,
+          "children": [
+            {
+              "name": "Harper Hotel",
+              "description": "",
+              "path": "/bisnis-kami/hotel/harper-hotel",
+              "href": "/bisnis-kami/hotel/harper-hotel",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "HABITARE Rasuna",
+              "description": "",
+              "path": "/bisnis-kami/hotel/habitare-rasuna",
+              "href": "/bisnis-kami/hotel/habitare-rasuna",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "Aston Priority",
+              "description": "",
+              "path": "/bisnis-kami/hotel/aston-priority",
+              "href": "/bisnis-kami/hotel/aston-priority",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "UP-PEAK",
+              "description": "",
+              "path": "/bisnis-kami/hotel/up-peak",
+              "href": "/bisnis-kami/hotel/up-peak",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "Izi Cozi Kemayoran",
+              "description": "",
+              "path": "/bisnis-kami/hotel/izi-cozi-kemayoran",
+              "href": "/bisnis-kami/hotel/izi-cozi-kemayoran",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "Izi Cozi Jababeka",
+              "description": "",
+              "path": "/bisnis-kami/hotel/izi-cozi-jababeka",
+              "href": "/bisnis-kami/hotel/izi-cozi-jababeka",
+              "showSubmenu": false,
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "Office",
+          "description": "",
+          "path": "/bisnis-kami/manajemen-gedung",
+          "href": null,
+          "showSubmenu": false,
+          "children": [
+            {
+              "name": "HK Tower",
+              "description": "",
+              "path": "/bisnis-kami/manajemen-gedung/hk-tower",
+              "href": "/bisnis-kami/manajemen-gedung/hk-tower",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "The H Tower",
+              "description": "",
+              "path": "/bisnis-kami/manajemen-gedung/the-h-tower",
+              "href": "/bisnis-kami/manajemen-gedung/the-h-tower",
+              "showSubmenu": false,
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "Rest Area",
+          "description": "",
+          "path": "/bisnis-kami/rest-area",
+          "href": null,
+          "showSubmenu": false,
+          "children": [
+            {
+              "name": "Rest Area Terpeka",
+              "description": "",
+              "path": "/bisnis-kami/rest-area/rest-area-terpeka",
+              "href": "/bisnis-kami/rest-area/rest-area-terpeka",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "Rest Inprabu",
+              "description": "",
+              "path": "/bisnis-kami/rest-area/rest-area-inprabu",
+              "href": "/bisnis-kami/rest-area/rest-area-inprabu",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "Rest Area Permai",
+              "description": "",
+              "path": "/bisnis-kami/rest-area/rest-area-permai",
+              "href": "/bisnis-kami/rest-area/rest-area-permai",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "Rest Area Inkis",
+              "description": "",
+              "path": "/bisnis-kami/rest-area/rest-area-inkis",
+              "href": "/bisnis-kami/rest-area/rest-area-inkis",
+              "showSubmenu": false,
+              "children": []
+            },
+            {
+              "name": "Rest Area Kutepat",
+              "description": "",
+              "path": "/bisnis-kami/rest-area/rest-area-kutepat",
+              "href": "/bisnis-kami/rest-area/rest-area-kutepat",
+              "showSubmenu": false,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GCG",
+      "description": "PT HK Realtindo applies the principles of Good Corporate Governance (GCG) as the main foundation in running a transparent, accountable, and sustainable property business.",
+      "path": "/gcg",
+      "href": null,
+      "showSubmenu": false,
+      "children": [
+        {
+          "name": "Commitment",
+          "description": "",
+          "path": "/gcg/komitmen",
+          "href": "/gcg/komitmen",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "GCG Structure",
+          "description": "",
+          "path": "/gcg/struktur-gcg",
+          "href": "/gcg/struktur-gcg",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "GCG Guidelines",
+          "description": "",
+          "path": "/gcg/pedoman-gcg",
+          "href": "/gcg/pedoman-gcg",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "ISO Certification",
+          "description": "",
+          "path": "/gcg/sertifikasi-iso",
+          "href": "/gcg/sertifikasi-iso",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Code of Conduct",
+          "description": "",
+          "path": "/gcg/code-of-conduct",
+          "href": "/gcg/code-of-conduct",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Board Manual",
+          "description": "",
+          "path": "/gcg/board-manual",
+          "href": "/gcg/board-manual",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Anggaran Dasar",
+          "description": "",
+          "path": "/gcg/anggaran-dasar",
+          "href": "/gcg/anggaran-dasar",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Kebijakan Perusahaan",
+          "description": "",
+          "path": "/gcg/kebijakan-perusahaan",
+          "href": "/gcg/kebijakan-perusahaan",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Piagam",
+          "description": "",
+          "path": "/gcg/piagam-perusahaan",
+          "href": "/gcg/piagam-perusahaan",
+          "showSubmenu": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "Investor Relations",
+      "description": "PT HK Realtindo provides up-to-date and transparent information to investors. We are committed to maintaining open communication to build trust and create long-term value for our shareholders.",
+      "path": "/hubungan-investor",
+      "href": "/hubungan-investor",
+      "showSubmenu": false,
+      "children": [
+        {
+          "name": "Annual Report",
+          "description": "",
+          "path": "/hubungan-investor/laporan-tahunan",
+          "href": "/hubungan-investor/laporan-tahunan",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Financial Reports",
+          "description": "",
+          "path": "/hubungan-investor/laporan-keuangan",
+          "href": "/hubungan-investor/laporan-keuangan",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Information Disclosure",
+          "description": "",
+          "path": "/hubungan-investor/keterbukaan-informasi",
+          "href": "/hubungan-investor/keterbukaan-informasi",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Tender Information",
+          "description": "",
+          "path": "/hubungan-investor/informasi-tender",
+          "href": "/hubungan-investor/informasi-tender",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "E-Procurement",
+          "description": "",
+          "path": "/hubungan-investor/e-procurement",
+          "href": "https://circle.hutamakarya.com/",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Kebijakan Perusahaan",
+          "description": "",
+          "path": "/hubungan-investor/kebijakan-perusahaan",
+          "href": "/hubungan-investor/kebijakan-perusahaan",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Pemegang Saham",
+          "description": "",
+          "path": "/hubungan-investor/pemegang-saham",
+          "href": "/hubungan-investor/pemegang-saham",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Informasi RUPS",
+          "description": "",
+          "path": "/hubungan-investor/informasi-rups",
+          "href": "/hubungan-investor/informasi-rups",
+          "showSubmenu": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "Media",
+      "description": "Find various news, articles, and announcements about our activities, achievements, and latest developments.",
+      "path": "/media",
+      "href": null,
+      "showSubmenu": false,
+      "children": [
+        {
+          "name": "Promotion",
+          "description": "",
+          "path": "/media/promosi",
+          "href": "/media/promosi",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Events",
+          "description": "",
+          "path": "/media/acara",
+          "href": "/media/acara",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Press Release",
+          "description": "",
+          "path": "/media/siaran-pers",
+          "href": "/media/siaran-pers",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Article",
+          "description": "",
+          "path": "/media/artikel",
+          "href": "/media/artikel",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Social Responsibility",
+          "description": "",
+          "path": "/media/keberlanjutan",
+          "href": "/media/keberlanjutan",
+          "showSubmenu": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "Contact",
+      "description": "Contact us for more information about our services, projects, or collaboration opportunities. Our team is ready to assist you.",
+      "path": "/kontak",
+      "href": null,
+      "showSubmenu": false,
+      "children": [
+        {
+          "name": "Contact Us",
+          "description": "",
+          "path": "/kontak/kontak-kami",
+          "href": "/kontak/kontak-kami",
+          "showSubmenu": false,
+          "children": []
+        },
+        {
+          "name": "Document Request",
+          "description": "",
+          "path": "/kontak/permohonan-dokumen",
+          "href": "/kontak/permohonan-dokumen",
+          "showSubmenu": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "contacts": [
+    {
+      "url": "mailto:corporate@hkrealtindo.com",
+      "name": "Email",
+      "label": "corporate@hkrealtindo.com",
+      "icon": "ri-mail-line"
+    },
+    {
+      "url": "tel:(021)-8563570",
+      "name": "Nomor Telepon",
+      "label": "(021)-8563570",
+      "icon": "ri-phone-fill"
+    },
+    {
+      "url": "https://tiktok.com/@hkrealtindo",
+      "name": "TikTok",
+      "label": "",
+      "icon": "ri-tiktok-fill"
+    },
+    {
+      "url": "https://id.linkedin.com/company/pthkrealtindo",
+      "name": "LinkedIn",
+      "label": "",
+      "icon": "ri-linkedin-box-fill"
+    },
+    {
+      "url": "https://facebook.com/hkrealtindo",
+      "name": "Facebook",
+      "label": "",
+      "icon": "ri-facebook-circle-fill"
+    },
+    {
+      "url": "https://x.com/hkrealtindo",
+      "name": "X/ Twitter",
+      "label": "",
+      "icon": "ri-twitter-x-line"
+    },
+    {
+      "url": "https://instagram.com/hkrealtindo",
+      "name": "Instagram",
+      "label": "",
+      "icon": "ri-instagram-line"
+    },
+    {
+      "url": "https://youtube.com/@infohkr",
+      "name": "Youtube",
+      "label": "",
+      "icon": "ri-youtube-fill"
+    },
+    {
+      "url": "https://wa.me/6281219841267",
+      "name": "WhatsApp",
+      "label": "+62 812-1984-1267",
+      "icon": "ri-whatsapp-line"
+    }
+  ],
+  "footer": [
+    {
+      "name": "Others",
+      "links": [
+        {
+          "url": "https://hkrealtindo.com/karir",
+          "label": "Career",
+          "icon": ""
+        },
+        {
+          "url": "https://wbs.hkrealtindo.com",
+          "label": "WBS",
+          "icon": ""
+        },
+        {
+          "url": "https://circle.hutamakarya.com/",
+          "label": "E-Procurement",
+          "icon": ""
+        },
+        {
+          "url": "https://ppid.hutamakarya.com/",
+          "label": "PPID",
+          "icon": ""
+        }
+      ]
+    },
+    {
+      "name": "Our Business",
+      "links": [
+        {
+          "url": "https://hkrealtindo.com/bisnis-kami?category_code=apartment#project-list",
+          "label": "Apartment",
+          "icon": ""
+        },
+        {
+          "url": "https://hkrealtindo.com/bisnis-kami?category_code=residential-housing#project-list",
+          "label": "Residential Housing",
+          "icon": ""
+        },
+        {
+          "url": "https://hkrealtindo.com/bisnis-kami?category_code=hotel#project-list",
+          "label": "Hotel",
+          "icon": ""
+        },
+        {
+          "url": "https://hkrealtindo.com/bisnis-kami?category_code=property-management#project-list",
+          "label": "Building Management",
+          "icon": ""
+        },
+        {
+          "url": "https://hkrealtindo.com/bisnis-kami?category_code=rest-area#project-list",
+          "label": "Rest Area",
+          "icon": ""
+        },
+        {
+          "url": "https://hkrealtindo.com/bisnis-kami?category_code=office-building#project-list",
+          "label": "Office Building",
+          "icon": ""
+        }
+      ]
+    }
+  ]
+}

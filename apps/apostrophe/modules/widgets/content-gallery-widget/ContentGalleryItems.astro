@@ -1,0 +1,60 @@
+---
+import Media from '../../../../site/src/hkr/Media.astro'
+import { embed } from '../../../../site/src/hkr/links.js'
+import { iconClass } from '../../../../site/src/hkr/sections/presentation.js'
+
+interface GalleryItem {
+  source?: string
+  title?: string
+  subtitle?: string
+}
+
+const { widget } = Astro.props
+const items: GalleryItem[] = widget.items ?? []
+const imageClass = 'w-full rounded-sm object-cover object-center' +
+  (widget.outlineImage ? ' outline outline-outline-variant' : '')
+---
+{items.length > 0 && (widget.mediaType === 'icon' ? (
+  <div class="flex flex-wrap items-center justify-center gap-xl">
+    {items.map(item => {
+      const icon = iconClass(item.source)
+      return (
+        <div class="flex flex-col items-center justify-center gap-sm">
+          {icon && <i class={icon} aria-hidden="true"></i>}
+          {item.title && <p class="text-lg font-bold">{item.title}</p>}
+          {item.subtitle && <p>{item.subtitle}</p>}
+        </div>
+      )
+    })}
+  </div>
+) : widget.mediaType === 'embed' ? (
+  <div class="flex w-full flex-col gap-lg">
+    {items.map(item => embed(item.source) && (
+      <div class="gallery-player">
+        <Media player={item.source} label={item.title} />
+      </div>
+    ))}
+  </div>
+) : (
+  <div class="flex w-full flex-col gap-base">
+    {items.map(item => <Media value={item.source} label={item.title} class={imageClass} />)}
+  </div>
+))}
+
+<style>
+  .gallery-player {
+    height: 300px;
+  }
+
+  .gallery-player :global(iframe) {
+    height: 100%;
+    border: 0;
+    border-radius: 4px;
+  }
+
+  @media (min-width: 768px) {
+    .gallery-player {
+      height: 450px;
+    }
+  }
+</style>

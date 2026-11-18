@@ -1,0 +1,16 @@
+.DS_Store
+node_modules/
+.turbo/
+.astro/
+.local/
+.env
+dist/
+*.tsbuildinfo
+playwright-report/
+test-results/
+apps/apostrophe/data/
+apps/apostrophe/public/apos-frontend/
+apps/apostrophe/public/uploads/
+apps/apostrophe/public/modules/
+apps/apostrophe/.apos-build/
+apps/apostrophe/apos-build/
