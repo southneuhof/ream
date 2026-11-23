@@ -55,9 +55,19 @@ export const loginInput = z.union([
 export const accountInput = z.strictObject({ username, title, password, role: roles })
 export const accountUpdate = z.strictObject({ title, role: roles, active: z.boolean(), password: password.optional() })
 export const account = z.object({ id, username, title, role: roles, active: z.boolean() })
+export const wispOrigin = z.url({ protocol: /^https$/ }).pipe(z.transform((value, context) => {
+  const url = new URL(value)
+  if (url.username || url.password) {
+    context.addIssue({ code: 'custom', message: 'Use an HTTPS origin without credentials.' })
+    return z.NEVER
+  }
+  return url.origin
+}))
+export const wispSession = z.object({ token: z.string().min(1), accountId: z.string().min(1) })
 export const session = z.object({
   account: account.nullable(),
   permissions: z.array(permission),
+  wispUrl: wispOrigin.optional(),
 })
 export const role = z.object({ id: roles, title, permissions: z.array(permission) })
 export const problem = z.object({

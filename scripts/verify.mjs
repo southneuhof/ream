@@ -10,10 +10,12 @@ import { fileURLToPath } from 'node:url'
 import { chromium, request } from 'playwright'
 import { createAssetAdapter } from '../apps/site/src/admin/framework/apostrophe/assets.ts'
 import { createClient } from '../packages/sdk/dist/index.js'
-import { localizeInEditor } from './localize-in-editor.mjs'
+import { editorFrame, editorFrameSelector, localizeInEditor, openEditorInAdmin } from './localize-in-editor.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const withHkr = process.argv.includes('--hkr')
+const anonymousMcp = process.argv.includes('--mcp-anonymous')
+const withMcp = anonymousMcp || process.argv.includes('--mcp')
 const origin = {
   cms: process.env.CARTA_CMS_ORIGIN || 'http://localhost:3000',
   site: process.env.CARTA_SITE_ORIGIN || 'http://localhost:4321',
@@ -21,7 +23,8 @@ const origin = {
 const adminUrl = origin.site + '/admin'
 const pagesUrl = adminUrl + '/pages'
 const password = randomBytes(24).toString('base64url')
-const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(APOS_|CARTA_|PORT$|HOST$|ADDRESS$)/.test(name)))
+const mcpToken = withMcp && !anonymousMcp ? randomBytes(32).toString('base64url') : undefined
+const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(APOS_|CARTA_|CLOUDFLARE_OS_|PORT$|HOST$|ADDRESS$)/.test(name)))
 const env = {
   ...inherited,
   NODE_ENV: 'production',
@@ -31,6 +34,9 @@ const env = {
   CARTA_BOOTSTRAP_PASSWORD: password,
   CARTA_CMS_ORIGIN: origin.cms,
   CARTA_SITE_ORIGIN: origin.site,
+  ...(withMcp ? { CARTA_MCP_USERNAME: 'ream-mcp' } : {}),
+  ...(anonymousMcp ? { CARTA_MCP_ALLOW_ANONYMOUS: 'true' } : {}),
+  ...(mcpToken ? { CARTA_MCP_TOKEN: mcpToken } : {}),
 }
 const children = []
 
@@ -360,7 +366,9 @@ async function main() {
     await disclosure.click()
     const visualLink = childRow.getByRole('link', { name: 'Open Editor' })
     await visualLink.locator('.ri-eye-line').waitFor()
-    assert.equal(new URL(await visualLink.getAttribute('href')).pathname, child.slug)
+    const visualUrl = new URL(await visualLink.getAttribute('href'), origin.site)
+    assert.equal(visualUrl.origin + visualUrl.pathname, adminUrl + '/editor')
+    assert.equal(visualUrl.searchParams.get('path'), child.slug)
     await editor.getByRole('button', { name: 'Columns', exact: true }).click()
     await editor.getByRole('switch', { name: 'URL', exact: true }).click()
     await editor.getByRole('columnheader', { name: 'URL' }).waitFor({ state: 'hidden' })
@@ -401,16 +409,16 @@ async function main() {
     try {
       const publication = await publisherBrowser.newPage()
       const publishErrors = captureErrors(publication)
-      await enterEditor(publication, content)
-      const menu = await publication.evaluate(() =>
+      const frame = await enterEditor(publication, content)
+      const menu = await frame.evaluate(() =>
         window.apos.adminBar.items.flatMap(item => (item.items || [item]).map(entry => entry.action)).sort())
       assert.deepEqual(menu, ['@apostrophecms/login-logout'])
-      await publication.getByRole('heading', { name: 'Saved from Apostrophe' }).waitFor()
+      await frame.getByRole('heading', { name: 'Saved from Apostrophe' }).waitFor()
       const publish = publication.waitForResponse(response =>
         response.request().method() === 'POST' && response.url().includes('/publish') && response.ok())
-      await publication.getByRole('button', { name: 'Publish', exact: true }).click()
+      await frame.getByRole('button', { name: 'Publish', exact: true }).click()
       await publish
-      await publication.locator('#apos-admin-bar').getByRole('button', { name: 'Back to Admin Panel' }).click()
+      await publication.goBack()
       await publication.waitForURL(pagesUrl)
       await publication.getByRole('row').filter({
         has: publication.getByRole('cell', { name: content.slug, exact: true }),
@@ -446,6 +454,13 @@ async function main() {
     await verifyMedia({ browser, admin, author })
     await verifyViewer({ browser, viewer, content })
     await verifyPageDeletion(editor, admin, author, publisher)
+    if (withMcp) {
+      const { verifyMcp } = await import('./verify-mcp.mjs')
+      const account = await api(admin, '/carta/accounts', {
+        method: 'POST', status: 201, data: { username: 'ream-mcp', title: 'Editorial MCP', role: 'publisher', password },
+      })
+      await verifyMcp({ origin, token: mcpToken, api: (path, options) => api(admin, path, options), account, withHkr })
+    }
     if (withHkr) {
       const { verifyHkr } = await import('./verify-hkr.mjs')
       const { verifyHkrPages } = await import('./verify-hkr-pages.mjs')
@@ -660,29 +675,61 @@ async function enterEditor(tab, content) {
     return request.method() === 'PATCH' && request.url().includes(content.id) &&
       request.postDataJSON()?._advisoryLock?.lock === true && response.ok()
   })
-  await Promise.all([edit.click(), locked])
-  await tab.waitForURL(url => url.origin === origin.site && url.pathname === content.slug)
-  await tab.waitForFunction(() => window.apos?.adminBar?.editMode === true)
+  const [frame] = await Promise.all([openEditorInAdmin(tab, edit, adminUrl, content.slug), locked])
+  return frame
 }
 
 async function editAsAuthor({ draftTab, content, admin, draft }) {
   const errors = captureErrors(draftTab)
-  await enterEditor(draftTab, content)
-  assert.equal(await draftTab.title(), content.title + ' | Editor')
-  assert.equal(await draftTab.locator('main').getByRole('heading').count(), 0)
+  const refreshRequest = url => url.pathname === content.slug && url.searchParams.get('aposRefresh') === '1'
+  const resumeRefresh = Promise.withResolvers()
+  await draftTab.route(refreshRequest, async route => {
+    await resumeRefresh.promise
+    await route.continue()
+  }, { times: 1 })
+  const refreshing = draftTab.waitForRequest(req => refreshRequest(new URL(req.url())))
+  const opening = enterEditor(draftTab, content)
+  try {
+    await refreshing
+    await draftTab.getByRole('status').filter({ hasText: 'Opening Editor…' }).waitFor()
+    assert.equal(await draftTab.locator(editorFrameSelector).isVisible(), false)
+    const busy = draftTab.frameLocator(editorFrameSelector).locator('#apos-busy .apos-busy')
+    assert.equal(await busy.evaluate(element => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)')
+    await draftTab.screenshot({ path: join(output, 'visual-editor-loading.png'), animations: 'disabled' })
+  } finally {
+    resumeRefresh.resolve()
+  }
+  let frame = await opening
+  await draftTab.getByText('Opening Editor…', { exact: true }).waitFor({ state: 'hidden' })
+  assert.equal(await frame.locator('#apos-busy .apos-busy').evaluate(element => getComputedStyle(element).opacity), '0')
+  assert.equal(await frame.title(), content.title + ' | Editor')
+  assert.equal(await frame.locator('main').getByRole('heading').count(), 0)
   assert.deepEqual((await api(admin, draft)).main.items, [])
-  assert.equal(await draftTab.getByRole('button', { name: 'Publish', exact: true }).count(), 0)
+  assert.equal(await frame.getByRole('button', { name: 'Publish', exact: true }).count(), 0)
   const conflict = await api(admin, draft, {
     method: 'PATCH', status: 409, data: { _advisoryLock: { lock: true, tabId: 'verify-competitor' } },
   })
   assert.equal(conflict.name, 'locked')
   assert.equal(conflict.data.username, 'author')
 
-  await draftTab.getByRole('button', { name: 'Add Content' }).click()
-  await draftTab.getByText('Text block', { exact: true }).click()
-  await draftTab.getByLabel('Heading').fill('Saved from Apostrophe')
-  await draftTab.getByLabel('Text', { exact: true }).fill('Written through the editor on Astro.\nSecond line.')
-  const save = draftTab.getByRole('button', { name: 'Save Text block', exact: true })
+  const competingTab = await draftTab.context().newPage()
+  try {
+    await competingTab.goto(draftTab.url())
+    await competingTab.frameLocator(editorFrameSelector)
+      .getByText('Editing in Another Tab or Window', { exact: true }).waitFor()
+    assert.equal(await competingTab.getByText('Opening Editor…', { exact: true }).isVisible(), false)
+  } finally {
+    await competingTab.close()
+  }
+
+  await frame.getByRole('button', { name: 'Add Content' }).click()
+  await frame.getByText('Text block', { exact: true }).click()
+  await frame.getByLabel('Heading').fill('Saved from Apostrophe')
+  await draftTab.getByRole('navigation').getByRole('link', { name: 'Pages', exact: true }).filter({ visible: true }).first().click()
+  await draftTab.getByText('Finish or close the active edit before leaving the Editor.').waitFor()
+  assert.equal(new URL(draftTab.url()).pathname, '/admin/editor')
+  await frame.getByLabel('Text', { exact: true }).fill('Written through the editor on Astro.\nSecond line.')
+  const save = frame.getByRole('button', { name: 'Save Text block', exact: true })
   const saved = draftTab.waitForResponse(response =>
     response.request().method() === 'PATCH' && response.url().includes(content.id) &&
     response.request().postDataJSON()?._patches && response.ok())
@@ -694,21 +741,49 @@ async function editAsAuthor({ draftTab, content, admin, draft }) {
   assert.equal(stored.updatedBy.username, 'author')
 
   await draftTab.reload()
-  await draftTab.getByRole('heading', { name: 'Saved from Apostrophe' }).waitFor()
-  await draftTab.waitForFunction(() => window.apos?.adminBar?.editMode === true)
-  const navigation = await draftTab.evaluate(() => ({
+  frame = await editorFrame(draftTab, content.slug)
+  await frame.getByRole('heading', { name: 'Saved from Apostrophe' }).waitFor()
+  const navigation = await frame.evaluate(() => ({
     actions: window.apos.adminBar.items.flatMap(item => (item.items || [item]).map(entry => entry.action)).sort(),
     pageTree: window.apos.adminBar.pageTree,
   }))
   assert.equal(navigation.pageTree, false)
   assert.deepEqual(navigation.actions, ['@apostrophecms/login-logout'])
-  assert.equal(await draftTab.locator('[data-apos-refreshable]').getByText('Back to Admin Panel', { exact: true }).count(), 0)
-  const back = draftTab.locator('.apos-admin-bar__row > :first-child').getByRole('button', { name: 'Back to Admin Panel' })
-  await back.locator('svg').waitFor()
+  const toolbar = frame.getByRole('navigation', { name: 'Apostrophe Admin Bar' })
+  const locale = toolbar.locator('[data-apos-test="localePickerTrigger"]')
+  const preview = toolbar.getByRole('button', { name: 'Preview', exact: true })
+  await locale.waitFor()
+  const back = toolbar.getByRole('button', { name: 'Back to Admin Panel', exact: true })
+  await back.waitFor()
+  const backGroup = toolbar.locator('.editor-toolbar__back')
+  assert.equal(await backGroup.evaluate(group => getComputedStyle(group).borderInlineEndWidth), '1px')
+  assert.equal(await toolbar.locator('[data-apos-test="authenticatedUserMenuTrigger"]').count(), 0)
+  assert.equal(await toolbar.locator('.apos-admin-bar__row').count(), 1)
+  const localeBox = await locale.boundingBox()
+  const previewBox = await preview.boundingBox()
+  assert(Math.abs(localeBox.y + localeBox.height / 2 - previewBox.y - previewBox.height / 2) < 2,
+    'The locale picker and preview control must share the desktop toolbar row.')
+  await locale.click()
+  await toolbar.getByRole('menuitemradio', { name: /^English\b/ }).waitFor()
+  await locale.click()
+  await toolbar.getByRole('menuitemradio', { name: /^English\b/ }).waitFor({ state: 'hidden' })
   await draftTab.screenshot({ path: join(output, 'visual-editor.png'), fullPage: true })
+  const desktopViewport = draftTab.viewportSize()
+  const pane = await draftTab.locator('.authenticated-shell main').boundingBox()
+  const frameBox = await draftTab.locator(editorFrameSelector).boundingBox()
+  assert(pane && frameBox && Math.abs(frameBox.width - pane.width) <= 2 && Math.abs(frameBox.height - pane.height) <= 2,
+    'The Editor frame must fill the Admin Panel content pane.')
+  await draftTab.setViewportSize({ width: 390, height: 844 })
+  for (const control of [locale, preview]) {
+    const box = await control.boundingBox()
+    assert(box && box.x >= 0 && box.x + box.width <= 390, 'Editor controls must fit the mobile viewport.')
+  }
+  await draftTab.screenshot({ path: join(output, 'visual-editor-mobile.png'), fullPage: true })
+  await draftTab.setViewportSize(desktopViewport)
   await back.click()
   await draftTab.waitForURL(pagesUrl)
   await draftTab.getByRole('heading', { name: 'Pages' }).waitFor()
+  await draftTab.locator(editorFrameSelector).waitFor({ state: 'detached' })
   await api(admin, draft, {
     method: 'PATCH', data: { _advisoryLock: { lock: true, tabId: 'verify-competitor' } },
   })
@@ -763,8 +838,7 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     const editor = await editorContext.newPage()
     editor.setDefaultTimeout(12_000)
     await localizeInEditor(editor, { editorUrl: sourceUrl + '?aposMode=draft&cartaEdit=1', targetLocale: 'English' })
-    await editor.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
-    await editor.waitForURL(url => url.origin + url.pathname === pagesUrl)
+    await editor.goto(pagesUrl)
 
     const localized = await api(publisher, targetDraft)
     assert.equal(localized.aposDocId, content.id)
@@ -811,31 +885,29 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     assert.equal(await targetLink.count(), 0)
     assert.equal(await publicView.locator('link[rel=alternate][hreflang=en]').count(), 0)
 
-    await targetRow.getByRole('link', { name: 'Open Editor', exact: true }).click()
-    await editor.waitForURL(url => url.origin === origin.site && url.pathname === targetPath)
-    await editor.waitForFunction(() => window.apos?.adminBar?.editMode === true)
-    assert.equal(await editor.title(), target.title + ' | Editor')
-    assert.equal(await editor.locator('html').getAttribute('lang'), 'en')
+    const frame = await openEditorInAdmin(editor, targetRow.getByRole('link', { name: 'Open Editor', exact: true }), adminUrl, targetPath)
+    assert.equal(await frame.title(), target.title + ' | Editor')
+    assert.equal(await frame.locator('html').getAttribute('lang'), 'en')
 
-    const sourceHeading = editor.getByRole('heading', { name: 'Saved from Apostrophe', exact: true })
-    const widget = editor.locator('[data-apos-test="widget:text-block"]').filter({ has: sourceHeading })
+    const sourceHeading = frame.getByRole('heading', { name: 'Saved from Apostrophe', exact: true })
+    const widget = frame.locator('[data-apos-test="widget:text-block"]').filter({ has: sourceHeading })
     await widget.click()
     await widget.getByRole('button', { name: 'Edit', exact: true }).click()
-    await editor.getByLabel('Heading').fill(target.heading)
-    await editor.getByLabel('Text', { exact: true }).fill(target.body)
-    const save = editor.getByRole('button', { name: 'Save Text block', exact: true })
+    await frame.getByLabel('Heading').fill(target.heading)
+    await frame.getByLabel('Text', { exact: true }).fill(target.body)
+    const save = frame.getByRole('button', { name: 'Save Text block', exact: true })
     await Promise.all([
       editor.waitForResponse(response => response.request().method() === 'PATCH' &&
         response.url().includes(content.id) && response.request().postDataJSON()?._patches && response.ok()),
       save.click(),
     ])
     await save.waitFor({ state: 'hidden' })
-    await editor.getByRole('heading', { name: target.heading, exact: true }).waitFor()
+    await frame.getByRole('heading', { name: target.heading, exact: true }).waitFor()
     const published = editor.waitForResponse(response =>
       response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/publish') && response.ok())
-    await editor.getByRole('button', { name: 'Publish', exact: true }).click()
+    await frame.getByRole('button', { name: 'Publish', exact: true }).click()
     await published
-    await editor.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
+    await editor.goBack()
     await editor.waitForURL(url => url.origin + url.pathname === pagesUrl && url.searchParams.get('aposLocale') === 'en-US')
     await targetRow.getByText('Published', { exact: true }).waitFor()
     await language.getByText('English', { exact: true }).waitFor()
@@ -899,16 +971,16 @@ async function verifyMedia({ browser, admin, author }) {
   const context = await browser.newContext({ storageState: await author.storageState() })
   const tab = await context.newPage()
   try {
-    await enterEditor(tab, page)
-    await tab.getByRole('button', { name: 'Add Content' }).first().click()
-    await tab.getByText('Image', { exact: true }).click()
-    await tab.getByText('media library', { exact: true }).click()
-    const thumbnail = tab.getByRole('button', { name: image.title, exact: true })
+    const frame = await enterEditor(tab, page)
+    await frame.getByRole('button', { name: 'Add Content' }).first().click()
+    await frame.getByText('Image', { exact: true }).click()
+    await frame.getByText('media library', { exact: true }).click()
+    const thumbnail = frame.getByRole('button', { name: image.title, exact: true })
     await thumbnail.waitFor()
     await tab.screenshot({ path: join(output, 'image-chooser.png'), fullPage: true })
     await thumbnail.click()
-    await tab.getByRole('button', { name: 'Select Image', exact: true }).click()
-    const placed = tab.getByRole('main').getByRole('img', { name: image.title, exact: true })
+    await frame.getByRole('button', { name: 'Select Image', exact: true }).click()
+    const placed = frame.getByRole('main').getByRole('img', { name: image.title, exact: true })
     await placed.waitFor()
     await placed.evaluate(element => element.decode())
   } catch (error) {

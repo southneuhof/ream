@@ -1,7 +1,8 @@
 import * as c from '@carta/contracts'
 import { defineForm, defineResource, defineTable, type FormSubmitContext, type RecordLoadContext } from '@southneuhof/loom'
 import { z } from 'zod'
-import { actions, api, editUrl, identity } from './framework/apostrophe/actions'
+import { editorRoute } from './editor'
+import { actions, api, identity } from './framework/apostrophe/actions'
 
 export const pageTable = defineTable({
   schema: c.pageTreeRow,
@@ -55,7 +56,7 @@ export const pages = defineResource({
   list: {
     permission: 'pages.read', route: { name: 'pages' },
     table: { ...pageTable, pagination: false, load: actions.pages },
-    detailRoute: record => record.canEdit ? editUrl(record.urlPath) : undefined,
+    detailRoute: record => record.canEdit ? editorRoute(record.urlPath) : undefined,
   },
   detail: {
     permission: 'pages.edit', visible: ({ record }) => !!record?.canEdit,

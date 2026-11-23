@@ -2,11 +2,10 @@
 import type { Master, MasterKind } from '@carta/contracts'
 import { ListView } from '@southneuhof/loom'
 import Button from '@southneuhof/loom/components/base/Button.vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
 import Switch from '@southneuhof/loom/components/inputs/Switch.vue'
 import { useTablePreferences } from '@southneuhof/loom/components/core/useTablePreferences'
 import { computed } from 'vue'
-import { editUrl } from '../framework/apostrophe/actions'
+import EditorLink from '../components/EditorLink.vue'
 import { useContentLocale } from '../framework/content-locale'
 import { masterData } from '../master-data'
 import { masters, masterTable } from '../master-resources'
@@ -76,17 +75,7 @@ function destination(kind: MasterKind, record: Master) {
     </template>
     <template #row-actions="{ record }">
       <MasterDetailDialog :kind="kind" :record="record" :language="language(record.locale)" />
-      <Button
-        v-if="record.urlPath"
-        :href="editUrl(record.urlPath)"
-        kind="icon"
-        variant="standard"
-        aria-label="Open Editor"
-        title="Open Editor"
-        @click.stop
-      >
-        <template #icon><Icon name="edit-box" size="base" /></template>
-      </Button>
+      <EditorLink v-if="record.urlPath" :path="record.urlPath" icon="edit-box" />
     </template>
   </ListView>
 </template>

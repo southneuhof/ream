@@ -2,10 +2,9 @@
 import { computed } from 'vue'
 import { ListView } from '@southneuhof/loom'
 import Button from '@southneuhof/loom/components/base/Button.vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
 import Switch from '@southneuhof/loom/components/inputs/Switch.vue'
 import { useTablePreferences } from '@southneuhof/loom/components/core/useTablePreferences'
-import { editUrl } from '../framework/apostrophe/actions'
+import EditorLink from '../components/EditorLink.vue'
 import { pages, pageTable } from '../resources'
 import { allows } from '../session'
 import PageCreateDialog from './PageCreateDialog.vue'
@@ -61,16 +60,7 @@ function setColumnVisible(key: string, visible: boolean) {
       </PageTree>
     </template>
     <template #row-actions-view="{ record }">
-      <Button
-        :href="editUrl(record.urlPath)"
-        kind="icon"
-        variant="standard"
-        aria-label="Open Editor"
-        title="Open Editor"
-        @click.stop
-      >
-        <template #icon><Icon name="eye" size="base" /></template>
-      </Button>
+      <EditorLink v-if="record.urlPath" :path="record.urlPath" />
     </template>
     <template #row-actions="{ record }">
       <PageCreateDialog v-if="allows('pages.manage')" :key="JSON.stringify([locale.name, record.id])" :parent="record" :locale="locale" />

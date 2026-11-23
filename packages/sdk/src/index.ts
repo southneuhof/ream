@@ -77,6 +77,7 @@ export function createClient({ base = '/api/v1', fetcher = globalThis.fetch } = 
 
   return {
     session: () => request('/carta/session', c.session),
+    wispSession: (signal?: AbortSignal) => request('/carta/wisp-session', c.wispSession, { method: 'POST', signal }),
     login: (input: z.input<typeof c.loginInput>) => write('POST', '/carta/login', c.loginInput, c.session, input),
     logout: () => request('/carta/logout', c.session, { method: 'POST' }),
     roles: (query: z.input<typeof c.roleQuery> = {}, signal?: AbortSignal) =>

@@ -1,7 +1,7 @@
 import * as c from '@carta/contracts'
 import { contentQueryFor, endpoint, escapeSearch, notFound, parse, RequestError, resultPage, routeId } from './http.js'
 
-const types = {
+export const masterTypes = {
   projects: 'hkr-project',
   'project-categories': 'hkr-project-category',
   articles: 'hkr-article',
@@ -31,19 +31,25 @@ async function get(manager, req, id) {
   return doc
 }
 
-async function related(self, req, kind, ids, field) {
-  const matches = await find(self.apos.modules[types[kind]], req, { aposDocId: { $in: ids } }).relationships(false).toArray()
+async function related(apos, req, kind, ids, field) {
+  const matches = await find(apos.modules[masterTypes[kind]], req, { aposDocId: { $in: ids } }).relationships(false).toArray()
   const byId = new Map(matches.map(doc => [doc.aposDocId, doc._id]))
   if (byId.size !== ids.length) throw new RequestError(400, 'invalid-category', 'Choose an active category.', [{ path: [field], message: 'Choose an active category.' }])
   return ids.map(id => ({ _id: byId.get(id) }))
 }
 
-async function toPiece(self, req, kind, input) {
+export async function masterPieceFields(apos, req, kind, input, current) {
   const { categoryId, categoryIds, ...fields } = input
-  if (kind === 'projects') {
-    fields._category = categoryId ? await related(self, req, 'project-categories', [categoryId], 'categoryId') : []
+  if (kind === 'projects' && Object.hasOwn(input, 'categoryId')) {
+    fields._category = categoryId ? await related(apos, req, 'project-categories', [categoryId], 'categoryId') : []
   }
-  if (kind === 'articles') fields._categories = await related(self, req, 'article-categories', categoryIds, 'categoryIds')
+  if (kind === 'articles' && categoryIds) fields._categories = await related(apos, req, 'article-categories', categoryIds, 'categoryIds')
+  if (kind === 'project-categories' && fields.code !== undefined) {
+    const conflict = await find(apos.modules[masterTypes[kind]], req, { code: fields.code }).toObject()
+    if (conflict && conflict.aposDocId !== current?.aposDocId) {
+      throw new RequestError(409, 'duplicate-code', 'This code is already in use.', [{ path: ['code'], message: 'Use a unique code.' }])
+    }
+  }
   return fields
 }
 
@@ -62,7 +68,7 @@ async function listTranslations(apos, kind, manager, draft, docs) {
   }))
 
   for (const [target, existing] of targets) {
-    const canCreate = apos.permission.can(target, 'create', types[kind])
+    const canCreate = apos.permission.can(target, 'create', masterTypes[kind])
     for (const [id, options] of byId) {
       const doc = existing.get(id)
       if (!doc && canCreate) {
@@ -82,19 +88,13 @@ export function masterRoutes(self) {
     const kind = parsed.data
     const query = contentQueryFor(req, querySchema)
     const draft = req.clone({ mode: 'draft' })
-    return run(kind, self.apos.modules[types[kind]], draft, req, query)
+    return run(kind, self.apos.modules[masterTypes[kind]], draft, req, query)
   })
 
   const save = update => manage(c.master, async (kind, manager, draft, req) => {
     const input = parse(c.masterInputs[kind], req.body)
-    const fields = await toPiece(self, draft, kind, input)
     const current = update ? await get(manager, draft, routeId(req, c.id)) : null
-    if (kind === 'project-categories') {
-      const conflict = await find(manager, draft, { code: fields.code }).toObject()
-      if (conflict && conflict.aposDocId !== current?.aposDocId) {
-        throw new RequestError(409, 'duplicate-code', 'This code is already in use.', [{ path: ['code'], message: 'Use a unique code.' }])
-      }
-    }
+    const fields = await masterPieceFields(self.apos, draft, kind, kind === 'projects' ? { categoryId: null, ...input } : input, current)
     draft.body = current ? fields : { ...fields, slug: self.apos.util.slugify(input.title), visibility: 'public' }
     const saved = current
       ? await manager.restApiRoutes.patch(draft, current._id)
@@ -136,7 +136,7 @@ export function masterRoutes(self) {
       const page = matches.slice(offset, offset + query.limit)
       for (const family of page) {
         family.missingLocales = byLocale.filter(({ target, ids }) =>
-          !ids.has(family.id) && apos.permission.can(target, 'create', types[kind])).map(({ target }) => target.locale)
+          !ids.has(family.id) && apos.permission.can(target, 'create', masterTypes[kind])).map(({ target }) => target.locale)
       }
       return resultPage(page, matches.length, query)
     }, c.collectionQuery),

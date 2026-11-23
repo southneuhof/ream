@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @carta/sdk... build && turbo run dev --filter='./apps/*'",
+    "dev:wisp": "CARTA_WISP_SOURCE=${CARTA_WISP_SOURCE:-.local/wisp} pnpm dev",
     "build": "pnpm verify:frontend && turbo run build --filter='./apps/*'",
     "type-check": "turbo run type-check --filter='./apps/*'",
     "setup:local": "node scripts/setup-local.mjs",
@@ -14,9 +15,11 @@
     "verify:frontend": "node scripts/verify-carta-frontend.mjs",
     "verify:loom": "node scripts/verify-loom.mjs",
     "verify": "pnpm verify:frontend && node --env-file-if-exists=.env scripts/verify.mjs",
-    "verify:hkr": "pnpm verify --hkr"
+    "verify:hkr": "pnpm verify --hkr",
+    "verify:mcp": "pnpm verify --mcp"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "acorn": "8.19.0",
     "playwright": "1.62.0",
     "postcss": "8.5.33",

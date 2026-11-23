@@ -36,11 +36,3 @@ export const actions = {
   accounts: (context: CollectionLoadContext) => api.accounts.list(queryFor(context), context.signal),
   roles: (context: CollectionLoadContext) => api.roles({ search: queryFor(context).search }, context.signal),
 }
-
-export function editUrl(urlPath: string) {
-  const url = new URL(window.location.origin)
-  url.pathname = urlPath
-  url.searchParams.set('aposMode', 'draft')
-  url.searchParams.set('cartaEdit', '1')
-  return url.href
-}

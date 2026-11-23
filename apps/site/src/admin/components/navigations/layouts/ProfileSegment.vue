@@ -21,6 +21,10 @@ async function signOut() {
   signingOut.value = true
   signOutError.value = ''
   try {
+    if (router.currentRoute.value.name === 'editor') {
+      const failure = await router.replace({ name: 'pages' })
+      if (failure) return
+    }
     session.value = await api.logout()
     cache.clear()
     await router.replace({ name: 'login' })

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { localizeInEditor } from './localize-in-editor.mjs'
+import { editorFrameSelector, localizeInEditor, openEditorInAdmin } from './localize-in-editor.mjs'
 
 const sourceLocale = 'en'
 const targetLocale = 'en-US'
@@ -44,19 +44,19 @@ async function openEditorAndReturn({ browser, adminUrl, publisher, title, public
     await tab.goto(listUrl, { waitUntil: 'domcontentloaded' })
     await tab.getByPlaceholder('Search...').fill(title)
     const row = tab.getByRole('row').filter({ has: tab.getByText(title, { exact: true }) })
+    const path = new URL(publicUrl).pathname
+    const editorUrl = new URL(adminUrl + '/editor')
+    editorUrl.searchParams.set('path', path)
     const open = row.getByRole('link', { name: 'Open Editor', exact: true })
-      .and(tab.locator(`a[href^="${publicUrl}?"]`))
-    const editorUrl = new URL(await open.evaluate(link => link.href))
-    assert.equal(editorUrl.origin + editorUrl.pathname, publicUrl)
-    assert.equal(editorUrl.searchParams.get('aposMode'), 'draft')
-    assert.equal(editorUrl.searchParams.get('cartaEdit'), '1')
-    await open.click()
-    await tab.waitForURL(url => url.origin + url.pathname === publicUrl)
-    await tab.waitForFunction(() => window.apos?.adminBar?.editMode === true)
-    await tab.getByRole('heading', { level: 1, name: title, exact: true }).waitFor()
-    const result = await edit?.(tab)
-    await tab.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
-    await tab.waitForURL(listUrl)
+      .and(tab.locator(`a[href="${editorUrl.pathname}${editorUrl.search}"], a[href="${editorUrl.pathname}?path=${path}"]`))
+    await open.waitFor()
+    const returnUrl = tab.url()
+    const frame = await openEditorInAdmin(tab, open, adminUrl, path)
+    await frame.getByRole('heading', { level: 1, name: title, exact: true }).waitFor()
+    const result = await edit?.(tab, frame)
+    await tab.goBack()
+    await tab.waitForURL(returnUrl)
+    await tab.locator(editorFrameSelector).waitFor({ state: 'detached' })
     await tab.getByPlaceholder('Search...').fill(title)
     await open.waitFor()
     return result
@@ -78,7 +78,7 @@ export async function verifyArticleLocalization({ browser, origin, adminUrl, pub
   const piece = { type: 'hkr-article', id: source.id }
   const localized = await openEditorAndReturn({
     browser, adminUrl, publisher, title: article.title, publicUrl: sourceUrl, locale: sourceLocale,
-    edit: tab => localizeInEditor(tab, { targetLocale: 'English', manager: piece.type }),
+    edit: (tab, frame) => localizeInEditor(tab, { frame, targetLocale: 'English', manager: piece.type }),
   })
   assert.equal(localized.aposDocId, source.id)
   assert.equal(localized.aposLocale, targetLocale + ':draft')

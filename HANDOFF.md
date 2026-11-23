@@ -4,7 +4,7 @@ This document records the user's decisions and the research context for the impl
 
 ## Current state and task boundary
 
-The project root is `/Users/gamer/Documents/projects/apostrophe-cms`.
+The project root is `/Users/gamer/Documents/projects/ream`.
 
 The workspace implements the local foundation in `apps/apostrophe` and `apps/site`. Astro serves the public website, Editor, and Vue Admin Panel. Run it with the commands in [README.md](README.md). The old bootstrap was deleted and its checks remain historical.
 
@@ -20,11 +20,13 @@ The user requested poteto-mode during architecture and implementation. Its local
 | Carta packages | The Loom, Spool, and Utilities trees match Carta `44c97b6`. The standalone Loom `1db6342` and Spool `4e45d64` subtree revisions used for the initial implementation precede the trees embedded in that Carta revision. Utilities still matches `193308c`. Review future standalone subtree updates against the pinned Carta source. |
 | Carta frontend | Astro builds the management app with `@astrojs/vue`. The panel at `apps/site/src/admin` uses Carta's app shell, layouts, login template, navigation, themes, icons, fonts, and styles. A client-only Vue root uses Pinia, Loom, Vue Tippy, page readiness, and Carta's route query adapter. Login, access, profile actions, and CMS assets use Apostrophe. |
 | Interface names | **Admin Panel** is the management app. **Editor** is the visual editing interface on Astro. The frontend source check accounts for the local display labels when checking Carta's pinned templates. |
+| Wisp chat | The Admin Panel mounts one `@southneuhof/wisp-vue-ui` 0.4.0 host for administrators when Apostrophe has a CloudflareOS account configured. Apostrophe authenticates the shared account and returns a native Wisp session from a CSRF-protected, non-cacheable endpoint. The browser clears its Wisp session on Ream sign-out. CloudflareOS owns chat history, workspaces, and models. |
+| Editorial MCP | Apostrophe hosts 11 tools at `/api/v1/carta/mcp`. Search and read span registered editorial content and media. Three tools create, edit, and archive records across the four existing Masters types. Create and edit take schemas determined by the piece type and save drafts. The remaining tools manage pages, localization, and publication. |
 | Persistence | Apostrophe uses its existing database interface for CMS content and user records. The migrated HKR checkout uses PostgreSQL over WireGuard. Fresh checkouts and the disposable verifier default to SQLite. |
 | Account identity | Each Carta account is one internal Apostrophe user. Local setup records the initial username and a generated password in `.env` for `carta:bootstrap`. Apostrophe stores credentials in its password safe. Carta's login route verifies credentials with Apostrophe's throttled authentication primitives and creates an Apostrophe Passport session. Stock local login is disabled. |
 | Application policy | Carta stores the application role on the internal user and maps it to a CMS role on every authenticated request. The stored native role is `guest`. Carta administrators and publishers map to `editor`, authors to `contributor`, and viewers to `guest`. |
 | Local routing | Astro at `localhost:4321` serves the public site and Editor, and serves one Admin Panel shell for `/admin` and nested requests. Vue Router uses `/admin` as its history base. Apostrophe at `localhost:3000` handles CMS requests through the existing Astro integration. The browser uses a single origin and session. Carta and native page writes reserve the `/admin` slug subtree. `/manage` is available to CMS content. |
-| Editor entry | **Open Editor** opens the draft on Astro in the same tab. The page seeds Apostrophe's edit context when the backend grants edit access. The stock editor acquires its advisory lock. The **Back to Admin Panel** button uses Apostrophe's stock button and arrow icon in the toolbar's logo position. It returns to the Pages or Articles list and releases the current tab’s advisory lock when the browser leaves. The editor retains the context bar, media and relationship pickers, and account menu. |
+| Editor entry | **Open Editor** opens the Vue route `/admin/editor`. Its same-origin iframe loads the Astro draft inside the Admin Panel's content pane. The page seeds Apostrophe's edit context when the backend grants edit access. The stock editor owns its advisory lock, media and relationship pickers, and compact toolbar. The Vue route asks the editor to release the lock before removing the iframe and blocks navigation during an active edit or save. |
 | Page list | The Loom list renders Apostrophe's hierarchy as an expandable tree in native sibling order. Search keeps visible ancestors and title sorting applies within each level. The visual editor link uses the same eye icon as Loom's detail action. **Create** and the plus icon on a parent row open Loom `DialogForm` on the tree. The dialog shows the generated full URL in a read-only field. Apostrophe computes the path from the title and current parent under its page tree lock. |
 | Management defaults | Accounts and Roles use Loom resource lists. Pages shows Open Editor, Edit, Delete, and Add child in that order. Delete uses Loom's confirmation and Apostrophe's archive tree operation. Confirming it removes the page and its descendants from the list and the public site. Home and parked pages are protected. |
 | Media | Apostrophe's local media library serves ordinary site uploads from `apps/apostrophe/public/uploads`. The Astro frontend proxies those URLs. |
@@ -77,7 +79,7 @@ Use the Carta workspace packages with `apps/apostrophe` as the backend and `apps
 The intended structure is:
 
 ```text
-apostrophe-cms/
+ream/
 ├── apps/
 │   ├── apostrophe/
 │   └── site/
@@ -127,11 +129,11 @@ The intended flow is:
 
 1. The user opens the page list in the Admin Panel.
 2. The user selects **Open Editor**.
-3. Navigation opens the Astro-rendered page with Apostrophe's editing interface active.
+3. The Admin Panel opens the Astro-rendered draft inside its content pane with Apostrophe's editing interface active.
 4. The user edits using Apostrophe's controls.
-5. The return arrow leads back to the Admin Panel.
+5. The user returns to the list through the Editor's Back arrow, the sidebar, or browser Back.
 
-The implementation uses same-tab document navigation and a same-origin Apostrophe session. The Editor returns to `/admin/pages` or `/admin/masters/articles` with the content locale preserved.
+Vue Router keeps the Admin Panel shell mounted while Apostrophe renders the editor in a same-origin iframe. The pane shows a neutral loading indicator until Apostrophe finishes starting or opens a dialog that needs user input. During route transitions, the mounted view controls the pane's padding until it finishes fading out. The frame and panel share the Apostrophe session. Browser Back returns to the previous Pages or Articles list, including its filters.
 
 Reduce unrelated Apostrophe navigation while preserving the controls and dialogs the editor requires. Image selection and relationship selection may still need Apostrophe components. Hiding a menu item does not enforce permissions or remove its API.
 
@@ -174,7 +176,15 @@ Apostrophe runs on Node.js and Express. Its core and module configuration are Ja
 
 Research used Apostrophe 4.34.1 in the deleted bootstrap. Treat that version as research context, not a version pin for the new project. Select compatible current versions and verify the installation.
 
-Apostrophe supports MongoDB, SQLite, and PostgreSQL. The HKR implementation uses SQLite for a fresh local setup and PostgreSQL for the migrated development checkout. Production hosting and database provisioning remain open.
+Apostrophe supports MongoDB, SQLite, and PostgreSQL. The HKR implementation uses SQLite for a fresh local setup. The migrated checkout and server proof of concept use the existing `carta_hkr` PostgreSQL database.
+
+## Server deployment
+
+Ream is hosted at `https://cms-ream.southneuhof.tech` on `kknkalongan_muslik`. The deployment directory is `~/app/ream`. Releases come from the pushed Ream source commit. The `current` symlink selects the release. Shared runtime settings and uploads live under `shared`. The service definitions are installed under the SSH account's user systemd manager.
+
+The `ream-cms`, `ream-site`, `ream-mcp-gateway`, and `ream-tunnel` services run Apostrophe, Astro, the editorial MCP gateway, and Cloudflare Tunnel. Apostrophe connects to `carta_hkr` on the server's PostgreSQL loopback listener. The same named tunnel routes the site and the authenticated MCP path. CloudflareOS's connector rejects loopback endpoints under its current network policy, so it uses the site's HTTPS hostname for MCP. The public default MCP path returns 404.
+
+The server build opts into `CARTA_WISP_SOURCE` using the Wisp 0.4.1 GitHub source tag pinned to commit `81c14cf`. Default builds use the installed npm packages. The source checkout supplies the compact tool and approval presentation in the running site.
 
 Custom application entities do not have to be pieces. A normal Apostrophe module can expose custom CRUD endpoints and use custom persistence.
 
@@ -263,7 +273,7 @@ The local workspace passed `pnpm type-check` and `pnpm build` on Node.js 26.9.0.
 - Loaded date-picker and tooltip styles, the Geist font, a Loom table filter persisting across reload, and an Apostrophe upload round-tripping through Loom's asset adapter.
 - Account creation and editing through Loom's default actions, with the edit form loading after a direct reload. Roles can be searched from its standard list.
 - Top-level and child page creation dialogs with a read-only generated URL and focus restoration, an expandable page tree with path-aware search and nested page settings, and an author opening, editing, and reloading a draft on Astro. A competing session receives a lock conflict. The author returns to Carta, and a separate publisher publishes and returns to a tree that shows the published state. The verifier creates and opens a published child at `/test/test`.
-- The reduced editor menu, return from the native toolbar with advisory lock release, and image selection through the native media library.
+- Open Editor from Pages and Masters, the compact toolbar inside the same Admin Panel shell, blocked navigation during unsaved widget edits, browser Back with advisory lock release, and image selection through the native media library.
 - Viewers denied draft access, page writes, and account administration. Authors are also denied native page settings changes, deletion, draft sharing, and publication.
 - The removed sample navigation is absent and the sample API endpoints return 404.
 - Anonymous rendering, including an unstyled empty page, authored content, and canonical and description metadata after publication.
@@ -279,6 +289,30 @@ The Vite build reports a size warning for the generated Loom rich-text chunk. Pr
 A read-only audit found no `/manage` or `/admin` URLs in the working PostgreSQL database or the local SQLite snapshot. `pnpm type-check`, `pnpm build`, `pnpm verify`, and `pnpm verify:hkr` passed. The browser suites ran with Astro and Apostrophe as the only servers. They opened the panel through Astro, signed in from a deep link, reloaded an edit form, and used the native Editor and media picker. They published `/manage` and confirmed that both Carta and native page writes reject reserved `/admin` slugs. A separate `pnpm dev` smoke check reached the Admin Panel and the CMS session endpoint on Astro's origin.
 
 The login logo and background use explicit SVG URL imports in Vue. Browser checks decoded both images on the running dev server and from a production build. The login verifier now checks that both images decode.
+
+### Wisp chat
+
+The local checkout uses `https://cfos.southneuhof.tech/` and the capstone's shared CloudflareOS account. Apostrophe reads the credentials from the ignored `.env`. Administrators share the account's native workspaces and conversation history.
+
+Wisp 0.4.0 renders reasoning, tool activity, action approvals, draft review, response errors, and assistant downloads in the Admin Panel. It uses native CloudflareOS operations for approvals and draft decisions. Connection setup and file reviews that require the native interface link to the same CloudflareOS conversation.
+
+The local source preview on port `4321` also summarizes connector inspection, formats MCP approval arguments as fields, and omits the private path from the displayed connector URL. The registry build still uses 0.4.0.
+
+`pnpm dev:wisp` serves Wisp source from the ignored `.local/wisp` worktree on branch `ream-wisp-dev`. Astro uses its Vue compiler for Wisp components and applies Wisp's stylesheet pipeline to Wisp CSS. Chromium verified that Vue templates, shared CSS, and generated Tailwind utilities update without a page reload, and that edits to Wisp core reach the running app. A source preview runs on port `5331` against the working CMS. Wisp's `pnpm release:prepare` and Ream's registry build passed. Wisp source changes can go upstream through the worktree's Git branch and the normal Wisp release workflow. The default dev command and builds resolve the registry packages.
+
+Chromium tested the 0.4.0 registry build with a disposable SQLite database. It signed in through the live CloudflareOS instance, loaded a model, rendered an existing conversation, kept the launcher across Admin Panel routes, and checked clearance above mobile navigation. The endpoint denied anonymous and publisher requests. Ream sign-out and a signed-out reload cleared the native session in the tab. The browser bundle check confirmed that it omitted the shared password. Wisp's protocol and browser tests cover approvals and draft review with fixtures. Live generation remains unverified.
+
+### Editorial MCP
+
+The MCP module shares native Apostrophe validation and permissions with the Admin Panel. Draft mutations check the expected revision while holding the native write lock and respect the Editor's advisory lock. Ream runs tools as a configured Carta account and checks its current role on every request. The connection can require a bearer token or signed OAuth access token. The opt-in proof-of-concept mode accepts requests without caller credentials, following the capstone's direct connector setup. Use a disposable database when exposing its write tools.
+
+`pnpm verify:mcp` calls all 11 tools over Streamable HTTP against a disposable SQLite database. `pnpm verify --mcp-anonymous --hkr` runs the same MCP checks without caller credentials and seeds HKR content. The verifier checks each of the four piece types through the shared create, edit, and archive tools, plus account permissions, draft and published state, attribution, media relationships, localization, page tree changes, and rendered output. A local HTTPS OAuth probe checked resource discovery, signed access tokens, and rejection of expired tokens and tokens for another account or audience. The [connection guide](README.md#connect-the-editorial-mcp-server) describes the demo and OAuth setup.
+
+The temporary **Ream MCP Demo** CloudflareOS workspace grants all 11 named tools. Its Quick Tunnel forwards only the MCP route into a separately seeded SQLite instance. Open the demo Admin Panel at `http://localhost:5321/admin` to inspect its drafts. The working Admin Panel at port `4321` reads the working database. Demo sign-in details are in the ignored `.local/wisp-mcp-demo/demo-sign-in.txt`. The live model found the published Cemara promotion and created an unpublished article category after approval. The installed Wisp client found the workspace and reopened the verified read conversation. That demo write was approved in the native CloudflareOS workspace. Demo process state and proof are under `.local/wisp-mcp-demo`. The tunnel depends on the local process staying up.
+
+New chats in **Ream MCP Demo** use the working PostgreSQL database through the named `ream-mcp` Cloudflare Tunnel at `ream-mcp.southneuhof.tech`. Its private MCP path reaches a local gateway on port `5544`, which forwards only MCP traffic to a bearer-protected Apostrophe listener on port `5542` running as the dedicated Publisher. The named hostname stays the same when the tunnel restarts. The gateway, listener, and tunnel process must be running on the local host. Tunnel configuration, connector state, and logs are in the ignored `.local/wisp-mcp-demo/permanent` directory. The public default path returned 404, the gateway listed all 11 scoped tools, a read-only search returned a published Indonesian article category, and CloudflareOS reported the new workspace binding.
+
+The original Sustainability action remains pending on the expired Quick Tunnel. The configured locale key `en` is Bahasa Indonesia in this deployment. Verification read the existing action state.
 
 ### PostgreSQL migration
 

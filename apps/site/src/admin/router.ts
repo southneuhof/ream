@@ -21,6 +21,7 @@ export const router = createRouter({
       component: AuthenticatedLayout,
       children: [
         { path: '', redirect: { name: 'pages' } },
+        { path: 'editor', name: 'editor', component: () => import('./views/Editor.vue'), meta: { permission: 'pages.edit' } },
         { path: 'pages', name: 'pages', component: Pages, meta: { permission: 'pages.read' } },
         { path: 'pages/:id/edit', name: 'page-edit', component: Record, props: true, meta: { permission: 'pages.manage' } },
         ...masterEntries.flatMap(({ kind }) => [

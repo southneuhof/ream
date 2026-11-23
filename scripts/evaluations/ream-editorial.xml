@@ -1,0 +1,42 @@
+<evaluation>
+  <qa_pair>
+    <question>Find the Indonesian promotion for the first phase of the Cemara cluster in H City Sawangan. What is the published path of the article with the full body?</question>
+    <answer>/article/promo-cluster-cemara-tahap-1-h-city-sawangan</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Open the published Indonesian article for the first Cemara cluster promotion. Resolve its category relationships and report their titles in stored order, separated by commas.</question>
+    <answer>Promosi, H City Sawangan, Properti</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Find the native published piece with the full promotion for H City Sawangan's first Cemara cluster launch. What display date is stored for that article? Give the date as YYYY-MM-DD.</question>
+    <answer>2026-02-01</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Find the published Indonesian company history page. Use its document ID to find the corresponding published English version. What is the English title?</question>
+    <answer>Company History</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Look up the Indonesian H City Sawangan residential page. Which widget type holds its map embed and grouped nearby-place travel times?</question>
+    <answer>location-map</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Open the article covering the first phase of the Cemara cluster promotion in Indonesian. What widget type contains its published introduction?</question>
+    <answer>@apostrophecms/rich-text</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Find the annual reports page under Indonesian investor relations. Which widget type contains the report entries the editor would change?</question>
+    <answer>data-list</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Find the Indonesian media page that lists promotions. Which widget type supplies the main article collection on that page?</question>
+    <answer>article-list</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Find the published Indonesian business overview. Which widget type displays a directory using relationships to shared project pieces?</question>
+    <answer>project-list</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Find the Indonesian contact page and use its document ID to fetch the published English variant. What is the English title?</question>
+    <answer>Contact Us</answer>
+  </qa_pair>
+</evaluation>

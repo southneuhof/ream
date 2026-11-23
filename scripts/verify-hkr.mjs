@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { verifyArticleLocalization } from './verify-hkr-article-localization.mjs'
 import { verifyLocalizedMasters } from './verify-hkr-masters.mjs'
+import { editorFrameSelector, openEditorInAdmin } from './localize-in-editor.mjs'
 
 const snapshotUrl = new URL('../apps/apostrophe/hkr/content.json', import.meta.url)
 const story = 'Article text saved and published by the HKR browser verification.'
@@ -303,19 +304,17 @@ async function verifyPageEditor(browser, origin, adminUrl, output, publisher) {
     const heading = 'Sejarah Perusahaan Updated'
     await tab.goto(adminUrl + '/pages')
     const row = tab.getByRole('row').filter({ has: tab.getByRole('cell', { name: path, exact: true }) })
-    await row.getByRole('link', { name: 'Open Editor' }).click()
-    await tab.waitForURL(url => url.origin === origin.site && url.pathname === path)
-    await tab.waitForFunction(() => window.apos?.adminBar?.editMode === true)
-    const banner = tab.locator('[data-apos-test="widget:general-banner"]')
+    const frame = await openEditorInAdmin(tab, row.getByRole('link', { name: 'Open Editor' }), adminUrl, path)
+    const banner = frame.locator('[data-apos-test="widget:general-banner"]')
     await banner.locator('.apos-area-widget-inner').click()
     await banner.getByRole('button', { name: 'Edit', exact: true }).click()
-    const field = tab.getByLabel('Heading', { exact: true })
+    const field = frame.getByLabel('Heading', { exact: true })
     assert.equal(await field.inputValue(), 'Sejarah Perusahaan')
     await field.fill(heading)
     const save = tab.waitForResponse(response => response.ok() &&
       response.url().includes('/api/v1/@apostrophecms/page/') &&
       response.request().method() === 'PATCH' && response.request().postDataJSON()?._patches)
-    await tab.locator('.apos-widget-editor').getByRole('button', { name: /^Save/ }).click()
+    await frame.locator('.apos-widget-editor').getByRole('button', { name: /^Save/ }).click()
     await save
     await banner.getByRole('heading', { name: heading, exact: true }).waitFor()
     const publicUrl = origin.site + path
@@ -323,10 +322,10 @@ async function verifyPageEditor(browser, origin, adminUrl, output, publisher) {
     await tab.screenshot({ path: join(output, 'native-page-editor.png'), animations: 'disabled' })
     const publication = tab.waitForResponse(response => response.ok() &&
       response.url().includes('/api/v1/@apostrophecms/page/') && response.url().includes('/publish'))
-    await tab.getByRole('button', { name: 'Update', exact: true }).click()
+    await frame.getByRole('button', { name: 'Update', exact: true }).click()
     await publication
     assert((await (await fetch(publicUrl)).text()).includes(heading), 'Apostrophe publication updates the public page')
-    await tab.getByRole('button', { name: 'Back to Admin Panel' }).click()
+    await tab.goBack()
     await tab.waitForURL(adminUrl + '/pages')
   } finally {
     await context.close()
@@ -343,16 +342,17 @@ async function verifyArticleEditor(browser, origin, adminUrl, output, publisher,
     await tab.goto(adminUrl + '/masters/articles', { waitUntil: 'domcontentloaded' })
     await tab.getByPlaceholder('Search...').fill(article.title)
     const row = tab.getByRole('row').filter({ has: tab.getByText(article.title, { exact: true }) })
-    await row.getByRole('link', { name: 'Open Editor' }).click()
-    await tab.waitForURL(url => url.origin === origin.site && url.pathname === article.path)
-    await tab.waitForFunction(() => window.apos?.adminBar?.editMode === true)
-    assert.deepEqual(await tab.evaluate(() =>
+    const open = row.getByRole('link', { name: 'Open Editor' })
+    await open.waitFor()
+    const listUrl = tab.url()
+    const frame = await openEditorInAdmin(tab, open, adminUrl, article.path)
+    assert.deepEqual(await frame.evaluate(() =>
       window.apos.adminBar.items.flatMap(item => (item.items || [item]).map(entry => entry.action))),
     ['@apostrophecms/login-logout'])
-    const nativeArea = tab.locator('.hkr-article-detail__body [data-apos-area-editable]')
+    const nativeArea = frame.locator('.hkr-article-detail__body [data-apos-area-editable]')
     await nativeArea.waitFor({ state: 'attached' })
     await nativeArea.evaluate(area => area.scrollIntoView({ block: 'center' }))
-    const area = tab.locator('.hkr-article-detail__body [data-apos-area]')
+    const area = frame.locator('.hkr-article-detail__body [data-apos-area]')
     await area.getByText(/Cluster Cemara hadir/).first().click()
     const input = area.locator('[contenteditable="true"]').first()
     await input.waitFor()
@@ -366,11 +366,13 @@ async function verifyArticleEditor(browser, origin, adminUrl, output, publisher,
     assert(!(await (await fetch(publicUrl)).text()).includes(story), 'The anonymous route excludes unpublished edits')
     await tab.screenshot({ path: join(output, 'native-article-editor.png'), animations: 'disabled' })
     const publication = tab.waitForResponse(r => r.ok() && r.url().includes('/api/v1/hkr-article/') && r.url().includes('/publish'))
-    await tab.getByRole('button', { name: 'Update', exact: true }).click()
+    await frame.getByRole('button', { name: 'Update', exact: true }).click()
     await publication
+    await frame.getByRole('button', { name: 'Updated', exact: true }).waitFor()
     assert((await (await fetch(publicUrl)).text()).includes(story), 'Apostrophe publication updates the public article')
-    await tab.getByRole('button', { name: 'Back to Admin Panel' }).click()
-    await tab.waitForURL(adminUrl + '/masters/articles')
+    await tab.goBack()
+    await tab.waitForURL(listUrl)
+    await tab.locator(editorFrameSelector).waitFor({ state: 'detached' })
   } finally {
     await context.close()
   }

@@ -42,7 +42,21 @@ const localEdits = {
   ],
   'src/assets/main.css': [["url('./fonts/", "url('/src/assets/fonts/"]],
   'src/assets/corporate/common/Logo.vue': [["app-logo.svg?url'", "app-logo.svg'"]],
-  'src/layouts/AuthenticatedLayout.vue': [['>Admin Panel<', '>Information System<']],
+  'src/App.vue': [[
+    '      <WispHost\n        v-if="wispConnection && !error && !identityFailed"\n        :key="`${wispConnection.accountId}:${wispConnection.url}`"\n        v-bind="wispConnection"\n      />\n',
+    '',
+  ]],
+  'src/layouts/AuthenticatedLayout.vue': [
+    ['>Admin Panel<', '>Information System<'],
+    [' has-[>.editor-pane]:h-full has-[>.editor-pane]:overflow-hidden has-[>.editor-pane]:px-0 has-[>.editor-pane]:pt-0 has-[>.editor-pane]:pb-[var(--mobile-navigation-clearance)] lg:has-[>.editor-pane]:h-auto lg:has-[>.editor-pane]:pb-0', ''],
+    ['<template #after="{ route }">', '<template #after>'],
+    [`<div v-if="route.name !== 'editor'" aria-hidden="true"`, '<div aria-hidden="true"'],
+  ],
+  'src/components/routing/AppRouterView.vue': [
+    ['v-slot="{ Component, route }"', 'v-slot="{ Component }"'],
+    [` :class="{ 'editor-pane h-full min-h-0': route.name === 'editor' }"`, ''],
+    ['<slot name="after" :route="route" />', '<slot name="after" />'],
+  ],
   'src/layouts/PublicLayout.vue': [
     ["login-background.svg?url'", "login-background.svg'"],
     ["url('${LoginBackground}')", 'url(${LoginBackground})'],

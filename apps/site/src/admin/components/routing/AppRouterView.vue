@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { RouterView, useRoute } from 'vue-router'
+import { RouterView } from 'vue-router'
 import Spinner from '@southneuhof/loom/components/base/Spinner.vue'
-
-const route = useRoute()
 </script>
 
 <template>
-  <RouterView v-slot="{ Component }">
+  <RouterView v-slot="{ Component, route }">
     <Transition name="vfade" mode="out-in" appear>
-      <div v-if="Component" :key="route.path">
+      <div v-if="Component" :key="route.path" :class="{ 'editor-pane h-full min-h-0': route.name === 'editor' }">
         <Suspense :timeout="0">
           <component :is="Component" />
           <template #fallback>
@@ -17,7 +15,7 @@ const route = useRoute()
             </div>
           </template>
         </Suspense>
-        <slot name="after" />
+        <slot name="after" :route="route" />
       </div>
       <div v-else-if="$slots.default" key="default">
         <slot />

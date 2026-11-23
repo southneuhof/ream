@@ -7,13 +7,55 @@
 3. Run `pnpm setup:local`. The command generates `.env` and runs `carta:bootstrap` to provision the initial administrator.
 4. Run `pnpm dev` and wait for Astro and Apostrophe to report their listening addresses.
 5. Open the [Admin Panel](http://localhost:4321/admin). Enter `CARTA_BOOTSTRAP_USERNAME` from `.env` in the Email field and use `CARTA_BOOTSTRAP_PASSWORD` as the password. The generated username is `admin`, which can also sign in as `admin@carta.test`.
-6. Select the **Open Editor** eye icon next to **Home**, or create a draft page first. Edit and publish from Apostrophe's controls. Select the **Back to Admin Panel** arrow in the Editor toolbar to return to the page tree.
+6. Select the **Open Editor** eye icon next to **Home**, or create a draft page first. Edit and publish from Apostrophe's toolbar inside the Admin Panel. Select the toolbar's **Back to Admin Panel** arrow to return to the page tree.
 
 Select **Create** for a top-level page or the **+** icon on a parent row for a child page. Both forms open in a dialog on the page tree. Enter a title to see the generated read-only URL.
 
 [Astro](http://localhost:4321) serves the public site, Editor, and Vue Admin Panel on one origin. Astro handles direct requests to `/admin` and its subpaths, and Vue Router handles navigation inside the panel. `/admin` is reserved for the panel. The Apostrophe integration forwards CMS API, upload, and Editor asset requests to the [Apostrophe backend](http://localhost:3000).
 
 `carta:bootstrap` reads the username and initial password from `.env`. It creates a missing account and keeps an existing account's password. Older `.env` files without a username default to `admin`. Fresh checkouts use SQLite under `apps/apostrophe/data` by default. Local media lives under `apps/apostrophe/public/uploads`.
+
+## Enable Wisp chat
+
+Set `CLOUDFLARE_OS_URL` to the HTTPS origin of your CloudflareOS instance. Set `CLOUDFLARE_OS_USERNAME` and `CLOUDFLARE_OS_PASSWORD` to the shared account in the server's `.env`, then restart Apostrophe. The instance must accept WebSocket connections from the Admin Panel's browser origin.
+
+Sign in to the Admin Panel as an administrator and select **Open chat**. Wisp signs in through Apostrophe and shows the workspaces and conversations available to the shared CloudflareOS account. Signing out of Ream clears Wisp's session in that tab.
+
+### Develop Wisp in Ream
+
+Create a Wisp worktree from a sibling Wisp checkout if `.local/wisp` does not exist yet. Run these commands from the Ream root.
+
+```sh
+git -C ../wisp worktree add -b ream-wisp-dev "$PWD/.local/wisp" origin/main
+pnpm --dir .local/wisp install --frozen-lockfile
+```
+
+Start Ream with `pnpm dev:wisp`. Edit Wisp under `.local/wisp/packages`. Vite serves the local core, Vue bindings, and Vue UI, and hot-reloads Vue templates and styles. If Apostrophe is already running, start just the frontend with `CARTA_WISP_SOURCE=.local/wisp pnpm --filter @carta/site dev`. Set `CARTA_WISP_SOURCE` to an absolute checkout path to use another worktree with either command.
+
+Commit Wisp changes on `ream-wisp-dev`. The worktree shares Wisp's Git repository, so you can open a PR from that branch or fast-forward Wisp's `main` locally with `git -C ../wisp merge --ff-only ream-wisp-dev` when `main` is checked out there. Run `pnpm release:prepare` from Wisp to check the release packages, then follow its version and tag workflow to publish. `pnpm dev` and production builds use Ream's pinned npm packages. [Publishing Wisp](https://github.com/southneuhof/wisp/blob/main/docs/publishing.md)
+
+## Connect the editorial MCP server
+
+Ream serves 11 tools over Streamable HTTP at `/api/v1/carta/mcp`. They search and read content and media, manage pieces and pages, create translations, and publish reviewed drafts.
+
+`ream_create_piece_draft`, `ream_edit_piece_draft`, and `ream_archive_piece` work across articles, article categories, projects, and business categories. Create and edit take `piece.type` and that type's `piece.fields`. Archive takes the document ID. Changes to existing content take the revision returned by `ream_get_content` in draft mode. Publish, move, and archive can change the public site.
+
+### Proof of concept without caller credentials
+
+Run `pnpm build` and `pnpm verify --mcp-anonymous --hkr` to test all 11 tools with a disposable seeded database. The verifier starts and stops its own servers. Use free local ports for the verifier.
+
+For a Wisp demo, run Ream with a disposable database and create a dedicated Publisher in the Admin Panel. Set `CARTA_MCP_USERNAME` to that account and `CARTA_MCP_ALLOW_ANONYMOUS=true` in the demo server's environment. Set `CARTA_MCP_PUBLIC_URL` to the HTTPS URL CloudflareOS can reach, ending in `/api/v1/carta/mcp`. After restarting Apostrophe, connect that URL in the CloudflareOS workspace you use in Wisp. This mode gives anyone who can reach the endpoint the configured account's tool access. [CloudflareOS direct connector](https://github.com/cloudflare/cloudflare-os/blob/main/packages/gatekeeper-mcp/README.md#how-the-connect-flow-works)
+
+### Connect with OAuth
+
+1. Create a dedicated Publisher in the Admin Panel. Set its username as `CARTA_MCP_USERNAME` in Apostrophe's environment. Ream checks this account's current permissions on each request and records it in version history.
+2. Set `CARTA_MCP_PUBLIC_URL` to the HTTPS URL ending in `/api/v1/carta/mcp`. Forward that route and `/.well-known/oauth-protected-resource/api/v1/carta/mcp` to Apostrophe.
+3. For the CloudflareOS direct MCP connector, set `CARTA_MCP_OAUTH_ISSUER`, `CARTA_MCP_OAUTH_JWKS_URL`, and `CARTA_MCP_OAUTH_SUBJECT`. The authorization server needs OAuth discovery, dynamic client registration, and authorization code with PKCE and resource indicators. It must issue a signed JWT access token with the MCP URL as its audience and the configured subject as its `sub` claim. [CloudflareOS connector flow](https://github.com/cloudflare/cloudflare-os/tree/main/packages/gatekeeper-mcp#how-the-connect-flow-works)
+4. Connect the MCP URL in a dedicated Ream CloudflareOS workspace. Grant the tools that workspace needs. Approve writes in CloudflareOS.
+
+For a local MCP client, set `CARTA_MCP_USERNAME` and a random `CARTA_MCP_TOKEN` of at least 32 characters. Send it as an `Authorization: Bearer` header to `http://localhost:3000/api/v1/carta/mcp`. Choose one authorization mode and restart Apostrophe after configuring it.
+
+Run `pnpm build` and `pnpm verify:mcp` to call all 11 tools against a disposable database. The [HKR evaluation prompts](scripts/evaluations/ream-editorial.xml) target the content installed by `pnpm seed:hkr`.
 
 ## PostgreSQL over WireGuard
 

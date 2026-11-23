@@ -24,6 +24,12 @@ if (!aposData.user && page?.slug === '/' && localeHome && aposData.hkrNavigation
 }
 const piece = aposData.piece
 const doc = piece ?? page
+if (Astro.url.searchParams.get('cartaFrame') === '1' && (!aposData.user || !doc?._edit)) {
+  return new Response('You cannot edit this document.', {
+    status: 403,
+    headers: { 'Cache-Control': 'private, no-store', 'Content-Type': 'text/plain; charset=utf-8' },
+  })
+}
 const isHkr = page?.type === 'hkr-page' || page?.type === 'hkr-article-page'
 const notFound = aposData.notFound || (page?.navigationGroup && !aposData.user)
 const layoutData = { ...aposData, locale: locale?.languageTag ?? aposData.locale }

@@ -1,7 +1,9 @@
 import * as c from '@carta/contracts'
 import { contentQueryFor, endpoint, escapeSearch, notFound, parse, queryFor, RequestError, resultPage, routeId } from '../../lib/http.js'
-import { may, pageTypes, policies, policyFor, reservedSlugs } from '../../lib/policy.js'
+import { may, pageTypes, policies, policyFor } from '../../lib/policy.js'
 import { masterRoutes } from '../../lib/masters.js'
+import { createPage, findPage, isReservedPageSlug, requireMovablePage } from '../../lib/pages.js'
+import { getWispSession, wispUrl } from '../../lib/wisp.js'
 
 function accountFor(user) {
   return { id: user._id, username: user.username, title: user.title, role: user.cartaRole, active: !user.disabled }
@@ -18,19 +20,13 @@ function sessionFor(user) {
   return {
     account: policy ? accountFor(user) : null,
     permissions: policy?.permissions || [],
+    ...(wispUrl && policy?.permissions.includes('accounts.manage') ? { wispUrl } : {}),
   }
 }
 
 function contentLocaleFor(self, name) {
   const { label, prefix } = self.apos.i18n.locales[name]
   return { name, label: label || name, prefix: prefix || '' }
-}
-
-function isReservedPageSlug(self, req, slug) {
-  const [, firstSegment] = slug.split('/', 2)
-  const firstPath = '/' + firstSegment
-  return reservedSlugs.has(firstPath) || (!self.apos.i18n.locales[req.locale].prefix &&
-    Object.values(self.apos.i18n.locales).some(({ prefix }) => prefix === firstPath))
 }
 
 function pageFor(self, req, doc) {
@@ -98,37 +94,12 @@ async function readPageTree(self, req, { search, sort, sort_by }) {
   }
 }
 
-async function findPage(self, req, id) {
-  const doc = await self.apos.doc.find(req, { aposDocId: id, type: { $in: pageTypes } }).archived(false).toObject()
-  if (!doc) throw notFound()
-  return doc
-}
-
 function bootstrapAccountName() {
   return c.username.parse(process.env.CARTA_BOOTSTRAP_USERNAME || 'admin')
 }
 
 export default {
   options: { alias: 'carta' },
-  init(self) {
-    self.enableBrowserData()
-  },
-  extendMethods(self) {
-    return {
-      getBrowserData(superGetBrowserData, req) {
-        const canEditPages = req.user && self.apos.permission.can(req, 'edit', '@apostrophecms/any-page-type', 'draft')
-        const listUrl = path => {
-          const search = req.locale === self.apos.i18n.defaultLocale ? '' : '?' + new URLSearchParams({ aposLocale: req.locale })
-          return c.adminPath + path + search
-        }
-        return {
-          ...superGetBrowserData(req),
-          ...(canEditPages && { pagesUrl: listUrl('/pages') }),
-          ...(may(req, 'masters.manage') && { articlesUrl: listUrl('/masters/articles') }),
-        }
-      },
-    }
-  },
   methods(self) {
     return {
       async addAccount(input, email) {
@@ -227,7 +198,7 @@ export default {
         'pages/:id': endpoint(c.page, 'pages.read', async req => {
           contentQueryFor(req)
           const readReq = pageReadRequest(req)
-          const page = await findPage(self, readReq, routeId(req, c.id))
+          const page = await findPage(self.apos, readReq, routeId(req, c.id))
           return pageFor(self, readReq, page)
         }),
         'assets/:id': endpoint(c.attachment, 'pages.edit', async req => {
@@ -239,6 +210,7 @@ export default {
       post: {
         'masters/:kind': masters.create,
         'masters/:kind/:id/localize': masters.localize,
+        'wisp-session': endpoint(c.wispSession, 'accounts.manage', getWispSession),
         login: endpoint(c.session, null, async req => {
           const credentials = parse(c.loginInput, req.body)
           const identity = 'username' in credentials ? credentials.username : credentials.email
@@ -269,24 +241,9 @@ export default {
         }),
         pages: endpoint(c.page, 'pages.manage', async req => {
           contentQueryFor(req)
-          const { parentId, ...input } = parse(c.pageCreate, req.body)
+          const input = parse(c.pageCreate, req.body)
           const draft = req.clone({ mode: 'draft' })
-          const page = await self.apos.page.withLock(draft, async () => {
-            const parent = parentId === undefined ? undefined : await findPage(self, draft, parentId)
-            const slug = c.pagePathFromTitle(input.title, parent?.slug)
-            if (isReservedPageSlug(self, draft, slug)) {
-              throw new RequestError(400, 'reserved-slug', 'Choose a different title.', [
-                { path: ['title'], message: 'This title generates a reserved URL.' },
-              ])
-            }
-            draft.body = {
-              ...input,
-              slug,
-              type: parent?.type === 'hkr-page' ? 'hkr-page' : 'standard-page',
-              ...(parent ? { _targetId: parent._id, _position: 'lastChild' } : {}),
-            }
-            return self.apos.page.restApiRoutes.post(draft)
-          })
+          const page = await createPage(self.apos, draft, input)
           req.res.status(201)
           return pageFor(self, draft, page)
         }),
@@ -297,10 +254,8 @@ export default {
           contentQueryFor(req)
           const draft = req.clone({ mode: 'draft' })
           await self.apos.page.withLock(draft, async () => {
-            const page = await findPage(self, draft, routeId(req, c.id))
-            if (page.parkedId || page.slug === '/') {
-              throw new RequestError(409, 'protected-page', 'This page cannot be deleted.')
-            }
+            const page = await findPage(self.apos, draft, routeId(req, c.id))
+            requireMovablePage(page)
             await self.apos.page.move(draft, page._id, '_archive', 'lastChild')
           })
           return { deleted: true }
@@ -313,8 +268,8 @@ export default {
           const id = routeId(req, c.id)
           const input = parse(c.pageSettings, req.body)
           const draft = req.clone({ mode: 'draft', body: input })
-          const current = await findPage(self, draft, id)
-          if (isReservedPageSlug(self, draft, input.slug) || (current.slug === '/') !== (input.slug === '/')) {
+          const current = await findPage(self.apos, draft, id)
+          if (isReservedPageSlug(self.apos, draft, input.slug) || (current.slug === '/') !== (input.slug === '/')) {
             throw new RequestError(400, 'reserved-slug', 'Choose a valid URL for this page.')
           }
           const updated = await self.apos.page.restApiRoutes.patch(draft, id)

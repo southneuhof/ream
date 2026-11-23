@@ -2,14 +2,15 @@
 import { RouterView, useRouter } from 'vue-router'
 import { useScreenStore } from '@/stores/screen'
 import { debounce } from '@southneuhof/utilities/object'
-import { computed, onMounted, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
 import { useColorPreference } from './stores/colorpreference'
 import { Toaster } from 'vue-sonner'
 import Button from '@southneuhof/loom/components/base/Button.vue'
 import Icon from '@southneuhof/loom/components/base/Icon.vue'
 import Spinner from '@southneuhof/loom/components/base/Spinner.vue'
 import { reloadPage } from './reload'
-import { sessionError } from './session'
+import { session, sessionError } from './session'
+import { wispOrigin } from '@carta/contracts'
 import { setPageReadinessError } from '@southneuhof/loom'
 
 const error = ref<Error | null>(null)
@@ -19,6 +20,29 @@ const displayedError = computed(() => {
   return 'Please reload the page and try again.'
 })
 const router = useRouter()
+const WispHost = defineAsyncComponent(() => import('./components/WispHost.vue'))
+const wispConnection = computed(() => {
+  const current = session.value
+  if (current?.account && current.wispUrl) {
+    return { accountId: current.account.id, url: current.wispUrl }
+  }
+})
+const wispOriginKey = 'carta:wisp-origin'
+
+watch(() => wispConnection.value?.url, async url => {
+  try {
+    const previous = wispOrigin.safeParse(sessionStorage.getItem(wispOriginKey))
+    if (url) sessionStorage.setItem(wispOriginKey, url)
+    if (!previous.success || previous.data === url) return
+
+    const { createWispChat } = await import('@southneuhof/wisp-core')
+    if (previous.data === wispConnection.value?.url) return
+    const client = createWispChat({ url: previous.data })
+    client.auth.signOut()
+    client.dispose()
+    if (sessionStorage.getItem(wispOriginKey) === previous.data) sessionStorage.removeItem(wispOriginKey)
+  } catch {}
+}, { immediate: true })
 
 watch(
   identityFailed,
@@ -87,6 +111,11 @@ onBeforeUnmount(() => {
           </div>
         </template>
       </Suspense>
+      <WispHost
+        v-if="wispConnection && !error && !identityFailed"
+        :key="`${wispConnection.accountId}:${wispConnection.url}`"
+        v-bind="wispConnection"
+      />
     </div>
   </div>
 </template>
