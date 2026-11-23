@@ -4,16 +4,16 @@
 
 1. Install Node.js 22.23.4 or later and pnpm 12.5.1.
 2. Run `pnpm install --frozen-lockfile`.
-3. Run `pnpm setup:local`. The command generates `.env` and provisions the initial administrator.
-4. Run `pnpm dev` and wait for all three servers to report their listening addresses.
-5. Open the [Admin Panel](http://localhost:5173/pages). Enter `admin@carta.test` in the Email field with the value of `CARTA_BOOTSTRAP_PASSWORD` in `.env`.
+3. Run `pnpm setup:local`. The command generates `.env` and runs `carta:bootstrap` to provision the initial administrator.
+4. Run `pnpm dev` and wait for Astro and Apostrophe to report their listening addresses.
+5. Open the [Admin Panel](http://localhost:4321/admin). Enter `CARTA_BOOTSTRAP_USERNAME` from `.env` in the Email field and use `CARTA_BOOTSTRAP_PASSWORD` as the password. The generated username is `admin`, which can also sign in as `admin@carta.test`.
 6. Select the **Open Editor** eye icon next to **Home**, or create a draft page first. Edit and publish from Apostrophe's controls. Select the **Back to Admin Panel** arrow in the Editor toolbar to return to the page tree.
 
 Select **Create** for a top-level page or the **+** icon on a parent row for a child page. Both forms open in a dialog on the page tree. Enter a title to see the generated read-only URL.
 
-Use `localhost` in both frontends so the browser shares the session cookie between ports. [Astro](http://localhost:4321) serves the public site and proxies its editor requests to [Apostrophe](http://localhost:3000). Vite proxies Carta's API requests to Apostrophe.
+[Astro](http://localhost:4321) serves the public site, Editor, and Vue Admin Panel on one origin. Astro handles direct requests to `/admin` and its subpaths, and Vue Router handles navigation inside the panel. `/admin` is reserved for the panel. The Apostrophe integration forwards CMS API, upload, and Editor asset requests to the [Apostrophe backend](http://localhost:3000).
 
-The initial account command can be rerun. It creates a missing account and keeps an existing account's password. Fresh checkouts use SQLite under `apps/apostrophe/data` by default. Local media lives under `apps/apostrophe/public/uploads`.
+`carta:bootstrap` reads the username and initial password from `.env`. It creates a missing account and keeps an existing account's password. Older `.env` files without a username default to `admin`. Fresh checkouts use SQLite under `apps/apostrophe/data` by default. Local media lives under `apps/apostrophe/public/uploads`.
 
 ## PostgreSQL over WireGuard
 
@@ -46,7 +46,7 @@ For integrations, `client.locales()` returns the configured storage keys, labels
 
 ## Verify a local build
 
-Run the checks from the workspace root. Stop the three development servers before running the browser verification.
+Run the checks from the workspace root. Stop both development servers before running the browser verification.
 
 ```sh
 pnpm type-check
@@ -59,8 +59,8 @@ The verifier starts the built applications and provisions a disposable SQLite da
 
 ## Verify the Carta frontend
 
-`pnpm build` and `pnpm verify` both check the imported Carta source against the pinned revision. The check covers the Loom, Spool, and Utilities trees, shared templates, stylesheets and their package declarations, fonts, icons, and startup HTML. `pnpm verify:frontend` runs that check by itself from a Git checkout. `pnpm verify:loom` runs Loom's unit and Chromium suites with the workspace's Vue compiler.
+`pnpm build` and `pnpm verify` both check the imported Carta source against the pinned revision. The check covers the Loom, Spool, and Utilities trees, the Astro startup shell, shared templates, stylesheets and their package declarations, fonts, and icons. `pnpm verify:frontend` runs that check by itself from a Git checkout. `pnpm verify:loom` runs Loom's unit and Chromium suites with the workspace's Vue compiler.
 
-The complete Carta stylesheet lives at `apps/web/src/assets/main.css`. Website management styles live in `apps/web/src/styles/management.css`. When updating Carta, bring over the affected files and runtime dependencies together. Refresh the source lock with `node scripts/verify-carta-frontend.mjs --refresh ../carta <revision>`, then run the build and both browser suites.
+The complete Carta stylesheet lives at `apps/site/src/admin/assets/main.css`. Website management styles live in `apps/site/src/admin/styles/management.css`. When updating Carta, bring over the affected files and runtime dependencies together. Refresh the source lock with `node scripts/verify-carta-frontend.mjs --refresh ../carta <revision>`, then run the build and both browser suites.
 
 See [HANDOFF.md](HANDOFF.md) for the package provenance, project-owned integrations, role policy, and remaining production decisions.

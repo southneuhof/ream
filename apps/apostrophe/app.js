@@ -22,7 +22,7 @@ apostrophe({
         address: process.env.HOST || apiOrigin.hostname,
         port: Number(apiOrigin.port || 3000),
         session: { secret: APOS_SESSION_SECRET },
-        csrf: { allowedOrigins: [baseUrl, process.env.CARTA_WEB_ORIGIN || 'http://localhost:5173'] },
+        csrf: { allowedOrigins: [baseUrl] },
       },
     },
     '@apostrophecms/image-widget': {},

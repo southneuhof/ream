@@ -38,7 +38,7 @@ export const actions = {
 }
 
 export function editUrl(urlPath: string) {
-  const url = new URL(import.meta.env.CARTA_SITE_ORIGIN)
+  const url = new URL(window.location.origin)
   url.pathname = urlPath
   url.searchParams.set('aposMode', 'draft')
   url.searchParams.set('cartaEdit', '1')

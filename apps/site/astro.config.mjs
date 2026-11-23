@@ -1,6 +1,12 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'astro/config'
 import node from '@astrojs/node'
+import vue from '@astrojs/vue'
 import apostrophe from '@apostrophecms/apostrophe-astro'
+import * as compiler from 'vue/compiler-sfc'
+import ts from 'typescript'
+
+compiler.registerTS(() => ts)
 
 const site = new URL(process.env.CARTA_SITE_ORIGIN || 'http://localhost:4321')
 const cms = process.env.CARTA_CMS_ORIGIN || 'http://localhost:3000'
@@ -15,6 +21,7 @@ export default defineConfig({
     allowedDomains: [{ protocol: site.protocol.slice(0, -1), hostname: site.hostname, port: site.port }],
   },
   integrations: [
+    vue({ compiler, appEntrypoint: '/src/admin/vue-entry.ts' }),
     apostrophe({
       aposHost: cms,
       widgetsMapping: './src/widgets/index.js',
@@ -25,5 +32,9 @@ export default defineConfig({
   ],
   vite: {
     ssr: { noExternal: ['@apostrophecms/apostrophe-astro', 'cookie'] },
+    resolve: {
+      alias: { '@': fileURLToPath(new URL('./src/admin', import.meta.url)) },
+      dedupe: ['vue', 'vue-router'],
+    },
   },
 })

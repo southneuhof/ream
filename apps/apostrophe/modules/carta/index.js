@@ -117,11 +117,9 @@ export default {
     return {
       getBrowserData(superGetBrowserData, req) {
         const canEditPages = req.user && self.apos.permission.can(req, 'edit', '@apostrophecms/any-page-type', 'draft')
-        const webOrigin = process.env.CARTA_WEB_ORIGIN || 'http://localhost:5173'
         const listUrl = path => {
-          const url = new URL(path, webOrigin)
-          if (req.locale !== self.apos.i18n.defaultLocale) url.searchParams.set('aposLocale', req.locale)
-          return url.href
+          const search = req.locale === self.apos.i18n.defaultLocale ? '' : '?' + new URLSearchParams({ aposLocale: req.locale })
+          return c.adminPath + path + search
         }
         return {
           ...superGetBrowserData(req),

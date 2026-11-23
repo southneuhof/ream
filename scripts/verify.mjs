@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium, request } from 'playwright'
-import { createAssetAdapter } from '../apps/web/src/framework/apostrophe/assets.ts'
+import { createAssetAdapter } from '../apps/site/src/admin/framework/apostrophe/assets.ts'
 import { createClient } from '../packages/sdk/dist/index.js'
 import { localizeInEditor } from './localize-in-editor.mjs'
 
@@ -16,9 +16,10 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const withHkr = process.argv.includes('--hkr')
 const origin = {
   cms: process.env.CARTA_CMS_ORIGIN || 'http://localhost:3000',
-  web: process.env.CARTA_WEB_ORIGIN || 'http://localhost:5173',
   site: process.env.CARTA_SITE_ORIGIN || 'http://localhost:4321',
 }
+const adminUrl = origin.site + '/admin'
+const pagesUrl = adminUrl + '/pages'
 const password = randomBytes(24).toString('base64url')
 const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(APOS_|CARTA_|PORT$|HOST$|ADDRESS$)/.test(name)))
 const env = {
@@ -29,7 +30,6 @@ const env = {
   APOS_SESSION_SECRET: randomBytes(32).toString('hex'),
   CARTA_BOOTSTRAP_PASSWORD: password,
   CARTA_CMS_ORIGIN: origin.cms,
-  CARTA_WEB_ORIGIN: origin.web,
   CARTA_SITE_ORIGIN: origin.site,
 }
 const children = []
@@ -162,8 +162,7 @@ async function main() {
   const cms = start('apostrophe', ['app.js'], backend)
   await waitForHttp(cms, origin.cms + '/api/v1/carta/session')
   const site = start('astro', ['dist/server/entry.mjs'], join(root, 'apps/site'), { HOST: 'localhost', PORT: new URL(origin.site).port })
-  const web = start('vite', ['--input-type=module', '-e', 'import { preview } from "vite"; await preview()'], join(root, 'apps/web'))
-  await Promise.all([waitForHttp(site, origin.site), waitForHttp(web, origin.web)])
+  await waitForHttp(site, origin.site)
 
   const browser = await chromium.launch()
   const author = await request.newContext()
@@ -173,7 +172,7 @@ async function main() {
   try {
     const staff = await browser.newContext({
       storageState: { cookies: [], origins: [{
-        origin: origin.web,
+        origin: origin.site,
         localStorage: [{ name: 'colorPreference', value: 'light' }],
       }] },
     })
@@ -181,10 +180,24 @@ async function main() {
     editor.setDefaultTimeout(12_000)
     await verifyFrontendStartup(editor)
     const errors = captureErrors(editor)
-    const requestedPage = origin.web + '/pages?pages.search=Home'
-    await editor.goto(requestedPage)
+    const requestedPage = pagesUrl + '?pages.search=Home'
+    assert.equal((await editor.goto(requestedPage)).status(), 200)
+    await editor.waitForURL(url => url.origin + url.pathname === adminUrl + '/login')
     await editor.getByText('Admin Panel', { exact: true }).waitFor()
     assert.equal(await editor.title(), 'Admin Panel')
+    const loginContent = editor.locator('[data-public-layout-content]')
+    await loginContent.locator('img').evaluate(logo => logo.decode())
+    const backgroundUrl = await loginContent.evaluate(content =>
+      /^url\("(.*)"\)$/.exec(getComputedStyle(content.parentElement).backgroundImage)?.[1])
+    assert(backgroundUrl, 'The Admin Panel login background must have an image URL.')
+    await editor.evaluate(url => {
+      const background = new Image()
+      background.src = url
+      return background.decode()
+    }, backgroundUrl)
+    const manifestUrl = adminUrl + '/site.webmanifest'
+    assert.equal(await editor.locator('link[rel=manifest]').evaluate(link => link.href), manifestUrl)
+    assert.equal((await (await editor.request.get(manifestUrl)).json()).name, 'Admin Panel')
     await editor.screenshot({ path: join(output, 'carta-login.png'), fullPage: true, animations: 'disabled' })
     await editor.getByLabel('Email').fill('admin@carta.test')
     await editor.getByLabel(/^Password/).fill(password)
@@ -321,7 +334,7 @@ async function main() {
     await editor.getByRole('row').filter({ hasText: 'Administrator' }).waitFor({ state: 'hidden' })
     await publisherRow.waitFor()
     await editor.getByRole('link', { name: 'Pages', exact: true }).click()
-    await editor.waitForURL(origin.web + '/pages')
+    await editor.waitForURL(pagesUrl)
     await editor.reload()
     const parentRow = rowForPage(editor, content.slug)
     const addChild = parentRow.getByRole('button', { name: 'Add child page', exact: true })
@@ -365,14 +378,14 @@ async function main() {
     await childRow.getByRole('link', { name: 'Edit', exact: true }).click()
     await editor.getByLabel('Search description').fill('Nested page settings.')
     await editor.getByRole('button', { name: 'Submit', exact: true }).click()
-    await editor.waitForURL(url => url.pathname === '/pages')
+    await editor.waitForURL(url => url.origin + url.pathname === pagesUrl)
     assert.equal((await api(admin, '/carta/pages/' + child.id)).seoDescription, 'Nested page settings.')
 
-    await editor.goto(origin.web + '/pages')
+    await editor.goto(pagesUrl)
     await parentRow.getByRole('link', { name: 'Edit', exact: true }).click()
     await editor.getByLabel('Search description').fill('Edited from Carta page settings.')
     await editor.getByRole('button', { name: 'Submit', exact: true }).click()
-    await editor.waitForURL(origin.web + '/pages')
+    await editor.waitForURL(pagesUrl)
     assert.equal((await api(admin, '/carta/pages/' + content.id)).seoDescription, 'Edited from Carta page settings.')
     const authorBrowser = await browser.newContext({ storageState: await author.storageState() })
     try {
@@ -398,7 +411,7 @@ async function main() {
       await publication.getByRole('button', { name: 'Publish', exact: true }).click()
       await publish
       await publication.locator('#apos-admin-bar').getByRole('button', { name: 'Back to Admin Panel' }).click()
-      await publication.waitForURL(origin.web + '/pages')
+      await publication.waitForURL(pagesUrl)
       await publication.getByRole('row').filter({
         has: publication.getByRole('cell', { name: content.slug, exact: true }),
       }).getByText('Published').waitFor()
@@ -416,6 +429,8 @@ async function main() {
       assert.equal(await publicView.title(), repeated.title)
       assert.equal(await publicView.locator('body').innerText(), '')
       assert.deepEqual(await readBodyPresentation(publicView), browserDefaults)
+      const manifests = await publicView.locator('link[rel=manifest]').evaluateAll(links => links.map(link => link.href))
+      assert(!manifests.includes(manifestUrl))
       await publicView.goto(origin.site + content.slug)
       await publicView.getByRole('heading', { name: 'Saved from Apostrophe' }).waitFor()
       assert.equal(await publicView.locator('main p').innerText(), 'Written through the editor on Astro.\nSecond line.')
@@ -425,6 +440,7 @@ async function main() {
     } finally {
       await publicView.close()
     }
+    await verifyPageRouteReservation(publisher)
     await verifyLocaleTrees(publisher, child)
     await verifyLocalization({ browser, author, publisher, content })
     await verifyMedia({ browser, admin, author })
@@ -434,7 +450,7 @@ async function main() {
       const { verifyHkr } = await import('./verify-hkr.mjs')
       const { verifyHkrPages } = await import('./verify-hkr-pages.mjs')
       await verifyHkrPages({ browser, origin, output, backend })
-      await verifyHkr({ browser, origin, output, publisher, backend })
+      await verifyHkr({ browser, origin, adminUrl, output, publisher, backend })
     }
     await api(admin, '/carta/accounts/' + authorAccount.id, {
       method: 'PUT', data: { title: 'Carta author', role: 'viewer', active: true },
@@ -452,7 +468,7 @@ async function main() {
     await editor.getByRole('button', { name: 'Login', exact: true }).waitFor()
     await api(admin, '/carta/pages', { status: 401 })
     assert.deepEqual(errors, [])
-    console.log('Verified Carta startup, Loom styles, sign-in and deep links, default account actions and role search, page creation dialogs with read-only generated URLs including /test/test, the Pages tree, native Astro editing and publication, localized drafts and public language links, role changes, access enforcement, asset round trips, and native media selection.')
+    console.log('Verified Astro-hosted Admin Panel startup, Loom styles, sign-in and deep links, CMS route reservations, default account actions and role search, page creation dialogs with read-only generated URLs including /test/test, the Pages tree, native Astro editing and publication, localized drafts and public language links, role changes, access enforcement, asset round trips, and native media selection.')
   } finally {
     await Promise.all([browser.close(), author.dispose(), publisher.dispose(), viewer.dispose(), anonymous.dispose()])
   }
@@ -474,13 +490,13 @@ async function verifyAccountForms(tab, admin) {
   assert.equal(created.status(), 201, await created.text())
   const account = await created.json()
   assert.equal(account.role, 'author')
-  await tab.waitForURL(origin.web + '/accounts')
+  await tab.waitForURL(adminUrl + '/accounts')
 
   const row = tab.getByRole('row').filter({ hasText: 'Carta author' })
   const edit = row.getByRole('link', { name: 'Edit', exact: true })
   await edit.locator('.ri-edit-line').waitFor()
   await edit.click()
-  await tab.waitForURL(origin.web + '/accounts/' + account.id + '/edit')
+  await tab.waitForURL(adminUrl + '/accounts/' + account.id + '/edit')
   await tab.reload()
   await tab.getByRole('heading', { name: 'Edit account', exact: true }).waitFor()
   const username = tab.getByLabel(/^Username\b/)
@@ -488,11 +504,11 @@ async function verifyAccountForms(tab, admin) {
   assert.equal(await username.isDisabled(), true)
   await tab.getByLabel(/^Name\b/).fill('Carta author updated')
   await tab.getByRole('button', { name: 'Submit', exact: true }).click()
-  await tab.waitForURL(origin.web + '/accounts')
+  await tab.waitForURL(adminUrl + '/accounts')
   await tab.getByRole('cell', { name: 'Carta author updated', exact: true }).waitFor()
   assert.equal((await api(admin, '/carta/accounts/' + account.id)).title, 'Carta author updated')
   await tab.getByRole('link', { name: 'Pages', exact: true }).click()
-  await tab.waitForURL(origin.web + '/pages')
+  await tab.waitForURL(pagesUrl)
   return account
 }
 
@@ -509,7 +525,7 @@ async function verifyPageDeletion(tab, admin, author, publisher) {
   await api(author, '/carta/pages/' + parent.id, { method: 'DELETE', status: 403 })
   const home = (await api(admin, '/carta/pages/tree')).data.find(page => page.slug === '/')
   await api(publisher, '/carta/pages/' + home.id, { method: 'DELETE', status: 409 })
-  await tab.goto(origin.web + '/pages')
+  await tab.goto(pagesUrl)
   const row = rowForPage(tab, parent.slug)
   await row.waitFor()
   const actions = await row.locator('[aria-label="Row actions"] :is(a, button)').evaluateAll(elements =>
@@ -544,7 +560,7 @@ async function verifyFrontendStartup(tab) {
     await route.fulfill({ status: 503, json: { error: 'unavailable' } })
   }, { times: 1 })
   try {
-    await tab.goto(origin.web + '/login', { waitUntil: 'commit' })
+    assert.equal((await tab.goto(adminUrl, { waitUntil: 'commit' })).status(), 200)
     await tab.getByRole('status').filter({ hasText: 'Loading…' }).waitFor()
   } finally {
     response.resolve()
@@ -570,6 +586,37 @@ async function verifyFrontendStartup(tab) {
   assert.deepEqual(styles, { calendarSelection: 'none', tooltipPosition: 'relative', strongFont: true })
 }
 
+async function verifyPageRouteReservation(publisher) {
+  const reserved = await api(publisher, '/carta/pages', {
+    method: 'POST', status: 400, data: { title: 'Admin' },
+  })
+  assert.equal(reserved.error, 'reserved-slug')
+  await api(publisher, draftPath('@apostrophecms/page'), {
+    method: 'POST', status: 400, data: { type: 'standard-page', title: 'Admin', slug: '/admin' },
+  })
+
+  const page = await createPage(publisher, 'Manage')
+  assert.equal(page.slug, '/manage')
+  const child = await createPage(publisher, 'Admin', page.id)
+  assert.equal(child.slug, '/manage/admin')
+  const reservedChild = await api(publisher, '/carta/pages/' + child.id, {
+    method: 'PUT', status: 400, data: { title: child.title, slug: '/admin/nested' },
+  })
+  assert.equal(reservedChild.error, 'reserved-slug')
+
+  const draft = draftPath('@apostrophecms/page', child.id)
+  await api(publisher, draft, { method: 'PATCH', status: 400, data: { slug: '/admin/nested' } })
+  await api(publisher, draft, { method: 'PATCH', status: 400, data: { _targetId: '_home', _position: 'firstChild' } })
+  const unchanged = (await api(publisher, '/carta/pages/tree')).data.find(row => row.id === child.id)
+  assert.equal(unchanged.slug, child.slug)
+  assert.equal(unchanged.parentId, page.id)
+
+  await api(publisher, draftPath('@apostrophecms/page', page.id, '/publish'), { method: 'POST', data: {} })
+  const publicPage = await fetch(origin.site + page.slug)
+  assert.equal(publicPage.status, 200)
+  assert.match(await publicPage.text(), /<title>Manage<\/title>/)
+}
+
 async function verifyDesktopShell(tab) {
   const sidebar = tab.getByRole('navigation', { name: 'Main navigation' })
   await sidebar.getByRole('link', { name: 'Pages', exact: true }).waitFor()
@@ -590,10 +637,10 @@ async function verifyDesktopShell(tab) {
   const search = tab.getByRole('searchbox', { name: 'Search navigation' })
   await search.fill('Roles')
   await search.press('Enter')
-  await tab.waitForURL(origin.web + '/roles')
+  await tab.waitForURL(adminUrl + '/roles')
   await tab.getByRole('heading', { name: 'Roles' }).waitFor()
   await sidebar.getByRole('link', { name: 'Pages', exact: true }).click()
-  await tab.waitForURL(origin.web + '/pages')
+  await tab.waitForURL(pagesUrl)
 }
 
 async function verifyShellColors(tab, surface, outline) {
@@ -606,7 +653,7 @@ async function verifyShellColors(tab, surface, outline) {
 
 async function enterEditor(tab, content) {
   tab.setDefaultTimeout(12_000)
-  await tab.goto(origin.web + '/pages')
+  await tab.goto(pagesUrl)
   const edit = rowForPage(tab, content.slug).getByRole('link', { name: 'Open Editor' })
   const locked = tab.waitForResponse(response => {
     const request = response.request()
@@ -660,7 +707,7 @@ async function editAsAuthor({ draftTab, content, admin, draft }) {
   await back.locator('svg').waitFor()
   await draftTab.screenshot({ path: join(output, 'visual-editor.png'), fullPage: true })
   await back.click()
-  await draftTab.waitForURL(origin.web + '/pages')
+  await draftTab.waitForURL(pagesUrl)
   await draftTab.getByRole('heading', { name: 'Pages' }).waitFor()
   await api(admin, draft, {
     method: 'PATCH', data: { _advisoryLock: { lock: true, tabId: 'verify-competitor' } },
@@ -717,7 +764,7 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     editor.setDefaultTimeout(12_000)
     await localizeInEditor(editor, { editorUrl: sourceUrl + '?aposMode=draft&cartaEdit=1', targetLocale: 'English' })
     await editor.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
-    await editor.waitForURL(url => url.origin === origin.web && url.pathname === '/pages')
+    await editor.waitForURL(url => url.origin + url.pathname === pagesUrl)
 
     const localized = await api(publisher, targetDraft)
     assert.equal(localized.aposDocId, content.id)
@@ -729,7 +776,7 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     const language = editor.getByTestId('content-language')
     await language.getByText('Bahasa Indonesia', { exact: true }).click()
     await editor.getByRole('dialog').getByText('English', { exact: true }).click()
-    await editor.waitForURL(url => url.pathname === '/pages' && url.searchParams.get('aposLocale') === 'en-US')
+    await editor.waitForURL(url => url.origin + url.pathname === pagesUrl && url.searchParams.get('aposLocale') === 'en-US')
     await rowForPage(editor, '/en' + content.slug).getByRole('link', { name: 'Edit', exact: true }).click()
     await editor.waitForURL(url => url.pathname.endsWith('/edit') && url.searchParams.get('aposLocale') === 'en-US')
     const slug = editor.getByRole('textbox', { name: 'URL', exact: true })
@@ -738,7 +785,7 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     await editor.getByRole('textbox', { name: 'Title', exact: true }).fill(target.title)
     await slug.fill(target.slug)
     await editor.getByRole('button', { name: 'Submit', exact: true }).click()
-    await editor.waitForURL(url => url.pathname === '/pages' && url.searchParams.get('aposLocale') === 'en-US')
+    await editor.waitForURL(url => url.origin + url.pathname === pagesUrl && url.searchParams.get('aposLocale') === 'en-US')
     const targetRow = rowForPage(editor, targetPath)
     await targetRow.getByText(target.title, { exact: true }).waitFor()
     await language.getByText('English', { exact: true }).waitFor()
@@ -789,7 +836,7 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     await editor.getByRole('button', { name: 'Publish', exact: true }).click()
     await published
     await editor.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
-    await editor.waitForURL(url => url.origin === origin.web && url.pathname === '/pages' && url.searchParams.get('aposLocale') === 'en-US')
+    await editor.waitForURL(url => url.origin + url.pathname === pagesUrl && url.searchParams.get('aposLocale') === 'en-US')
     await targetRow.getByText('Published', { exact: true }).waitFor()
     await language.getByText('English', { exact: true }).waitFor()
     await editor.screenshot({ path: join(output, 'carta-pages-english.png'), fullPage: true, animations: 'disabled' })
@@ -877,14 +924,14 @@ async function verifyViewer({ browser, viewer, content }) {
   try {
     const tab = await context.newPage()
     tab.setDefaultTimeout(12_000)
-    await tab.goto(origin.web + '/pages')
+    await tab.goto(pagesUrl)
     await rowForPage(tab, content.slug).waitFor()
     assert.equal(await tab.getByRole('link', { name: 'Open Editor' }).count(), 0)
     assert.equal(await tab.getByRole('button', { name: 'Add child page' }).count(), 0)
     assert.equal(await tab.getByRole('button', { name: 'Create', exact: true }).count(), 0)
     assert.equal(await tab.getByRole('link', { name: 'Accounts', exact: true }).count(), 0)
     await tab.setViewportSize({ width: 390, height: 844 })
-    await tab.goto(origin.web + '/pages?pages.search=Test')
+    await tab.goto(pagesUrl + '?pages.search=Test')
     await tab.getByText('Current menu: Pages', { exact: true }).waitFor({ state: 'attached' })
     const open = tab.getByRole('button', { name: 'Open navigation' })
     await open.click()
@@ -897,7 +944,7 @@ async function verifyViewer({ browser, viewer, content }) {
     await tab.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Open navigation')
     await open.click()
     await mobile.getByRole('link', { name: 'Pages', exact: true }).click()
-    await tab.waitForURL(origin.web + '/pages')
+    await tab.waitForURL(pagesUrl)
     await tab.goto(origin.site + content.slug + '?aposMode=draft&cartaEdit=1')
     assert.equal(await tab.getByRole('button', { name: 'Add Content' }).count(), 0)
     assert.equal(await tab.getByText('Back to Admin Panel', { exact: true }).count(), 0)

@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { adminPath } from '@carta/contracts'
 import Login from './views/Login.vue'
 import Pages from './views/Pages.vue'
 import Record from './views/Record.vue'
@@ -8,7 +9,7 @@ import { allows, refreshSession, session, sessionError } from './session'
 import { masterEntries, masterPermission } from './master-data'
 
 export const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(adminPath),
   routes: [
     {
       path: '/login',

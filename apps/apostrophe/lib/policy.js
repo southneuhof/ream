@@ -1,4 +1,4 @@
-import { roles } from '@carta/contracts'
+import { adminPath, roles } from '@carta/contracts'
 
 const read = ['pages.read']
 const publish = [...read, 'pages.manage', 'pages.edit', 'pages.publish', 'masters.manage']
@@ -12,7 +12,7 @@ export const policies = {
 
 export const pageTypes = ['@apostrophecms/home-page', 'standard-page', 'hkr-page', 'hkr-article-page']
 export const projectPieces = ['hkr-project', 'hkr-project-category', 'hkr-article', 'hkr-article-category']
-export const reservedSlugs = new Set(['/archive', '/api', '/apos-frontend', '/uploads', '/manage', '/login', '/sitemap.xml'])
+export const reservedSlugs = new Set(['/archive', '/api', '/apos-frontend', '/uploads', adminPath, '/login', '/sitemap.xml'])
 
 export function policyFor(user) {
   const parsed = roles.safeParse(user?.cartaRole)

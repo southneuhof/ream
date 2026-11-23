@@ -23,21 +23,50 @@ const sourceAliases = {
   'src/views/Login.vue': 'src/routes/(public)/auth/login/index.route.vue',
 }
 
-const displayLabelChanges = {
-  'index.html': [['    <title>Admin Panel</title>\n', '']],
+const localEdits = {
+  'index.html': [
+    ['    <title>Admin Panel</title>\n', ''],
+    ['    <meta name="robots" content="noindex">\n', ''],
+    ['      <AdminPanel client:only="vue">\n        <div slot="fallback"', '      <div'],
+    ['      </AdminPanel>\n', ''],
+    ['  </body>', '    <script type="module" src="/src/main.ts"></script>\n  </body>'],
+  ],
   'public/site.webmanifest': [
     ['"name": "Admin Panel"', '"name": "MyWebSite"'],
     ['"short_name": "Admin Panel"', '"short_name": "MySite"'],
+    ['"src": "./web-app-manifest-192x192.png"', '"src": "/web-app-manifest-192x192.png"'],
+    ['"src": "./web-app-manifest-512x512.png"', '"src": "/web-app-manifest-512x512.png"'],
   ],
+  'tailwind.config.cjs': [
+    ["'./src/pages/admin/**/*.astro', './src/admin/**/*.{vue,js,ts}'", "'./index.html', './src/**/*.{vue,js,ts}'"],
+  ],
+  'src/assets/main.css': [["url('./fonts/", "url('/src/assets/fonts/"]],
+  'src/assets/corporate/common/Logo.vue': [["app-logo.svg?url'", "app-logo.svg'"]],
   'src/layouts/AuthenticatedLayout.vue': [['>Admin Panel<', '>Information System<']],
+  'src/layouts/PublicLayout.vue': [
+    ["login-background.svg?url'", "login-background.svg'"],
+    ["url('${LoginBackground}')", 'url(${LoginBackground})'],
+  ],
   'src/components/navigations/MobileNavigation.vue': [['>Admin Panel<', '>Information System<']],
   'src/views/Login.vue': [['>Admin Panel<', '>Demo App<']],
 }
 
-function pinnedLabels(file, source) {
-  for (const [current, original] of displayLabelChanges[file] ?? []) {
+function localWebPath(file) {
+  if (file === 'index.html') return 'apps/site/src/pages/admin/[...path].astro'
+  if (file.startsWith('src/')) return 'apps/site/src/admin/' + file.slice('src/'.length)
+  if (file.startsWith('public/')) return 'apps/site/public/admin/' + file.slice('public/'.length)
+  return 'apps/site/' + file
+}
+
+function upstreamSource(file, source) {
+  if (file === 'index.html') {
+    const document = source.indexOf('<!DOCTYPE html>')
+    if (document === -1) return ''
+    source = source.slice(document).replaceAll('href="/admin/', 'href="/')
+  }
+  for (const [current, original] of localEdits[file] ?? []) {
     if (!source.includes(current)) return ''
-    source = source.replace(current, original)
+    source = source.replaceAll(current, original)
   }
   return source
 }
@@ -73,33 +102,33 @@ for (const [directory, expected] of Object.entries(lock.packages)) {
 }
 
 for (const [file, expected] of Object.entries(lock.copies)) {
-  const path = 'apps/web/' + file
+  const path = localWebPath(file)
   const filename = join(root, path)
-  const actual = displayLabelChanges[file] && existsSync(filename)
-    ? digest(pinnedLabels(file, readFileSync(filename, 'utf8')))
+  const actual = localEdits[file] && existsSync(filename)
+    ? digest(upstreamSource(file, readFileSync(filename, 'utf8')))
     : fileDigest(path)
   if (actual !== expected) mismatches.push(path)
 }
 
 for (const [file, expected] of Object.entries(lock.presentation)) {
-  const path = 'apps/web/' + file
+  const path = localWebPath(file)
   const filename = join(root, path)
   const source = existsSync(filename) ? readFileSync(filename, 'utf8') : ''
-  let presentation = pinnedLabels(file, presentationOf(source))
+  let presentation = upstreamSource(file, presentationOf(source))
   if (file === 'src/views/Login.vue') presentation = presentation.replace(' role="alert"', '')
   if (file === 'src/components/navigations/sidebar/rail/Sidebar.vue') presentation = presentation.replaceAll('<Icon aria-hidden="true"', '<Icon')
   if (file === 'src/components/routing/AppRouterView.vue') presentation = presentation.replace(':key="route.path"', ':key="routeViewKey"')
   if (digest(presentation) !== expected) mismatches.push(path)
 }
 
-const webEntry = 'apps/web/src/main.ts'
-const { dependencies } = JSON.parse(readFileSync(join(root, 'apps/web/package.json'), 'utf8'))
+const webEntry = 'apps/site/src/admin/styles.ts'
+const { dependencies } = JSON.parse(readFileSync(join(root, 'apps/site/package.json'), 'utf8'))
 const styles = stylesheetImports(readFileSync(join(root, webEntry), 'utf8'))
 for (const style of lock.stylesheets) {
   if (!styles.includes(style)) mismatches.push(`${webEntry} is missing ${style}`)
   if (style.startsWith('.')) continue
   const dependency = style.split('/').slice(0, style.startsWith('@') ? 2 : 1).join('/')
-  if (!Object.hasOwn(dependencies, dependency)) mismatches.push(`apps/web/package.json must declare ${dependency}`)
+  if (!Object.hasOwn(dependencies, dependency)) mismatches.push(`apps/site/package.json must declare ${dependency}`)
 }
 
 if (mismatches.length) {

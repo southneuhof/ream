@@ -294,14 +294,14 @@ async function verifyPromotions(tab, origin, article) {
   assert.match(await tab.locator('.hkr-article-detail__body').innerText(), /Cluster Cemara hadir/)
 }
 
-async function verifyPageEditor(browser, origin, output, publisher) {
+async function verifyPageEditor(browser, origin, adminUrl, output, publisher) {
   const context = await browser.newContext({ storageState: await publisher.storageState() })
   try {
     const tab = await context.newPage()
     tab.setDefaultTimeout(15_000)
     const path = '/tentang-kami/sejarah-perusahaan'
     const heading = 'Sejarah Perusahaan Updated'
-    await tab.goto(origin.web + '/pages')
+    await tab.goto(adminUrl + '/pages')
     const row = tab.getByRole('row').filter({ has: tab.getByRole('cell', { name: path, exact: true }) })
     await row.getByRole('link', { name: 'Open Editor' }).click()
     await tab.waitForURL(url => url.origin === origin.site && url.pathname === path)
@@ -327,20 +327,20 @@ async function verifyPageEditor(browser, origin, output, publisher) {
     await publication
     assert((await (await fetch(publicUrl)).text()).includes(heading), 'Apostrophe publication updates the public page')
     await tab.getByRole('button', { name: 'Back to Admin Panel' }).click()
-    await tab.waitForURL(origin.web + '/pages')
+    await tab.waitForURL(adminUrl + '/pages')
   } finally {
     await context.close()
   }
 }
 
-async function verifyArticleEditor(browser, origin, output, publisher, article) {
+async function verifyArticleEditor(browser, origin, adminUrl, output, publisher, article) {
   const context = await browser.newContext({ storageState: await publisher.storageState() })
   try {
     const tab = await context.newPage()
     tab.setDefaultTimeout(15_000)
     const publicUrl = origin.site + article.path
     const draftUrl = publicUrl + '?aposMode=draft&cartaEdit=1'
-    await tab.goto(origin.web + '/masters/articles', { waitUntil: 'domcontentloaded' })
+    await tab.goto(adminUrl + '/masters/articles', { waitUntil: 'domcontentloaded' })
     await tab.getByPlaceholder('Search...').fill(article.title)
     const row = tab.getByRole('row').filter({ has: tab.getByText(article.title, { exact: true }) })
     await row.getByRole('link', { name: 'Open Editor' }).click()
@@ -370,20 +370,20 @@ async function verifyArticleEditor(browser, origin, output, publisher, article) 
     await publication
     assert((await (await fetch(publicUrl)).text()).includes(story), 'Apostrophe publication updates the public article')
     await tab.getByRole('button', { name: 'Back to Admin Panel' }).click()
-    await tab.waitForURL(origin.web + '/masters/articles')
+    await tab.waitForURL(adminUrl + '/masters/articles')
   } finally {
     await context.close()
   }
 }
 
-async function verifyMasterCrud(browser, origin, publisher) {
+async function verifyMasterCrud(browser, origin, adminUrl, publisher) {
   const context = await browser.newContext({ storageState: await publisher.storageState() })
   try {
     const tab = await context.newPage()
     tab.setDefaultTimeout(15_000)
-    const list = origin.web + '/masters/project-categories'
+    const list = adminUrl + '/masters/project-categories'
     const cms = origin.cms + '/api/v1/carta/masters'
-    await tab.goto(origin.web + '/pages')
+    await tab.goto(adminUrl + '/pages')
     await tab.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Business Categories' }).click()
     await tab.waitForURL(list)
     await tab.getByRole('heading', { name: 'Business Categories', exact: true }).waitFor()
@@ -412,7 +412,7 @@ async function verifyMasterCrud(browser, origin, publisher) {
     })
     assert.equal(project.status(), 201, await project.text())
     assert.deepEqual((await project.json()).categoryTitles, ['Updated verification category'])
-    await tab.goto(origin.web + '/masters/projects')
+    await tab.goto(adminUrl + '/masters/projects')
     await tab.getByPlaceholder('Search...').fill('Verification project')
     await tab.getByText('Verification project', { exact: true }).waitFor()
     await tab.getByText('Updated verification category', { exact: true }).waitFor()
@@ -446,7 +446,7 @@ async function verifyMasterCrud(browser, origin, publisher) {
   }
 }
 
-export async function verifyHkr({ browser, origin, output, publisher, backend }) {
+export async function verifyHkr({ browser, origin, adminUrl, output, publisher, backend }) {
   const screenshotDirectory = join(output, 'hkr')
   await mkdir(screenshotDirectory, { recursive: true })
   const snapshot = JSON.parse(await readFile(snapshotUrl, 'utf8'))
@@ -466,11 +466,11 @@ export async function verifyHkr({ browser, origin, output, publisher, backend })
   } finally {
     await context.close()
   }
-  await verifyPageEditor(browser, origin, screenshotDirectory, publisher)
-  await verifyMasterCrud(browser, origin, publisher)
-  await verifyLocalizedMasters({ browser, origin, publisher })
-  await verifyArticleEditor(browser, origin, screenshotDirectory, publisher, snapshot.article)
-  await verifyArticleLocalization({ browser, origin, publisher, article: snapshot.article })
+  await verifyPageEditor(browser, origin, adminUrl, screenshotDirectory, publisher)
+  await verifyMasterCrud(browser, origin, adminUrl, publisher)
+  await verifyLocalizedMasters({ browser, origin, adminUrl, publisher })
+  await verifyArticleEditor(browser, origin, adminUrl, screenshotDirectory, publisher, snapshot.article)
+  await verifyArticleLocalization({ browser, origin, adminUrl, publisher, article: snapshot.article })
   await verifyLocalizedDestinations(browser, origin, publisher)
   console.log('Verified the eight HK Realtindo routes at desktop and mobile widths, project filters, nested tabs, mortgage calculator, annual report requests and preview, inquiry storage, article categories, and native page and article publication.')
 }

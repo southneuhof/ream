@@ -65,7 +65,6 @@ function missingSource(record: Family) {
     :row-key="rowKey"
     :expanded-keys="expanded"
     tree-column="title"
-    pagination="auto"
     @update:query="collection.updateQuery"
     @update:column-sizing="emit('update:columnSizing', $event)"
     @update:expanded-keys="setExpanded"

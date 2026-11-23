@@ -57,7 +57,7 @@ const stateLayerColorMap = Object.fromEntries(
 )
 
 module.exports = {
-  content: ['./index.html', './src/**/*.{vue,js,ts}', '../../packages/loom/src/**/*.{vue,js,ts,tsx}'],
+  content: ['./src/pages/admin/**/*.astro', './src/admin/**/*.{vue,js,ts}', '../../packages/loom/src/**/*.{vue,js,ts,tsx}'],
   darkMode: ['class'],
   theme: {
     extend: {

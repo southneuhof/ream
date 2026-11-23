@@ -6,7 +6,7 @@ This document records the user's decisions and the research context for the impl
 
 The project root is `/Users/gamer/Documents/projects/apostrophe-cms`.
 
-The workspace implements the local foundation in `apps/web`, `apps/apostrophe`, and `apps/site`. Run it with the commands in [README.md](README.md). The first implementation starts from the clean handoff. The old bootstrap was deleted and its checks remain historical.
+The workspace implements the local foundation in `apps/apostrophe` and `apps/site`. Astro serves the public website, Editor, and Vue Admin Panel. Run it with the commands in [README.md](README.md). The old bootstrap was deleted and its checks remain historical.
 
 The user narrowed the foundation to Loom and Apostrophe integration. The sample Products, Projects, Project Categories, ranked product section, nested tabs, and Cases were removed from the application. The original capability examples below are design references for future projects. The cleanup removes code and routes. Existing local database records and uploaded files remain on disk.
 
@@ -16,14 +16,14 @@ The user requested poteto-mode during architecture and implementation. Its local
 
 | Decision | Implementation |
 | --- | --- |
-| Dependencies | Apostrophe 4.34.1, its Astro integration 1.18.1, Astro 7.4.12, and Node adapter 11.1.13. The lockfile fixes the full dependency graph. pnpm uses its hoisted linker so Apostrophe's generated editor source can resolve its dependencies. |
+| Dependencies | Apostrophe 4.34.1, its Astro integration 1.18.1, Astro 7.4.12, Node adapter 11.1.13, and Astro Vue integration 7.1.6. The lockfile fixes the full dependency graph. pnpm uses its hoisted linker so Apostrophe's generated editor source can resolve its dependencies. |
 | Carta packages | The Loom, Spool, and Utilities trees match Carta `44c97b6`. The standalone Loom `1db6342` and Spool `4e45d64` subtree revisions used for the initial implementation precede the trees embedded in that Carta revision. Utilities still matches `193308c`. Review future standalone subtree updates against the pinned Carta source. |
-| Carta frontend | The management app uses Carta's startup HTML and icons, app shell, layouts, login template, navigation, global stylesheet, themes, fonts, Tailwind and PostCSS config, and global vendor styles. The entry point registers Pinia, Loom, Vue Tippy, and page readiness. It uses Carta's route query adapter. Login, access, profile data and actions, and CMS assets use Apostrophe. |
+| Carta frontend | Astro builds the management app with `@astrojs/vue`. The panel at `apps/site/src/admin` uses Carta's app shell, layouts, login template, navigation, themes, icons, fonts, and styles. A client-only Vue root uses Pinia, Loom, Vue Tippy, page readiness, and Carta's route query adapter. Login, access, profile actions, and CMS assets use Apostrophe. |
 | Interface names | **Admin Panel** is the management app. **Editor** is the visual editing interface on Astro. The frontend source check accounts for the local display labels when checking Carta's pinned templates. |
 | Persistence | Apostrophe uses its existing database interface for CMS content and user records. The migrated HKR checkout uses PostgreSQL over WireGuard. Fresh checkouts and the disposable verifier default to SQLite. |
-| Account identity | Each Carta account is one internal Apostrophe user. Apostrophe stores credentials in its password safe. Carta's login route verifies credentials with Apostrophe's throttled authentication primitives and creates an Apostrophe Passport session. Stock local login is disabled. |
+| Account identity | Each Carta account is one internal Apostrophe user. Local setup records the initial username and a generated password in `.env` for `carta:bootstrap`. Apostrophe stores credentials in its password safe. Carta's login route verifies credentials with Apostrophe's throttled authentication primitives and creates an Apostrophe Passport session. Stock local login is disabled. |
 | Application policy | Carta stores the application role on the internal user and maps it to a CMS role on every authenticated request. The stored native role is `guest`. Carta administrators and publishers map to `editor`, authors to `contributor`, and viewers to `guest`. |
-| Local routing | Vite management at `localhost:5173`, Astro at `localhost:4321`, and Apostrophe at `localhost:3000`. Both browser frontends proxy CMS requests at their own origin and share the host-scoped session cookie. Vite waits for the Apostrophe session endpoint before it listens in development. |
+| Local routing | Astro at `localhost:4321` serves the public site and Editor, and serves one Admin Panel shell for `/admin` and nested requests. Vue Router uses `/admin` as its history base. Apostrophe at `localhost:3000` handles CMS requests through the existing Astro integration. The browser uses a single origin and session. Carta and native page writes reserve the `/admin` slug subtree. `/manage` is available to CMS content. |
 | Editor entry | **Open Editor** opens the draft on Astro in the same tab. The page seeds Apostrophe's edit context when the backend grants edit access. The stock editor acquires its advisory lock. The **Back to Admin Panel** button uses Apostrophe's stock button and arrow icon in the toolbar's logo position. It returns to the Pages or Articles list and releases the current tab’s advisory lock when the browser leaves. The editor retains the context bar, media and relationship pickers, and account menu. |
 | Page list | The Loom list renders Apostrophe's hierarchy as an expandable tree in native sibling order. Search keeps visible ancestors and title sorting applies within each level. The visual editor link uses the same eye icon as Loom's detail action. **Create** and the plus icon on a parent row open Loom `DialogForm` on the tree. The dialog shows the generated full URL in a read-only field. Apostrophe computes the path from the title and current parent under its page tree lock. |
 | Management defaults | Accounts and Roles use Loom resource lists. Pages shows Open Editor, Edit, Delete, and Add child in that order. Delete uses Loom's confirmation and Apostrophe's archive tree operation. Confirming it removes the page and its descendants from the list and the public site. Home and parked pages are protected. |
@@ -72,14 +72,13 @@ The user chose one Carta installation per website initially. A central installat
 
 ## Agreed application structure
 
-Use the standard Carta workspace shape. Replace its `apps/api` backend with `apps/apostrophe`. Keep the Loom management application in `apps/web`. Add the Astro website in `apps/site`.
+Use the Carta workspace packages with `apps/apostrophe` as the backend and `apps/site` as the frontend. The Loom Admin Panel lives in `apps/site/src/admin` and ships in the Astro build.
 
 The intended structure is:
 
 ```text
 apostrophe-cms/
 ├── apps/
-│   ├── web/
 │   ├── apostrophe/
 │   └── site/
 ├── packages/
@@ -107,17 +106,16 @@ Carta is the product and application framework we own. Apostrophe is its CMS and
 
 | Part | Responsibility |
 | --- | --- |
-| `apps/web` | Vue and Loom management interface for accounts, roles, and pages. |
 | `apps/apostrophe` | CMS configuration, piece and page definitions, widgets, custom application APIs, business logic, and backend authorization. |
-| `apps/site` | Astro page components, public website rendering, and public application interfaces such as report submission and tracking. |
+| `apps/site` | Astro public and Editor pages, public application interfaces such as report submission and tracking, and the Vue and Loom Admin Panel at `/admin`. |
 | `packages/contracts` | Browser-safe request and response schemas for APIs we own, with derived TypeScript types. |
 | `packages/sdk` | Project API client using those contracts and verified CMS endpoint definitions. |
-| Loom adapter | Conversion between Apostrophe API behavior and Loom conventions. Initially located in `apps/web/src/framework/apostrophe`. |
+| Loom adapter | Conversion between Apostrophe API behavior and Loom conventions in `apps/site/src/admin/framework/apostrophe`. |
 | Apostrophe core | CMS persistence behavior, areas, widgets, drafts, publishing, localization, media library, and actual visual editing controls. |
 
 The adapter handles query encoding, record identities, collections, response envelopes, errors, access metadata, and assets. The SDK handles API calls. Keep those responsibilities clear without creating duplicate layers for individual operations.
 
-This is one backend with two frontend experiences. A monorepo does not make all components one process. Production hosting and routing remain undecided.
+One Astro frontend serves both experiences. Apostrophe runs as the private CMS backend. The production host and HTTPS configuration remain open.
 
 ## Management and visual editing
 
@@ -133,7 +131,7 @@ The intended flow is:
 4. The user edits using Apostrophe's controls.
 5. The return arrow leads back to the Admin Panel.
 
-The implementation uses same-tab navigation and a host-scoped session. Production routing is open.
+The implementation uses same-tab document navigation and a same-origin Apostrophe session. The Editor returns to `/admin/pages` or `/admin/masters/articles` with the content locale preserved.
 
 Reduce unrelated Apostrophe navigation while preserving the controls and dialogs the editor requires. Image selection and relationship selection may still need Apostrophe components. Hiding a menu item does not enforce permissions or remove its API.
 
@@ -237,7 +235,7 @@ These are custom application capabilities that Apostrophe can host. They are not
 
 ## Open decisions
 
-- Production hosting, HTTPS and routing for the three processes, and production session and database configuration.
+- Production hosting, HTTPS, and session and database configuration for Astro and the private Apostrophe backend.
 - The production media provider and private evidence storage for any operational project that needs it.
 - OpenAPI generation once the native CMS endpoint set grows enough to need it. The current SDK uses a small set of parsed native responses and explicit schemas for custom routes.
 - Sitemaps, structured data, and the custom SEO agent.
@@ -275,6 +273,12 @@ The proof script is [scripts/verify.mjs](scripts/verify.mjs). Local results are 
 The source check in [scripts/verify-carta-frontend.mjs](scripts/verify-carta-frontend.mjs) runs at build and verification time. It checks the source fingerprint, entry styles, and required stylesheet packages without needing a separate Carta checkout. In a disposable copy, it rejected a removed spinner rule, a missing font, an omitted tooltip stylesheet import, and an undeclared date-picker dependency. `pnpm verify:loom` passed 455 unit tests and 58 Chromium tests. Its standalone rich-text fixture emits a TinyMCE evaluation-mode warning.
 
 The Vite build reports a size warning for the generated Loom rich-text chunk. Production hosting and external storage remain outside local verification.
+
+### Astro-hosted Admin Panel
+
+A read-only audit found no `/manage` or `/admin` URLs in the working PostgreSQL database or the local SQLite snapshot. `pnpm type-check`, `pnpm build`, `pnpm verify`, and `pnpm verify:hkr` passed. The browser suites ran with Astro and Apostrophe as the only servers. They opened the panel through Astro, signed in from a deep link, reloaded an edit form, and used the native Editor and media picker. They published `/manage` and confirmed that both Carta and native page writes reject reserved `/admin` slugs. A separate `pnpm dev` smoke check reached the Admin Panel and the CMS session endpoint on Astro's origin.
+
+The login logo and background use explicit SVG URL imports in Vue. Browser checks decoded both images on the running dev server and from a production build. The login verifier now checks that both images decode.
 
 ### PostgreSQL migration
 

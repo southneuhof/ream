@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PropType } from 'vue'
 import { useColorPreference } from '@/stores/colorpreference'
-import Logo from '@/assets/corporate/assets/app-logo.svg'
+import Logo from '@/assets/corporate/assets/app-logo.svg?url'
 
 const props = defineProps({
   color: {

@@ -6,8 +6,8 @@ const env = new URL('../.env', import.meta.url)
 try {
   writeFileSync(env, readFileSync(new URL('../.env.example', import.meta.url), 'utf8')
     .replace('APOS_EXTERNAL_FRONT_KEY=', 'APOS_EXTERNAL_FRONT_KEY=' + randomBytes(32).toString('hex'))
-    .replace('APOS_SESSION_SECRET=', 'APOS_SESSION_SECRET=' + randomBytes(32).toString('hex')) +
-    'CARTA_BOOTSTRAP_PASSWORD=' + randomBytes(24).toString('base64url') + '\n',
+    .replace('APOS_SESSION_SECRET=', 'APOS_SESSION_SECRET=' + randomBytes(32).toString('hex'))
+    .replace('CARTA_BOOTSTRAP_PASSWORD=', 'CARTA_BOOTSTRAP_PASSWORD=' + randomBytes(24).toString('base64url')),
   { flag: 'wx', mode: 0o600 })
 } catch (error) {
   if (error.code !== 'EEXIST') throw error
@@ -21,4 +21,4 @@ for (const [command, args, cwd] of [
   if (result.error) throw result.error
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
-console.log('Sign in with the bootstrap account and CARTA_BOOTSTRAP_PASSWORD from .env.')
+console.log('Sign in with CARTA_BOOTSTRAP_USERNAME and CARTA_BOOTSTRAP_PASSWORD from .env.')

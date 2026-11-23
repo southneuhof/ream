@@ -35,12 +35,12 @@ async function prepareCategory(origin, publisher, id) {
   await read(await publisher.post(nativeRoute(origin, { ...category, locale: targetLocale, action: 'publish' }), { data: {} }))
 }
 
-async function openEditorAndReturn({ browser, origin, publisher, title, publicUrl, locale, edit }) {
+async function openEditorAndReturn({ browser, adminUrl, publisher, title, publicUrl, locale, edit }) {
   const context = await browser.newContext({ storageState: await publisher.storageState() })
   try {
     const tab = await context.newPage()
     tab.setDefaultTimeout(12_000)
-    const listUrl = origin.web + '/masters/articles' + (locale === sourceLocale ? '' : '?aposLocale=' + locale)
+    const listUrl = adminUrl + '/masters/articles' + (locale === sourceLocale ? '' : '?aposLocale=' + locale)
     await tab.goto(listUrl, { waitUntil: 'domcontentloaded' })
     await tab.getByPlaceholder('Search...').fill(title)
     const row = tab.getByRole('row').filter({ has: tab.getByText(title, { exact: true }) })
@@ -65,7 +65,7 @@ async function openEditorAndReturn({ browser, origin, publisher, title, publicUr
   }
 }
 
-export async function verifyArticleLocalization({ browser, origin, publisher, article }) {
+export async function verifyArticleLocalization({ browser, origin, adminUrl, publisher, article }) {
   const sourceUrl = origin.site + article.path
   const title = 'Cemara residential launch in Sawangan'
   const slug = 'cemara-residential-launch-verification'
@@ -77,13 +77,13 @@ export async function verifyArticleLocalization({ browser, origin, publisher, ar
   for (const id of source.categoryIds) await prepareCategory(origin, publisher, id)
   const piece = { type: 'hkr-article', id: source.id }
   const localized = await openEditorAndReturn({
-    browser, origin, publisher, title: article.title, publicUrl: sourceUrl, locale: sourceLocale,
+    browser, adminUrl, publisher, title: article.title, publicUrl: sourceUrl, locale: sourceLocale,
     edit: tab => localizeInEditor(tab, { targetLocale: 'English', manager: piece.type }),
   })
   assert.equal(localized.aposDocId, source.id)
   assert.equal(localized.aposLocale, targetLocale + ':draft')
   await read(await publisher.patch(nativeRoute(origin, { ...piece, locale: targetLocale }), { data: { title, slug } }))
-  await openEditorAndReturn({ browser, origin, publisher, title, publicUrl: targetUrl, locale: targetLocale })
+  await openEditorAndReturn({ browser, adminUrl, publisher, title, publicUrl: targetUrl, locale: targetLocale })
 
   const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   tab.setDefaultTimeout(12_000)

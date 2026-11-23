@@ -2,6 +2,7 @@ import sluggo from 'sluggo'
 import { z } from 'zod'
 import { id, title } from './record.js'
 
+export const adminPath = '/admin'
 export const roles = z.enum(['administrator', 'publisher', 'author', 'viewer'])
 export const permission = z.enum([
   'pages.read', 'pages.manage', 'pages.edit', 'pages.publish',

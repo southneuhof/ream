@@ -23,13 +23,12 @@
         "./node_modules/typescript"
       ],
       "@/*": [
-        "./src/*"
+        "./src/admin/*"
       ]
     }
   },
   "include": [
-    "src/**/*.ts",
-    "src/**/*.vue",
-    "vite.config.ts"
+    "src/admin/**/*.ts",
+    "src/admin/**/*.vue"
   ]
 }
