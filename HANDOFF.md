@@ -186,6 +186,10 @@ The `ream-cms`, `ream-site`, `ream-mcp-gateway`, and `ream-tunnel` services run 
 
 The server build opts into `CARTA_WISP_SOURCE` using the Wisp 0.4.1 GitHub source tag pinned to commit `81c14cf`. Default builds use the installed npm packages. The source checkout supplies the compact tool and approval presentation in the running site.
 
+Release `b05e818` is active. All four user services are enabled at startup. Chromium authenticated at the public Admin hostname and opened Wisp. A read-only call from CloudflareOS through the deployed `REAM_MCP` binding returned a published Indonesian article category from `carta_hkr`. The public homepage resolved to `/beranda`, and an anonymous request to the management page-tree endpoint returned 401.
+
+When deploying a Git archive, write the release commit's short hash to `apps/apostrophe/release-id` before building its assets. Apostrophe uses that file to select the same asset version at build time and startup.
+
 Custom application entities do not have to be pieces. A normal Apostrophe module can expose custom CRUD endpoints and use custom persistence.
 
 Two supported approaches were identified:
@@ -310,9 +314,9 @@ The MCP module shares native Apostrophe validation and permissions with the Admi
 
 The temporary **Ream MCP Demo** CloudflareOS workspace grants all 11 named tools. Its Quick Tunnel forwards only the MCP route into a separately seeded SQLite instance. Open the demo Admin Panel at `http://localhost:5321/admin` to inspect its drafts. The working Admin Panel at port `4321` reads the working database. Demo sign-in details are in the ignored `.local/wisp-mcp-demo/demo-sign-in.txt`. The live model found the published Cemara promotion and created an unpublished article category after approval. The installed Wisp client found the workspace and reopened the verified read conversation. That demo write was approved in the native CloudflareOS workspace. Demo process state and proof are under `.local/wisp-mcp-demo`. The tunnel depends on the local process staying up.
 
-New chats in **Ream MCP Demo** use the working PostgreSQL database through the named `ream-mcp` Cloudflare Tunnel at `ream-mcp.southneuhof.tech`. Its private MCP path reaches a local gateway on port `5544`, which forwards only MCP traffic to a bearer-protected Apostrophe listener on port `5542` running as the dedicated Publisher. The named hostname stays the same when the tunnel restarts. The gateway, listener, and tunnel process must be running on the local host. Tunnel configuration, connector state, and logs are in the ignored `.local/wisp-mcp-demo/permanent` directory. The public default path returned 404, the gateway listed all 11 scoped tools, a read-only search returned a published Indonesian article category, and CloudflareOS reported the new workspace binding.
+**Ream MCP Demo** now uses the protected MCP route at `cms-ream.southneuhof.tech`. The earlier Mac-hosted demo used the named `ream-mcp` tunnel and the same dedicated Publisher. Its configuration and proof are in the ignored `.local/wisp-mcp-demo/permanent` directory.
 
-The original Sustainability action remains pending on the expired Quick Tunnel. The configured locale key `en` is Bahasa Indonesia in this deployment. Verification read the existing action state.
+Previous approvals can reference earlier endpoints. The configured locale key `en` is Bahasa Indonesia in this deployment. Deployment verification only read content and existing action history.
 
 ### PostgreSQL migration
 
