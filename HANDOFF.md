@@ -1,4 +1,4 @@
-# Carta with Apostrophe and Astro
+# Ream with Apostrophe and Astro
 
 This document records the user's decisions and the research context for the implementation agent. It is self-contained and does not require the original conversation.
 
