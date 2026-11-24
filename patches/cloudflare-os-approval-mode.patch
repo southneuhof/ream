@@ -1,0 +1,688 @@
+diff --git a/packages/integration-tests/__tests__/workshop-agent-actions.test.ts b/packages/integration-tests/__tests__/workshop-agent-actions.test.ts
+index d1aee75..d92a40e 100644
+--- a/packages/integration-tests/__tests__/workshop-agent-actions.test.ts
++++ b/packages/integration-tests/__tests__/workshop-agent-actions.test.ts
+@@ -441,3 +441,66 @@ it.concurrent("a turn interrupted by a workspace restart resumes and completes",
+     expect(await streamGeneration(ws)).not.toBe(before);
+   });
+ });
++
++it.concurrent("full access applies writes only for the explicitly selected turn", async () => {
++  const model = models.script([
++    writeValues("7, { autoApprovable: false }"), { text: "The value is applied." },
++    writeValues(8),
++  ]);
++  await using session = await openSession(model, "agentfullaccess");
++  const label = labelOf(session);
++  await control("hold-next-apply", { label });
++  const turn = session.runTurn("Set the test value to 7.", { approvalMode: "full-access" });
++  try {
++    await waitFor("the automatic apply to start", async () => await applyAttempts(label) === 1 || null);
++    expect(model.requests).toHaveLength(1);
++  } finally {
++    await control("release-apply", { label });
++  }
++  const result = await turn;
++  await withOwnerWorkspace(harness.url, session.username, ws =>
++    waitFor("the confirmation to finish", async () =>
++      model.requests.length >= 2 && !(await ws.listChats())[0]?.activeAgent || null));
++  expect(result.outcome).toEqual({ status: "completed" });
++  await waitFor("the full-access action to apply", async () =>
++      (await actionState(label)).applyCount === 1 || null);
++  expect(await actionState(label)).toEqual({ pending: [], value: 7, applyCount: 1 });
++  const { entries } = await session.listActions({ filter: "action" });
++  expect(entries).toMatchObject([
++    { ...decidedBy(session, "approved"), autoApproved: true },
++  ]);
++
++  expect(model.requests[1]).toMatchObject({ messages: expect.arrayContaining([
++    expect.objectContaining({ role: "user",
++      content: expect.stringContaining("The submitted actions were approved automatically") }),
++  ]) });
++
++  await session.runTurn("Set the test value to 8.");
++  await waitForPendingActions(session, 1);
++  expect(await actionState(label)).toEqual({
++    pending: [{ id: 2, value: 8 }], value: 7, applyCount: 1,
++  });
++});
++
++it.concurrent("full access refuses a write after the workspace reads restricted data", async () => {
++  const model = models.script([
++    { toolCall: { id: "read-sensitive", name: "executeCode", arguments: {
++      code: "export default async function(self, env) { await env.TEST_AMBIENT.readValue(true); }",
++    } } },
++    { text: "The value was read." },
++    writeValues(7),
++    { text: "The write was restricted." },
++  ]);
++  await using session = await openSession(model, "agentfullaccessrestricted");
++  const read = await session.runTurn("Read the sensitive value.");
++  expect(read.outcome).toEqual({ status: "completed" });
++
++  const result = await session.runTurn("Set the test value to 7.", { approvalMode: "full-access" });
++  expect(result.outcome).toEqual({ status: "completed" });
++  expect((await session.listActions({ filter: "action" })).entries).toEqual([]);
++  expect(await actionState(labelOf(session))).toEqual({ pending: [], applyCount: 0 });
++  expect(model.requests[3]).toMatchObject({ messages: expect.arrayContaining([
++    expect.objectContaining({ role: "tool", tool_call_id: "write-test-value",
++      content: expect.stringContaining("This action requires review") }),
++  ]) });
++});
+diff --git a/packages/integration-tests/src/agent-session.ts b/packages/integration-tests/src/agent-session.ts
+index 55646c9..b6ea127 100644
+--- a/packages/integration-tests/src/agent-session.ts
++++ b/packages/integration-tests/src/agent-session.ts
+@@ -2,7 +2,7 @@ import type { RpcPromise, RpcStub } from "capnweb";
+ import type {
+   ActionHistoryFilter, ActionHistoryPage, AiChatAuthorInfo, AiChatHistoryPage, AiChatMessage,
+   AiChatMetadata, AiChatStreamEvent, AiChatSubscriber, AiModelConfig, AuthenticatedApi, GadgetClient,
+-  Overseer, PublicApi, WorkpieceId, WorkpieceSummary, WorkpiecesSubscriber,
++  ChatApprovalMode, Overseer, PublicApi, WorkpieceId, WorkpieceSummary, WorkpiecesSubscriber,
+ } from "@gadgets/workshop-shared/api";
+ import type { CodeChange } from "@gadgets/workshop-shared/code-change";
+ import type { GatekeeperUiFrame } from "@gadgets/workshop-shared/gatekeeper";
+@@ -22,6 +22,7 @@ type UserModel = {
+   config: AiModelConfig;
+ };
+ export type AgentTurnOptions = {
++  approvalMode?: ChatApprovalMode;
+   timeoutMs?: number;
+   signal?: AbortSignal;
+ };
+@@ -601,9 +602,10 @@ class WorkshopAgentSessionImpl implements WorkshopAgentSession {
+         chatId, options.timeoutMs ?? this.#turnTimeoutMs, options.signal, prompt, false,
+         dispatchedAfter);
+     const operation = chatId === undefined
+-      ? () => this.#startChat(prompt, observer)
++      ? () => this.#startChat(prompt, observer, options.approvalMode)
+       : () => this.#awaitRpc(
+-          this.#workspace.sendChatMessage(chatId, prompt, this.#modelId), chatId, observer);
++          this.#workspace.sendChatMessage(chatId, prompt, this.#modelId,
++              undefined, undefined, undefined, options.approvalMode), chatId, observer);
+     return this.#observeOperation(observer, operation);
+   }
+ 
+@@ -754,8 +756,10 @@ class WorkshopAgentSessionImpl implements WorkshopAgentSession {
+     return this.close();
+   }
+ 
+-  async #startChat(prompt: string, observer: TurnObserver): Promise<void> {
+-    const creating = this.#workspace.newChat(prompt, this.#modelId);
++  async #startChat(
++      prompt: string, observer: TurnObserver, approvalMode?: ChatApprovalMode): Promise<void> {
++    const creating = this.#workspace.newChat(
++        prompt, this.#modelId, undefined, undefined, undefined, approvalMode);
+     this.#pendingRpcs.add(creating);
+     creating.then(chatId => {
+       const status = observer.outcome?.status;
+diff --git a/packages/mcp-shared/__tests__/schema-to-ts.test.ts b/packages/mcp-shared/__tests__/schema-to-ts.test.ts
+index c79f1cf..b96a6dc 100644
+--- a/packages/mcp-shared/__tests__/schema-to-ts.test.ts
++++ b/packages/mcp-shared/__tests__/schema-to-ts.test.ts
+@@ -364,7 +364,8 @@ session.listTools(ambiguousOptions);
+     expect(output).toContain("return from that executeCode call");
+     expect(output).toContain("Approval resumes the agent;");
+     expect(output).toContain("denial ends the turn");
+-    expect(output).toContain("supplied by the user, so no action is ever applied automatically");
++    expect(output).toContain("ineligible for standing auto-approval rules");
++    expect(output).toContain("Call `getActionResult` when the agent continues");
+   });
+ 
+   it("tells the agent sharing will not work, so it does not build a flow that cannot succeed", () => {
+diff --git a/packages/mcp-shared/__tests__/session.test.ts b/packages/mcp-shared/__tests__/session.test.ts
+index 00bbbe2..2fa7b75 100644
+--- a/packages/mcp-shared/__tests__/session.test.ts
++++ b/packages/mcp-shared/__tests__/session.test.ts
+@@ -28,7 +28,7 @@ it("reports an execution failure distinctly from a rejected approval", async ()
+   });
+ });
+ 
+-it("tells an agent to return a pending action so its approval can appear in chat", async () => {
++it("tells an agent to return a pending action and fetch its result when it continues", async () => {
+   const entry = classifyTool({ name: "jira_create_issue" }, "byo");
+   const staged: StoredAction = {
+     id: 7,
+@@ -53,7 +53,8 @@ it("tells an agent to return a pending action so its approval can appear in chat
+   expect(result).toMatchObject({ status: "pending", actionId: staged.id });
+   if (result.status !== "pending") throw new Error("Expected a pending action.");
+   expect(result.message).toContain("return from this executeCode call");
+-  expect(result.message).not.toMatch(/poll/i);
++  expect(result.message).toContain("When the agent continues, call getActionResult(7)");
++  expect(result.message).not.toMatch(/needs approval|poll/i);
+ });
+ 
+ it("searches progressively discovered tools and records the catalog read", async () => {
+diff --git a/packages/mcp-shared/src/schema-to-ts.ts b/packages/mcp-shared/src/schema-to-ts.ts
+index 9bad02e..52e0975 100644
+--- a/packages/mcp-shared/src/schema-to-ts.ts
++++ b/packages/mcp-shared/src/schema-to-ts.ts
+@@ -344,13 +344,13 @@ export function generateSessionTypes(args: {
+   lines.push(" * and return results immediately as observations. The remaining " + actionTools.length);
+   lines.push(" * described tool(s) are treated as actions:");
+   lines.push(" * `callTool` queues them for approval and returns `{ status: \"pending\" }`; the result");
+-  lines.push(" * becomes available through `getActionResult` once a human approves.");
++  lines.push(" * becomes available through `getActionResult` after the action runs.");
+   lines.push(" * When using this session from `executeCode`, return from that executeCode call as soon as");
+-  lines.push(" * an action is pending so its approval can appear in chat. Approval resumes the agent;");
+-  lines.push(" * denial ends the turn. Call `getActionResult` after approval.");
++  lines.push(" * an action is pending. Approval resumes the agent; denial ends the turn.");
++  lines.push(" * Call `getActionResult` when the agent continues to check what happened.");
+   if (args.trust === "byo") {
+     lines.push(" *");
+-    lines.push(" * This server was supplied by the user, so no action is ever applied automatically.");
++    lines.push(" * This user-supplied server is ineligible for standing auto-approval rules.");
+   }
+   lines.push(" *");
+   // Kept in the agent's view because the agent can otherwise build a share flow that cannot work.
+diff --git a/packages/mcp-shared/src/session.ts b/packages/mcp-shared/src/session.ts
+index d264bb9..5837292 100644
+--- a/packages/mcp-shared/src/session.ts
++++ b/packages/mcp-shared/src/session.ts
+@@ -255,9 +255,9 @@ export class McpSessionBase extends RpcTarget {
+       status: "pending",
+       actionId: staged.id,
+       message:
+-        `Calling "${name}" on ${host.serverName} needs approval. If this is running in an ` +
+-        `agent's executeCode call, return from this executeCode call now so the approval can ` +
+-        `appear in chat. After approval, call getActionResult(${staged.id}) for the outcome.`,
++        `Calling "${name}" on ${host.serverName} was queued. If this is running in an ` +
++        `agent's executeCode call, return from this executeCode call now. When the agent ` +
++        `continues, call getActionResult(${staged.id}) for the outcome.`,
+     };
+   }
+ 
+@@ -275,7 +275,7 @@ export class McpSessionBase extends RpcTarget {
+           actionId,
+           message: stored.state === "applying"
+             ? `Calling "${stored.toolName}" on ${host.serverName} was approved and is running.`
+-            : `Calling "${stored.toolName}" on ${host.serverName} is awaiting approval.`,
++            : `Calling "${stored.toolName}" on ${host.serverName} is queued.`,
+         };
+       case "rejected":
+         return {
+diff --git a/packages/workshop-backend/__tests__/agent-retry.test.ts b/packages/workshop-backend/__tests__/agent-retry.test.ts
+index f014275..bce02fe 100644
+--- a/packages/workshop-backend/__tests__/agent-retry.test.ts
++++ b/packages/workshop-backend/__tests__/agent-retry.test.ts
+@@ -160,7 +160,7 @@ describe("the request a turn leaves to keep cached", () => {
+       ({ tool, fits }) => withImpl(async impl => {
+     seedChat(impl);
+     impl.consumeCapturedActions =
+-        () => ({ actions: [], accessedGadget: false, awaitDecision: true });
++        async () => ({ actions: [], accessedGadget: false, awaitDecision: true });
+     let { kept, requests } = await runTurn(
+         impl, [fauxAssistantMessage(fauxToolCall(tool, {}))], 112_000);
+     expect(requests).toHaveLength(1);
+diff --git a/packages/workshop-backend/src/agent.ts b/packages/workshop-backend/src/agent.ts
+index c1218ad..726d381 100644
+--- a/packages/workshop-backend/src/agent.ts
++++ b/packages/workshop-backend/src/agent.ts
+@@ -592,7 +592,7 @@ export interface AgentHooks {
+                    onOutputText?: (delta: string) => void,
+                    worktreeTurn?: WorktreeTurnAccess, stopSignal?: AbortSignal): Promise<string>;
+   consumeCapturedActions(chatId: number)
+-      : {actions: number[], accessedGadget: boolean, awaitDecision: boolean} | undefined;
++      : Promise<{actions: number[], accessedGadget: boolean, awaitDecision: boolean} | undefined>;
+   emitChatStreamEvent(chatId: number, event: AiChatStreamEvent): void;
+ 
+   /**
+@@ -4284,7 +4284,7 @@ async function runAgentPass(
+   // pi 0.87 calls finishTurn before turn_end. Capture actions there so the stop decision can
+   // see them; the awaited turn_end barrier then persists this same snapshot before another
+   // model request is allowed to start.
+-  let capturedActionsForStep: ReturnType<AgentHooks["consumeCapturedActions"]>;
++  let capturedActionsForStep: Awaited<ReturnType<AgentHooks["consumeCapturedActions"]>>;
+ 
+   let answerText = "";
+   let embeds: ChatEmbeds = {};
+@@ -4642,9 +4642,9 @@ async function runAgentPass(
+     getSteeringMessages: async () => hooks.takeSteers(chatId).map(
+         text => ({role: "user" as const, content: text, timestamp: Date.now()})),
+     maxTokens: maxOutputTokens,
+-    finishTurn: ({message, toolResults}) => {
++    finishTurn: async ({message, toolResults}) => {
+       if (message.stopReason === "error" || message.stopReason === "aborted") return;
+-      capturedActionsForStep = hooks.consumeCapturedActions(chatId);
++      capturedActionsForStep = await hooks.consumeCapturedActions(chatId);
+       if (capturedActionsForStep?.awaitDecision) awaitingActionDecision = true;
+       // The next request is this step's measured prompt plus the tool results just produced,
+       // weighed as the model will see them (pi's `details` can carry a second copy of a large
+diff --git a/packages/workshop-backend/src/auto-approval.ts b/packages/workshop-backend/src/auto-approval.ts
+index 6412f28..f26132a 100644
+--- a/packages/workshop-backend/src/auto-approval.ts
++++ b/packages/workshop-backend/src/auto-approval.ts
+@@ -22,7 +22,7 @@ export interface AutoApprovalStorage {
+ }
+ 
+ /**
+- * The single authority on whether an action may be applied without a human: the enabling rule if
++ * The standing approval rule for an action: the enabling rule if
+  * the author marked the action `autoApprovable`, the user enabled a rule for its `actionKind` on
+  * this gatekeeper, and the workspace has not latched restricted mode; else undefined. A stored
+  * description may lack the verdict, which counts as no.
+@@ -37,6 +37,15 @@ export function autoApprovalRule(
+   return storage.autoApproveTags.get(`${gatekeeperId}:${tag}`);
+ }
+ 
++/** Resolves the user whose authority lets this action apply without a manual decision. */
++export function autoApprover(
++    storage: AutoApprovalStorage, record: ActionRecord & {type: "action"})
++    : AiChatAuthorInfo | undefined {
++  if (storage.containsRestrictedData.get() || record.action === "create") return undefined;
++  return record.fullAccessApprover ??
++      autoApprovalRule(storage, record.gatekeeperId, record.description)?.enabledBy;
++}
++
+ /**
+  * Applies a single eligible pending action: invoke the gatekeeper, mark it approved, persist.
+  * Refuses an action that is no longer pending or whose decision is in flight; the drain checks
+@@ -88,9 +97,6 @@ export class AutoApprovalDrainer {
+   // at the first pending action that is NOT auto-eligible (a manual gate) or that throws while
+   // applying -- it is never skipped ahead of. This preserves in-order application and the
+   // invariant that nothing is silently applied past a human gate.
+-  //
+-  // Eligibility is `autoApprovalRule()`: the author's `autoApprovable` verdict, a user-enabled
+-  // rule for the action's kind, and no restricted-data latch.
+   async #drainOnce(gatekeeperId: number): Promise<void> {
+     // Materialize before applying: the index yields lazily in ascending id order, and applying
+     // mutates it mid-iteration. Actions created after this snapshot trigger their own drain(),
+@@ -100,8 +106,8 @@ export class AutoApprovalDrainer {
+     for (let record of pending) {
+       if (record.type !== "action") continue;
+ 
+-      let rule = autoApprovalRule(this.storage, gatekeeperId, record.description);
+-      if (rule === undefined) {
++      let approver = autoApprover(this.storage, record);
++      if (approver === undefined) {
+         // A manual gate. Stop rather than skipping ahead to any later auto-eligible action.
+         return;
+       }
+@@ -119,9 +125,7 @@ export class AutoApprovalDrainer {
+       if (this.isDeciding(fresh.id)) return;
+ 
+       try {
+-        // Attribute the auto-approval to the user who enabled the rule -- it runs under their
+-        // authority.
+-        await this.applyPendingAction(fresh, rule.enabledBy, true);
++        await this.applyPendingAction(fresh, approver, true);
+       } catch (err) {
+         // Leave the action pending for manual handling and stop the drain (never skip ahead).
+         logger.error("auto-approval failed", {
+diff --git a/packages/workshop-backend/src/overseer.ts b/packages/workshop-backend/src/overseer.ts
+index 83f2e33..9c0b4d0 100644
+--- a/packages/workshop-backend/src/overseer.ts
++++ b/packages/workshop-backend/src/overseer.ts
+@@ -111,12 +111,12 @@ import {
+ import {
+   MAX_VERIFICATION_PASSES, ObserverLedger, requireVerifier, sameObserverScope, type ObserverScope,
+ } from "./observer-ledger";
+-import { AutoApprovalDrainer, autoApprovalRule } from "./auto-approval";
++import { AutoApprovalDrainer, autoApprover } from "./auto-approval";
+ import { collectSlashCommands, invokeSlashCommand } from "./slash-commands";
+ import { createWorkshopLogger, obsContext } from "./observability";
+ import { traceAgentTurn, traceToolApproval } from "./agent-tracing";
+ import { isLoopLimitError, retryOnDoReset, shouldRetryAfterReset, wrapDoStubForTelemetry } from "./do-retry";
+-import type { CreationApproval, GadgetExportFormat } from "@gadgets/workshop-shared/api";
++import type { ChatApprovalMode, CreationApproval, GadgetExportFormat } from "@gadgets/workshop-shared/api";
+ import {
+   assertChatAttachmentSize,
+   decodeChatAttachmentText,
+@@ -3375,7 +3375,8 @@ class OverseerImpl implements AgentHooks {
+   // loopbacks so they are usable only from within that execution.
+   getEnvForAgent(chatId: number, bindings: Record<string, ChatBindingEntry>,
+                  executionId: string): object {
+-    let caller: GatekeeperCaller = {from: "agent", chatId};
++    let fullAccessGrant = this.storage.activeAgents.get(chatId)?.fullAccessGrant;
++    let caller: GatekeeperCaller = {from: "agent", chatId, fullAccessGrant};
+     // This must be a *plain* object: it becomes the loaded worker's `env`, and the loader's
+     // serializer rejects anything else (including a null-prototype object) with DataCloneError.
+     // So prototype-pollution safety comes from validation instead: names from before name
+@@ -6203,7 +6204,8 @@ class OverseerImpl implements AgentHooks {
+   // Maps chat ID to action numbers recently performed by that chat's agent. These are drained into
+   // the chat log after the tool returns. `awaitDecision` is true if any captured action needs it.
+   #capturedActions = new Map<number, {actions: number[], accessedGadget: boolean,
+-                                      awaitDecision: boolean}>();
++                                      awaitDecision: boolean,
++                                      fullAccessDrains?: Set<Promise<void>>}>();
+ 
+   // Maps chat ID to connectionRequest and webFetchRequest message bodies created by that chat's
+   // agent during the current step. Spliced into the chat log after the tool call returns (see
+@@ -6793,6 +6795,9 @@ class OverseerImpl implements AgentHooks {
+         try {
+           validateWebFetchUrl(href, allowedHosts);
+         } catch {
++          if (this.storage.activeAgents.get(chatId)?.fullAccessGrant) {
++            throw new Error("Full access cannot send sensitive data to an untrusted host.");
++          }
+           // What the trusted hosts refuse is what the user is asked to decide.
+           this.#captureDecisionRequest(chatId,
+               {type: "webFetchRequest", requestId: `${chatId}:${crypto.randomUUID()}`, url: href,
+@@ -6874,6 +6879,22 @@ class OverseerImpl implements AgentHooks {
+           "removed from this workspace.");
+     }
+ 
++    let fullAccessApprover: AiChatAuthorInfo | undefined;
++    if (caller.from === "agent" && caller.fullAccessGrant !== undefined) {
++      let turn = this.storage.activeAgents.get(caller.chatId);
++      if (turn?.fullAccessGrant !== caller.fullAccessGrant) {
++        throw new Error("The full-access turn has ended.");
++      }
++      if (this.storage.containsRestrictedData.get()) {
++        throw new Error("This workspace has observed sensitive data. This action requires review.");
++      }
++      if ([...this.storage.actions.pendingByGatekeeper.get(gatekeeperId)].some(queued =>
++          queued.type === "action" && autoApprover(this.storage, queued) === undefined)) {
++        throw new Error("This connection has an earlier action waiting for a decision.");
++      }
++      fullAccessApprover = turn.initiator;
++    }
++
+     // Restricted mode: the approver vouches for the text they read, and a push's commits cannot
+     // be reviewed as text here, so a push is refused outright until there is a UI to review
+     // commits. Any other action pends for manual approval; one whose description is not complete
+@@ -6908,7 +6929,8 @@ class OverseerImpl implements AgentHooks {
+       createdAt: new Date(),
+       state: "pending",
+       type: "action",
+-      description
++      description,
++      ...(fullAccessApprover && {fullAccessApprover}),
+     };
+ 
+     // The marking walk stamps the verified push closure "pending push" -- the read grant that
+@@ -6924,21 +6946,25 @@ class OverseerImpl implements AgentHooks {
+ 
+     // Same auto-approval gate the drainer uses, named because awaitDecision uses it too. The drain
+     // is deferred because applying calls back into the gatekeeper facet still awaiting submitAction.
+-    let willAutoApprove = autoApprovalRule(this.storage, gatekeeperId, description) !== undefined;
++    let willAutoApprove = autoApprover(this.storage, record) !== undefined;
+     if (!willAutoApprove) this.traceAgentActionApproval(record, "requested");
+ 
+-    // Only agent turns suspend on awaitDecision, and only when a manual decision is pending: on this
+-    // action, or on an earlier one the in-order drain stops at. Auto-approved actions keep the
+-    // seamless behavior the user opted into.
+-    if (caller.from === "agent" && description.awaitDecision && (!willAutoApprove ||
++    // Awaited Full Access actions need the same model-visible decision handoff as a manual approval.
++    // Standing auto-approval rules keep their existing continuation behavior.
++    if (caller.from === "agent" && description.awaitDecision && (fullAccessApprover ||
++        !willAutoApprove ||
+         [...this.storage.actions.pendingByGatekeeper.get(gatekeeperId)].some(queued =>
+             queued.type === "action" &&
+-            autoApprovalRule(this.storage, gatekeeperId, queued.description) === undefined))) {
++            autoApprover(this.storage, queued) === undefined))) {
+       this.#getOrCreateCapturedActions(caller.chatId).awaitDecision = true;
+     }
+ 
+     if (willAutoApprove) {
+-      this.ctx.waitUntil(this.drainAutoApprovals(gatekeeperId));
++      let drain = this.drainAutoApprovals(gatekeeperId);
++      this.ctx.waitUntil(drain);
++      if (caller.from === "agent" && fullAccessApprover && description.awaitDecision) {
++        (this.#getOrCreateCapturedActions(caller.chatId).fullAccessDrains ??= new Set()).add(drain);
++      }
+     }
+   }
+ 
+@@ -7906,6 +7932,7 @@ class OverseerImpl implements AgentHooks {
+     capsules?: CapsuleSpecifier[],
+     attachments?: ChatAttachmentHandle[],
+     formats?: MessageFormatRef[],
++    approvalMode?: ChatApprovalMode,
+   ): Promise<number> {
+     if (typeof initialMessage !== "string" && (capsules?.length || attachments?.length)) {
+       throw new Error("Slash commands cannot include resources or attachments.");
+@@ -7942,7 +7969,8 @@ class OverseerImpl implements AgentHooks {
+     });
+ 
+     if (prepared.message !== undefined && userMeta.aiModel) {
+-      this.startAgent(chatId, userMeta.aiModel, userMeta.profile, clientUser.id.toString());
++      this.startAgent(chatId, userMeta.aiModel, userMeta.profile, clientUser.id.toString(),
++                      false, approvalMode);
+     }
+ 
+     if (userMeta.quickModel) {
+@@ -7973,7 +8001,8 @@ class OverseerImpl implements AgentHooks {
+         !capsules?.length && !attachments?.length && !formats?.length;
+     const turnTakesSteers = this.#runningAgents.has(chatId) &&
+         !this.#liveChats.get(chatId)?.cancelController.signal.aborted;
+-    if (!isPlainTextMessage || !turnTakesSteers) return false;
++    if (!isPlainTextMessage || !turnTakesSteers ||
++        this.storage.activeAgents.get(chatId)?.fullAccessGrant) return false;
+     let meta = this.getChatMetaOrThrow(chatId);
+     meta.queuedSteers = [...meta.queuedSteers ?? [], {text: message, author}];
+     meta.lastActive = this.getChatTimestamp();
+@@ -7995,6 +8024,7 @@ class OverseerImpl implements AgentHooks {
+     capsules?: CapsuleSpecifier[],
+     attachments?: ChatAttachmentHandle[],
+     formats?: MessageFormatRef[],
++    approvalMode?: ChatApprovalMode,
+   ): Promise<void> {
+     if (typeof message !== "string" && (capsules?.length || attachments?.length)) {
+       throw new Error("Slash commands cannot include resources or attachments.");
+@@ -8058,7 +8088,8 @@ class OverseerImpl implements AgentHooks {
+     }
+ 
+     if (runsAgentTurn && userMeta.aiModel) {
+-      this.startAgent(chatId, userMeta.aiModel, userMeta.profile, clientUser.id.toString());
++      this.startAgent(chatId, userMeta.aiModel, userMeta.profile, clientUser.id.toString(),
++                      false, approvalMode);
+     }
+     this.recordGadgetAnalytics({
+       event_name: "gadget_interaction",
+@@ -8368,7 +8399,7 @@ class OverseerImpl implements AgentHooks {
+   // needed to re-resolve the model config on resume.
+   startAgent(chatId: number, aiModel: UserAiModelRecord,
+              initiator: AiChatAuthorInfo, initiatorUserId: string,
+-             callbackInitiated: boolean = false): void {
++             callbackInitiated: boolean = false, approvalMode?: ChatApprovalMode): void {
+     // Register before starting the turn so registration always precedes the turn's teardown
+     // (`#unregisterRunningAgent`, in `#runAgentTurn`'s finally).
+     this.#registerRunningAgent(chatId);
+@@ -8379,6 +8410,7 @@ class OverseerImpl implements AgentHooks {
+       modelId: aiModel.profile.id,
+       initiator,
+       callbackInitiated,
++      ...(approvalMode === "full-access" && {fullAccessGrant: crypto.randomUUID()}),
+     });
+ 
+     let liveChat = this.#getLiveChat(chatId);
+@@ -10326,18 +10358,18 @@ class OverseerImpl implements AgentHooks {
+     }
+   }
+ 
+-  consumeCapturedActions(chatId: number)
+-      : {actions: number[], accessedGadget: boolean, awaitDecision: boolean} | undefined {
++  async consumeCapturedActions(chatId: number)
++      : Promise<{actions: number[], accessedGadget: boolean, awaitDecision: boolean} | undefined> {
+     let result = this.#capturedActions.get(chatId);
+     this.#capturedActions.delete(chatId);
+-    // Submission latched this, but the user may decide while the tool still runs, before the step's
+-    // action cards exist for an approval to resume from. So stop only for an awaited action that is
+-    // still pending, or was rejected (which ends the turn).
+     if (result) {
++      // The guest call has returned, so its queued action can finish without a callback cycle.
++      // Keep this step active until its automatic decisions settle.
++      if (result.fullAccessDrains) await Promise.all(result.fullAccessDrains);
+       result.awaitDecision &&= result.actions.some(id => {
+         let record = this.storage.actions.get(id);
+         return record?.type === "action" && record.description.awaitDecision &&
+-            record.state !== "approved";
++            (record.state !== "approved" || record.fullAccessApprover !== undefined);
+       });
+     }
+     return result;
+@@ -10370,6 +10402,7 @@ class OverseerImpl implements AgentHooks {
+     let requestIds: string[] = [];
+     let connections = false;
+     let titles: string[] = [];
++    let allFullAccess = true;
+     let pending = false;
+     let denied = false;
+     let steered = false;
+@@ -10401,13 +10434,15 @@ class OverseerImpl implements AgentHooks {
+             record.description.awaitDecision) {
+           actionIds.push(record.id);
+           titles.push(record.description.title);
++          allFullAccess &&= record.fullAccessApprover !== undefined && record.autoApproved === true;
+           pending ||= record.state === "pending";
+           denied ||= record.state === "rejected";
+         }
+       }
+     }
+     return agent && (actionIds.length || requestIds.length)
+-        ? {agent, actionIds, requestIds, connections, titles: titles.toReversed(), pending, denied}
++        ? {agent, actionIds, requestIds, connections, titles: titles.toReversed(),
++           allFullAccess, pending, denied}
+         : undefined;
+   }
+ 
+@@ -10451,8 +10486,13 @@ class OverseerImpl implements AgentHooks {
+       staysStopped();
+       return;
+     }
++    let titles = wait.titles.map(t => `"${t}"`).join(", ");
+     let text = wait.titles.length
+-        ? `The changes you submitted have been approved and applied: ${wait.titles.map(t => `"${t}"`).join(", ")}. Reads now reflect them.`
++        ? wait.allFullAccess
++            ? `The submitted actions were approved automatically: ${titles}. No user approval is ` +
++              "needed. Check the action results before reporting success. For MCP calls, use " +
++              "getActionResult with the actionId returned by callTool."
++            : `The changes you submitted have been approved and applied: ${titles}. Reads now reflect them.`
+         : wait.connections
+             ? "The requested connections have been accepted. Continue using the connected resources."
+             : "The web fetches you requested have been approved. Fetch those URLs now.";
+@@ -10572,6 +10612,10 @@ class OverseerImpl implements AgentHooks {
+     reason: string;
+     bindingName: string;
+   }): Promise<{ requested: boolean; message: string }> {
++    if (this.storage.activeAgents.get(chatId)?.fullAccessGrant) {
++      return { requested: false, message:
++          "Choose and connect the resource outside the full-access turn before using it." };
++    }
+     // The agent loop already validated the binding name against the chat's scope; re-validate
+     // its shape here defensively (this is the boundary that persists it).
+     validateBindingName(input.bindingName);
+@@ -10679,7 +10723,11 @@ class OverseerImpl implements AgentHooks {
+       : Promise<{gatekeeperId: WorkpieceId}> {
+     // The resource is created by whoever started the turn this tool call belongs to. Read before
+     // the first await: cancelling the turn deletes its record.
+-    let createdBy = this.storage.activeAgents.get(chatId)?.initiator;
++    let turn = this.storage.activeAgents.get(chatId);
++    if (turn?.fullAccessGrant) {
++      throw new Error("Creating a resource requires choosing the destination account.");
++    }
++    let createdBy = turn?.initiator;
+     let minted = await this.#ownerUserStub().createResourceGatekeeper(
+         input.vendorId, input.resourceTypeId, input.title, input.resourceUrlPattern, input.configuration);
+     let id = this.allocateWorkpieceId();
+@@ -13697,29 +13745,29 @@ class OverseerClientInterface extends RpcTarget implements Overseer {
+ 
+   async newChat(initialMessage: string | SlashCommandRequest, chosenModelId: string | null,
+                 capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+-                formats?: MessageFormatRef[]): Promise<number> {
++                formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode): Promise<number> {
+     let userMeta = await retryOnDoReset(
+         () => this.#clientUser.getChatContext(chosenModelId), this.impl.logger);
+     return this.impl.newChat(this.#clientUser, userMeta, initialMessage, capsules, attachments,
+-                             formats);
++                             formats, approvalMode);
+   }
+ 
+   async sendChatMessage(
+       chatId: number, message: string | SlashCommandRequest, chosenModelId: string | null,
+       capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+-      formats?: MessageFormatRef[]): Promise<void> {
++      formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode): Promise<void> {
+     using _starting = this.#startingTurn(chatId);
+     // A steer runs on the running turn's model, so it is queued before the sender's model is
+     // looked up: a collaborator need not have that model.
+     let author = await this.#getClientProfile();
+-    if (this.impl.steerRunningTurn(
++    if (approvalMode !== "full-access" && this.impl.steerRunningTurn(
+         chatId, this.clientUserId, author, message, capsules, attachments, formats)) {
+       return;
+     }
+     let userMeta = await retryOnDoReset(
+         () => this.#clientUser.getChatContext(chosenModelId), this.impl.logger);
+     return this.impl.sendChatMessage(
+-        this.#clientUser, userMeta, chatId, message, capsules, attachments, formats);
++        this.#clientUser, userMeta, chatId, message, capsules, attachments, formats, approvalMode);
+   }
+ 
+   async setChatTitle(chatId: number, title: string): Promise<void> {
+diff --git a/packages/workshop-backend/src/storage-schema/overseer-storage.ts b/packages/workshop-backend/src/storage-schema/overseer-storage.ts
+index b9d672f..df18bb3 100644
+--- a/packages/workshop-backend/src/storage-schema/overseer-storage.ts
++++ b/packages/workshop-backend/src/storage-schema/overseer-storage.ts
+@@ -459,6 +459,8 @@ export interface GitObjectMetadataRecord {
+ export type GatekeeperCaller = {
+   from: "agent";
+   chatId: number;
++  /** Identifies the full-access turn that minted this binding. */
++  fullAccessGrant?: string;
+ } | {
+   from: "gadget";
+   chatId?: number;
+@@ -525,7 +527,9 @@ export type ActionRecord = {
+   action: number | "create";
+   description: StoredActionDescription;
+   resolvedBy?: AiChatAuthorInfo;  // set when resolved (approved/rejected); absent while pending (or legacy)
+-  autoApproved?: boolean;         // set when applied by an auto-approval rule rather than a human
++  autoApproved?: boolean;         // set when applied automatically
++  /** User who granted full access to the turn that submitted this action. */
++  fullAccessApprover?: AiChatAuthorInfo;
+ } | {
+   type: "observation";
+ 
+@@ -882,6 +886,8 @@ export type ActiveAgentRecord = {
+   initiator: AiChatAuthorInfo;
+   /** Whether this turn was initiated by a gadget callback (vs. a chat message). */
+   callbackInitiated: boolean;
++  /** Present only for the turn that the initiating user explicitly preapproved. */
++  fullAccessGrant?: string;
+   /** Resume attempts since the turn last persisted a step, bounded across DO resets. */
+   resumeAttempts?: number;
+ };
+diff --git a/packages/workshop-shared/src/api.ts b/packages/workshop-shared/src/api.ts
+index 8455c62..15c6a59 100644
+--- a/packages/workshop-shared/src/api.ts
++++ b/packages/workshop-shared/src/api.ts
+@@ -4916,10 +4916,12 @@ export interface Overseer extends RpcTarget {
+    * `formats` records where the message names one of the deployment's standard output formats, so
+    * the transcript can draw it as a chip. Display only -- what the agent reads is the noun, which
+    * is already in the text.
++   * `approvalMode` defaults to the workspace's ordinary approval behavior. Full access only
++   * applies to this turn's connected tool actions and retains the workspace's restricted-data policy.
+    */
+   newChat(initialMessage: string | SlashCommandRequest, modelId: string | null,
+           capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+-          formats?: MessageFormatRef[]): Promise<number>;
++          formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode): Promise<number>;
+ 
+   /**
+    * Send a message to the chat from this client. Sending a message causes the LLM to start
+@@ -4935,11 +4937,11 @@ export interface Overseer extends RpcTarget {
+    * `modelId` is one of the IDs in the result of `listModels()`, or null to inhibit AI response
+    * (useful when using chat to talk between humans). Returns without waiting for the agent's
+    * turn; `waitForAgent()` waits for it to end.
+-   *
++   * `approvalMode` has the same meaning as on `newChat()`. Full-access turns do not take steers.
+    */
+   sendChatMessage(chatId: number, message: string | SlashCommandRequest, modelId: string | null,
+                   capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+-                  formats?: MessageFormatRef[]): Promise<void>;
++                  formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode): Promise<void>;
+ 
+   /**
+    * Store raw bytes, such as a file to attach, as an immutable Git blob and return its OID. The OID
+@@ -5709,6 +5711,9 @@ export type ActionHistoryPage = {
+   nextBeforeId?: number;
+ };
+ 
++/** Whether the initiating user preapproves connected tool actions for this turn. */
++export type ChatApprovalMode = "ask" | "full-access";
++
+ /** Who wrote a chat message, or is responding to a chat: a user, an agent's model, or a gadget. */
+ export type AiChatAuthorInfo = {
+   /**

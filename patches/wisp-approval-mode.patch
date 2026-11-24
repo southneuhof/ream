@@ -1,0 +1,458 @@
+diff --git a/packages/core/src/client.ts b/packages/core/src/client.ts
+index 1e68ab8..8bea617 100644
+--- a/packages/core/src/client.ts
++++ b/packages/core/src/client.ts
+@@ -954,6 +954,8 @@ class Client implements WispChatClient {
+       const s = this.#ready()
+       const text = input.text ?? ''
+       const files = input.files ?? []
++      const approvalArgs: [formats?: undefined, mode?: 'full-access'] =
++        input.approvalMode === 'full-access' ? [undefined, 'full-access'] : []
+       try {
+         validateDraft(text, files)
+       } catch {
+@@ -993,7 +995,13 @@ class Client implements WispChatClient {
+         dispatched = true
+         turn.dispatched = true
+         if (turn.chatId === null) {
+-          const id = await rpc.newChat(text, model, undefined, handles)
++          const id = await rpc.newChat(
++            text,
++            model,
++            undefined,
++            handles,
++            ...approvalArgs,
++          )
+           if (!this.#current(s)) return
+           turn.chatId = id
+           s.pending = null
+@@ -1011,6 +1019,7 @@ class Client implements WispChatClient {
+             model,
+             undefined,
+             handles,
++            ...approvalArgs,
+           )
+         if (!this.#current(s)) return
+         turn.settled = true
+diff --git a/packages/core/src/index.ts b/packages/core/src/index.ts
+index 308ad36..332e8f8 100644
+--- a/packages/core/src/index.ts
++++ b/packages/core/src/index.ts
+@@ -1,6 +1,7 @@
+ export { createWispChat, ChatClientError } from './client.js'
+ export type {
+   Account,
++  ApprovalMode,
+   AuthSession,
+   Attachment,
+   ChatActivity,
+diff --git a/packages/core/src/internal/protocol.ts b/packages/core/src/internal/protocol.ts
+index 09264d5..00c419d 100644
+--- a/packages/core/src/internal/protocol.ts
++++ b/packages/core/src/internal/protocol.ts
+@@ -1,5 +1,6 @@
+ import { z } from 'zod'
+ import type { RpcStub } from 'capnweb'
++import type { ApprovalMode } from '../types.js'
+ export const profileSchema = z.object({ id: z.string(), name: z.string() })
+ export const workspaceSchema = z.object({
+   id: z.string(),
+@@ -115,6 +116,8 @@ export interface NativeWorkspace {
+     model: string | null,
+     capsules: undefined,
+     attachments: UploadHandle[],
++    formats?: undefined,
++    approvalMode?: ApprovalMode,
+   ): Promise<number>
+   sendChatMessage(
+     id: number,
+@@ -122,6 +125,8 @@ export interface NativeWorkspace {
+     model: string | null,
+     capsules: undefined,
+     attachments: UploadHandle[],
++    formats?: undefined,
++    approvalMode?: ApprovalMode,
+   ): Promise<void>
+   stopAgent(id: number): Promise<void>
+   uploadBlob(bytes: Uint8Array): Promise<string>
+diff --git a/packages/core/src/types.ts b/packages/core/src/types.ts
+index e82d167..df25d46 100644
+--- a/packages/core/src/types.ts
++++ b/packages/core/src/types.ts
+@@ -158,9 +158,12 @@ export interface ChatOptions {
+   readonly url: string
+   readonly modelId?: string
+ }
++export type ApprovalMode = 'ask' | 'full-access'
++
+ export interface SendOptions {
+   readonly text?: string
+   readonly files?: readonly File[]
++  readonly approvalMode?: ApprovalMode
+ }
+ export interface WispChatClient {
+   start(): Promise<void>
+diff --git a/packages/vue-ui/src/ChatChoiceMenu.vue b/packages/vue-ui/src/ChatChoiceMenu.vue
+new file mode 100644
+index 0000000..2ae4f29
+--- /dev/null
++++ b/packages/vue-ui/src/ChatChoiceMenu.vue
+@@ -0,0 +1,62 @@
++<script setup lang="ts" generic="Id extends string">
++import type { CSSProperties } from 'vue'
++import {
++  DropdownMenuRoot,
++  DropdownMenuTrigger,
++  DropdownMenuPortal,
++  DropdownMenuContent,
++  DropdownMenuItem,
++} from 'reka-ui'
++import ChatIcon from './ChatIcon.vue'
++defineProps<{
++  options: readonly { id: Id; name: string }[]
++  selectedId: string
++  label: string
++  menuLabel: string
++  name: string
++  busy: boolean
++  themeStyle: CSSProperties
++}>()
++const emit = defineEmits<{ select: [id: Id] }>()
++</script>
++<template>
++  <DropdownMenuRoot v-if="options.length">
++    <DropdownMenuTrigger as-child>
++      <button
++        type="button"
++        :aria-label="label"
++        class="wisp-flex wisp-min-w-0 wisp-max-w-48 wisp-items-center wisp-gap-1 wisp-rounded-full wisp-px-2 wisp-py-2 wisp-text-xs wisp-text-on-surface-variant wisp-transition-colors hover:wisp-text-on-surface focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-primary disabled:wisp-opacity-50"
++        :disabled="busy"
++      >
++        <span class="wisp-truncate">{{ name }}</span>
++        <ChatIcon :size="16" name="expand_more" class="wisp-shrink-0" />
++      </button>
++    </DropdownMenuTrigger>
++    <DropdownMenuPortal>
++      <DropdownMenuContent
++        :style="themeStyle"
++        class="wisp-ui wisp-menu-content wisp-z-[60] wisp-min-w-48 wisp-max-w-[calc(100vw-2rem)] wisp-rounded-2xl wisp-border wisp-border-outline-variant wisp-bg-surface-container-high wisp-p-2 wisp-text-on-surface wisp-shadow-xl"
++        align="start"
++        :side-offset="8"
++        :aria-label="menuLabel"
++      >
++        <DropdownMenuItem
++          v-for="option in options"
++          :key="option.id"
++          class="wisp-menu-item wisp-flex wisp-min-h-10 wisp-items-center wisp-justify-between wisp-gap-3 wisp-rounded-xl wisp-px-3 wisp-py-2 wisp-text-sm wisp-outline-none"
++          :class="
++            selectedId === option.id
++              ? 'wisp-bg-primary/10 wisp-text-primary'
++              : 'wisp-text-on-surface'
++          "
++          @select="emit('select', option.id)"
++        >
++          <span class="wisp-min-w-0 wisp-flex-1 wisp-truncate">{{
++            option.name
++          }}</span>
++          <ChatIcon v-if="selectedId === option.id" :size="16" name="check" />
++        </DropdownMenuItem>
++      </DropdownMenuContent>
++    </DropdownMenuPortal>
++  </DropdownMenuRoot>
++</template>
+diff --git a/packages/vue-ui/src/ChatModelPicker.vue b/packages/vue-ui/src/ChatModelPicker.vue
+index 2808dd7..d89dd4a 100644
+--- a/packages/vue-ui/src/ChatModelPicker.vue
++++ b/packages/vue-ui/src/ChatModelPicker.vue
+@@ -1,14 +1,8 @@
+ <script setup lang="ts">
+ import type { CSSProperties } from 'vue'
+-import {
+-  DropdownMenuRoot,
+-  DropdownMenuTrigger,
+-  DropdownMenuPortal,
+-  DropdownMenuContent,
+-  DropdownMenuItem,
+-} from 'reka-ui'
+-import ChatIcon from './ChatIcon.vue'
+ import type { Model } from '@southneuhof/wisp-core'
++import ChatChoiceMenu from './ChatChoiceMenu.vue'
++
+ defineProps<{
+   models: readonly Model[]
+   selectedId: string
+@@ -18,44 +12,16 @@ defineProps<{
+ }>()
+ const emit = defineEmits<{ select: [id: string] }>()
+ </script>
++
+ <template>
+-  <DropdownMenuRoot v-if="models.length">
+-    <DropdownMenuTrigger as-child>
+-      <button
+-        type="button"
+-        aria-label="Model"
+-        class="wisp-model-trigger wisp-flex wisp-max-w-48 wisp-items-center wisp-gap-1 wisp-rounded-full wisp-px-2 wisp-py-2 wisp-text-xs wisp-text-on-surface-variant wisp-transition-colors hover:wisp-text-on-surface focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-primary disabled:wisp-opacity-50"
+-        :disabled="busy"
+-      >
+-        <span class="wisp-truncate">{{ name }}</span>
+-        <ChatIcon :size="16" name="expand_more" />
+-      </button>
+-    </DropdownMenuTrigger>
+-    <DropdownMenuPortal>
+-      <DropdownMenuContent
+-        :style="themeStyle"
+-        class="wisp-ui wisp-menu-content wisp-z-[60] wisp-min-w-48 wisp-max-w-[calc(100vw-2rem)] wisp-rounded-2xl wisp-border wisp-border-outline-variant wisp-bg-surface-container-high wisp-p-2 wisp-text-on-surface wisp-shadow-xl"
+-        align="start"
+-        :side-offset="8"
+-        aria-label="Select model"
+-      >
+-        <DropdownMenuItem
+-          v-for="model in models"
+-          :key="model.id"
+-          class="wisp-menu-item wisp-flex wisp-min-h-10 wisp-items-center wisp-justify-between wisp-gap-3 wisp-rounded-xl wisp-px-3 wisp-py-2 wisp-text-sm wisp-outline-none"
+-          :class="
+-            selectedId === model.id
+-              ? 'wisp-bg-primary/10 wisp-text-primary'
+-              : 'wisp-text-on-surface'
+-          "
+-          @select="emit('select', model.id)"
+-        >
+-          <span class="wisp-min-w-0 wisp-flex-1 wisp-truncate">{{
+-            model.name
+-          }}</span>
+-          <ChatIcon v-if="selectedId === model.id" :size="16" name="check" />
+-        </DropdownMenuItem>
+-      </DropdownMenuContent>
+-    </DropdownMenuPortal>
+-  </DropdownMenuRoot>
++  <ChatChoiceMenu
++    :options="models"
++    :selected-id="selectedId"
++    :name="name"
++    :busy="busy"
++    :theme-style="themeStyle"
++    label="Model"
++    menu-label="Select model"
++    @select="emit('select', $event)"
++  />
+ </template>
+diff --git a/packages/vue-ui/src/WispChat.vue b/packages/vue-ui/src/WispChat.vue
+index 160449f..9c837ed 100644
+--- a/packages/vue-ui/src/WispChat.vue
++++ b/packages/vue-ui/src/WispChat.vue
+@@ -4,6 +4,7 @@ import { provideChatMessages } from './useChatMessages.js'
+ import type { WispChatActions } from './actions.js'
+ import { defaultMessages } from './messages.js'
+ import ChatConversationPicker from './ChatConversationPicker.vue'
++import ChatChoiceMenu from './ChatChoiceMenu.vue'
+ import ChatModelPicker from './ChatModelPicker.vue'
+ import ChatOptionsMenu from './ChatOptionsMenu.vue'
+ import ChatIconButton from './ChatIconButton.vue'
+@@ -40,8 +41,10 @@ import type { ChatMessages, ChatErrorMessages } from './messages.js'
+ import type { WispChatTheme } from './theme.js'
+ import { useChatTheme } from './useChatTheme.js'
+ import type {
++  ApprovalMode,
+   ChatActivity,
+   Conversation,
++  SendOptions,
+   WorkspaceState,
+ } from '@southneuhof/wisp-core'
+ import type {
+@@ -138,7 +141,15 @@ const sending = ref(false)
+ const conversationsLoading = ref(false)
+ const conversationsError = ref('')
+ const loadingConversationId = ref<number | null>(null)
+-const retryRequest = ref<{ text: string; files: File[] }>()
++const approvalMode = ref<ApprovalMode>('ask')
++const approvalOptions = computed(
++  () =>
++    [
++      { id: 'ask', name: t.value.askForApproval },
++      { id: 'full-access', name: t.value.fullAccess },
++    ] satisfies { id: ApprovalMode; name: string }[],
++)
++const retryRequest = ref<SendOptions>()
+ const focusPending = ref(false)
+ let focusObserver: MutationObserver | undefined
+ let threadRestoreRequest = 0
+@@ -484,9 +495,14 @@ watch(
+   { immediate: true, flush: 'post' },
+ )
+ watch(
+-  () =>
+-    `${workspace.value?.workspace.id ?? ''}:${selectedChatId.value ?? 'draft'}`,
++  [
++    () => account.value?.id,
++    () => workspace.value?.workspace.id,
++    selectedChatId,
++  ],
+   () => {
++    approvalMode.value = 'ask'
++    retryRequest.value = undefined
+     draftFiles.clear()
+     threadScrollTop.value = null
+     threadWasAtBottom.value = true
+@@ -559,6 +575,7 @@ function handleConversationPickerOpen(isOpen: boolean): void {
+ function clearConversation(): void {
+   if (!workspace.value || isBusy.value) return
+   chat.client.conversations.startNew()
++  approvalMode.value = 'ask'
+   retryRequest.value = undefined
+   composerError.value = ''
+   void runtime.thread.composer.reset()
+@@ -605,14 +622,16 @@ async function handleNewMessage(message: AppendMessage): Promise<void> {
+     composerError.value = validationError
+     return
+   }
+-  retryRequest.value = { text, files }
++  const request: SendOptions = { text, files, approvalMode: approvalMode.value }
++  retryRequest.value = request
++  approvalMode.value = 'ask'
+   composerError.value = ''
+   sending.value = true
+   try {
+     const contextModelId = runtime.thread.getModelContext().config?.modelName
+     if (contextModelId && contextModelId !== workspace.value.modelId)
+       chat.client.models.select(contextModelId)
+-    await chat.client.conversations.send({ text, files })
++    await chat.client.conversations.send(request)
+     retryRequest.value = undefined
+   } catch {
+     composerError.value =
+@@ -1209,6 +1228,18 @@ onBeforeUnmount(() => {
+                       :theme-style="themeStyle"
+                       @select="selectModel"
+                     />
++                    <ChatChoiceMenu
++                      :options="approvalOptions"
++                      :selected-id="approvalMode"
++                      :name="
++                        approvalMode === 'ask' ? t.askForApproval : t.fullAccess
++                      "
++                      :label="t.approvalMode"
++                      :menu-label="t.approvalMode"
++                      :busy="isBusy || connectionState !== 'ready'"
++                      :theme-style="themeStyle"
++                      @select="approvalMode = $event"
++                    />
+                     <slot name="composer-actions" :chat="chat" />
+                     <div class="wisp-flex-1" />
+                     <ComposerPrimitiveCancel
+diff --git a/packages/vue-ui/src/messages.ts b/packages/vue-ui/src/messages.ts
+index 0e1ce5d..483c0b3 100644
+--- a/packages/vue-ui/src/messages.ts
++++ b/packages/vue-ui/src/messages.ts
+@@ -22,6 +22,9 @@ export const defaultMessages = {
+   conversations: 'Conversations',
+   newConversation: 'New conversation',
+   model: 'Model',
++  approvalMode: 'Approval mode',
++  askForApproval: 'Ask for Approval',
++  fullAccess: 'Full Access',
+   noModels: 'No chat model is available. Configure a model in CloudflareOS.',
+   empty: 'Start a conversation.',
+   message: 'Message',
+diff --git a/tests/browser/approval-mode.spec.ts b/tests/browser/approval-mode.spec.ts
+new file mode 100644
+index 0000000..bf6882c
+--- /dev/null
++++ b/tests/browser/approval-mode.spec.ts
+@@ -0,0 +1,39 @@
++import { expect, test } from '@playwright/test'
++
++test('the Vue composer sends Full Access once and restores Ask for Approval', async ({
++  page,
++}) => {
++  await page.goto('/?framework=vue')
++  await page.getByRole('button', { name: 'Open chat', exact: true }).click()
++  const model = page.getByRole('button', { name: 'Model', exact: true })
++  const selector = page.getByRole('button', { name: 'Approval mode' })
++  await expect(model).toHaveAttribute('aria-haspopup', 'menu')
++  await expect(selector).toHaveAttribute('aria-haspopup', 'menu')
++  await expect(selector).toHaveText('Ask for Approval')
++
++  await page.evaluate(() => {
++    window.addEventListener('wisp-fixture-send', (event) => {
++      if (event instanceof CustomEvent) {
++        document.body.dataset.lastApprovalMode = event.detail.approvalMode
++      }
++    })
++  })
++  const body = page.locator('body')
++  const composer = page.locator('[data-wisp-input]')
++  const send = page.getByRole('button', { name: 'Send message' })
++  await selector.press('ArrowDown')
++  const menu = page.getByRole('menu', { name: 'Approval mode' })
++  await expect(
++    menu.getByRole('menuitem', { name: 'Ask for Approval' }),
++  ).toBeVisible()
++  await menu.getByRole('menuitem', { name: 'Full Access' }).press('Enter')
++  await expect(selector).toHaveText('Full Access')
++  await composer.fill('First message')
++  await send.click()
++  await expect(body).toHaveAttribute('data-last-approval-mode', 'full-access')
++  await expect(selector).toHaveText('Ask for Approval')
++
++  await composer.fill('Follow-up')
++  await send.click()
++  await expect(body).toHaveAttribute('data-last-approval-mode', 'ask')
++})
+diff --git a/tests/browser/client.ts b/tests/browser/client.ts
+index c93ebb7..d5f8a35 100644
+--- a/tests/browser/client.ts
++++ b/tests/browser/client.ts
+@@ -247,7 +247,11 @@ export function createFixture(signedOut = false) {
+           emit()
+         }
+       },
+-      async send() {},
++      async send(input) {
++        window.dispatchEvent(
++          new CustomEvent('wisp-fixture-send', { detail: input }),
++        )
++      },
+       async stop() {},
+       async loadEarlier() {},
+     },
+diff --git a/tests/client.test.ts b/tests/client.test.ts
+index 0b155d9..4188be3 100644
+--- a/tests/client.test.ts
++++ b/tests/client.test.ts
+@@ -306,6 +306,35 @@ describe('conversation lifecycle', () => {
+     ])
+     f.client.dispose()
+   })
++  it.each(['ask', 'full-access'] as const)(
++    'sends %s on both new and existing conversations',
++    async (approvalMode) => {
++      const f = setup()
++      await login(f)
++      await f.client.workspaces.select('a')
++      f.a.value.listChats.mockResolvedValue([{ id: 2, title: 'Conversation' }])
++      const approvalArgs =
++        approvalMode === 'full-access' ? [undefined, 'full-access'] : []
++      await f.client.conversations.send({ text: 'First', approvalMode })
++      expect(f.a.value.newChat).toHaveBeenCalledWith(
++        'First',
++        'model',
++        undefined,
++        [],
++        ...approvalArgs,
++      )
++      await f.client.conversations.send({ text: 'Follow-up', approvalMode })
++      expect(f.a.value.sendChatMessage).toHaveBeenCalledWith(
++        2,
++        'Follow-up',
++        'model',
++        undefined,
++        [],
++        ...approvalArgs,
++      )
++      f.client.dispose()
++    },
++  )
+   it('does not dispatch an upload after its workspace was replaced', async () => {
+     const f = setup()
+     await login(f)
