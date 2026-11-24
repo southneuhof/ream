@@ -216,12 +216,13 @@ async function addSubmissions({ store, period, timezone, pages, origin, query, t
   }
 }
 
-async function submissionsStatus(store, timezone) {
+async function submissionsStatus(store, timezone, now) {
   const criteria = { createdAt: { $gte: new Date('1970-01-01') } }
   const bounds = await Promise.all([1, -1].map(order =>
     store.inquiries.find(criteria).sort({ createdAt: order }).project({ createdAt: 1, _id: 0 }).limit(1).toArray()))
   return sourceStatus({
     state: bounds[0].length ? 'ready' : 'empty',
+    lastAttemptAt: now.toISOString(), lastSuccessAt: now.toISOString(),
     timezone,
     firstAvailableDate: bounds[0].length ? dateInZone(bounds[0][0].createdAt, timezone) : null,
     lastAvailableDate: bounds[1].length ? dateInZone(bounds[1][0].createdAt, timezone) : null,
@@ -234,7 +235,7 @@ export async function acquisitionReportFor({ store, provider, settings, apos, re
   const submissionTimezone = settings.submissionTimezone
   const [ga4, submissions, pages, projects] = await Promise.all([
     storedSourceStatus(store, sourceKey, provider.configured.ga4),
-    local ? submissionsStatus(store, submissionTimezone) : sourceStatus(),
+    local ? submissionsStatus(store, submissionTimezone, now) : sourceStatus(),
     catalogFor(store, apos, settings.origin, req, query),
     local ? publicProjects(apos, settings.origin) : { titles: new Map(), idsByUrl: new Map() },
   ])

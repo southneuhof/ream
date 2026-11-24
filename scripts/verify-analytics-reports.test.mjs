@@ -252,6 +252,7 @@ test('imports and replaces dates, retains coverage and maps localized history', 
 
   const acquisition = acquisitionReport.parse(await acquisitionReportFor(input))
   assert.deepEqual(acquisition.ga4Coverage, { current: 2, previous: 2 })
+  assert.equal(acquisition.sources.submissions.lastSuccessAt, now.toISOString())
   assert.deepEqual(acquisition.totals.current, { sessions: 29, completions: 2, contactClicks: 2, submissions: 3 })
   assert.deepEqual(acquisition.channelOptions, [null, 'Direct', 'Organic Search'])
   assert(acquisition.landingPages.some(({ page }) => page.url === '(not set)' && page.editorPath === null))
