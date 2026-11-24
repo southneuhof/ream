@@ -7,9 +7,11 @@ export const roles = z.enum(['administrator', 'publisher', 'author', 'viewer'])
 export const permission = z.enum([
   'pages.read', 'pages.manage', 'pages.edit', 'pages.publish',
   'accounts.manage', 'masters.manage',
+  'analytics.search.read', 'analytics.acquisition.read',
 ])
 export { id, title } from './record.js'
 export * from './masters.js'
+export * from './analytics.js'
 export const username = z.string().trim().toLowerCase().regex(
   /^[a-z0-9][a-z0-9_.-]{2,39}$/,
   'Use 3–40 letters, numbers, dots, underscores, or hyphens. Start with a letter or number.',
@@ -17,11 +19,20 @@ export const username = z.string().trim().toLowerCase().regex(
 export const password = z.string().min(12, 'Enter at least 12 characters.').max(128, 'Enter 128 characters or fewer.')
 export const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 const requiredText = (max: number) => z.string().trim().min(1).max(max)
+const inquiryForm = z.enum(['contact', 'project-inquiry', 'document-request'])
+export const hkrSubmissionEvents = {
+  contact: 'hkr_contact_submitted',
+  'project-inquiry': 'hkr_project_inquiry_submitted',
+  'document-request': 'hkr_document_request_submitted',
+} satisfies Record<z.infer<typeof inquiryForm>, string>
+export const hkrContactLinkEvent = 'hkr_contact_link_clicked'
+const inquiryPage = z.strictObject({ id, locale: z.string().min(1).max(100) })
 const inquiryFields = {
   name: requiredText(120),
   email,
   phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,30}$/),
   website: z.string().max(180).optional(),
+  page: inquiryPage.optional(),
 }
 const subject = z.string().trim().max(180)
 export const hkrInquiry = z.discriminatedUnion('form', [
@@ -46,7 +57,10 @@ export const hkrInquiry = z.discriminatedUnion('form', [
     purpose: requiredText(4000),
   }),
 ])
-export const hkrInquiryReceipt = z.object({ received: z.literal(true) })
+export const hkrInquiryReceipt = z.object({
+  received: z.literal(true),
+  submission: z.object({ id, form: inquiryForm, projectId: id.optional() }).optional(),
+})
 const loginPassword = z.string().min(1).max(128)
 export const loginInput = z.union([
   z.strictObject({ username, password: loginPassword }),

@@ -77,6 +77,12 @@ export function createClient({ base = '/api/v1', fetcher = globalThis.fetch } = 
 
   return {
     session: () => request('/carta/session', c.session),
+    analytics: {
+      search: (query: c.SearchReportQuery = {}, signal?: AbortSignal) =>
+        request('/carta-analytics/search', c.searchReport, { query: c.searchReportQuery.parse(query), signal }),
+      acquisition: (query: c.AcquisitionReportQuery = {}, signal?: AbortSignal) =>
+        request('/carta-analytics/acquisition', c.acquisitionReport, { query: c.acquisitionReportQuery.parse(query), signal }),
+    },
     wispSession: (signal?: AbortSignal) => request('/carta/wisp-session', c.wispSession, { method: 'POST', signal }),
     login: (input: z.input<typeof c.loginInput>) => write('POST', '/carta/login', c.loginInput, c.session, input),
     logout: () => request('/carta/logout', c.session, { method: 'POST' }),
