@@ -1,12 +1,62 @@
+import { readFile } from 'node:fs/promises'
 import { articleRichTextOptions } from '../modules/hkr-article/index.js'
 
 const source = new URL('https://hkrealtindo.com')
+const originalArticleUrl = slug => new URL('/article/' + encodeURIComponent(slug), source).href
+const readBodies = async () => JSON.parse(await readFile(new URL('./article-bodies.json', import.meta.url), 'utf8'))
+
+function articleContent(apos, html) {
+  const richText = apos.modules['@apostrophecms/rich-text-widget']
+  const content = richText.sanitizeRichText(html ?? '', articleRichTextOptions)
+  return richText.isEmptyRichText(content) ? '' : content
+}
+
+function articleBody(apos, content, areaId = apos.util.generateId()) {
+  return {
+    _id: areaId,
+    metaType: 'area',
+    items: [{ _id: apos.util.generateId(), metaType: 'widget', type: '@apostrophecms/rich-text', content }],
+  }
+}
+
+async function backfillArticle(apos, articles, req, originalDraft, originalUrl, content, apply = true) {
+  return apos.lock.withLock(`@apostrophecms/${originalDraft._id}`, async () => {
+    const draft = await articles.find(req, { _id: originalDraft._id, sourceKey: originalDraft.sourceKey }).archived(false).toObject()
+    if (!draft || (draft.advisoryLock &&
+        new Date(draft.advisoryLock.updatedAt) >= apos.doc.getAdvisoryLockExpiration())) return 0
+    const publishedReq = req.clone({ mode: 'published' })
+    const published = await articles.find(publishedReq, { aposDocId: draft.aposDocId }).archived(false).toObject()
+    const body = articleBody(apos, content, draft.body?._id ?? published?.body?._id)
+    // Update each existing version independently. A draft can contain other unpublished changes.
+    const versions = [[publishedReq, published], [req, draft]].filter(([, doc]) =>
+      doc?.externalUrl === originalUrl && !doc.body?.items?.length)
+    if (apply) {
+      for (const [versionReq, doc] of versions) {
+        await articles.update(versionReq, { ...doc, externalUrl: '', body: { ...body, _id: doc.body?._id ?? body._id } })
+      }
+    }
+    return versions.length
+  })
+}
+
+export async function backfillImportedArticleBodies(apos, req, apply = false) {
+  const articles = apos.modules['hkr-article']
+  let versions = 0
+  for (const [sourceKey, html] of Object.entries(await readBodies())) {
+    const draft = await articles.find(req, { sourceKey }).archived(false).toObject()
+    if (!draft) continue
+    const content = articleContent(apos, html)
+    if (content) versions += await backfillArticle(apos, articles, req, draft, originalArticleUrl(sourceKey), content, apply)
+  }
+  return versions
+}
 
 export async function seedArticles(apos, req, fixture, { pages, listing } = {}) {
   if (!fixture?.slug || !fixture?.title) {
     throw new Error('The HKR fixture must include the sample article and its slug.')
   }
 
+  const bodies = await readBodies()
   const categories = apos.modules['hkr-article-category']
   const articles = apos.modules['hkr-article']
   const articleIndex = await apos.page.find(req, { type: 'hkr-article-page', sourcePath: '/article' }).archived(null).toObject() ??
@@ -60,20 +110,25 @@ export async function seedArticles(apos, req, fixture, { pages, listing } = {}) 
     categoryDocs.set(slug, doc)
   }
 
-  const richText = apos.modules['@apostrophecms/rich-text-widget']
   for (const item of bySlug.values()) {
     const title = typeof item.title === 'string' ? item.title.trim() : ''
     const publishedOn = typeof item.created_at === 'string' ? item.created_at.slice(0, 10) : ''
     if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(publishedOn)) continue
     const isSample = item.slug === fixture.slug
-    const originalUrl = new URL('/article/' + encodeURIComponent(item.slug), source).href
+    const originalUrl = originalArticleUrl(item.slug)
     const sources = [{ sourceKey: item.slug }, { slug: item.slug }]
     if (!isSample) sources.push({ externalUrl: originalUrl })
-    if (await articles.find(req, { $or: sources }).toObject()) continue
+    const content = articleContent(apos, isSample ? item.content : bodies[item.slug])
+    const existing = await articles.find(req, { $or: sources }).toObject()
+    if (existing) {
+      if (content && existing.sourceKey === item.slug) {
+        await backfillArticle(apos, articles, req, existing, originalUrl, content)
+      }
+      continue
+    }
     const articleCategories = (item.categories ?? [])
       .map(category => categoryDocs.get(apos.util.slugify(categoryTitle(category))))
       .filter(Boolean)
-    const body = isSample && richText.sanitizeRichText(item.content ?? '', articleRichTextOptions)
     const doc = await articles.insert(req, {
       ...articles.newInstance(),
       title,
@@ -84,13 +139,7 @@ export async function seedArticles(apos, req, fixture, { pages, listing } = {}) 
       publishedOn,
       _categories: articleCategories,
       visibility: 'public',
-      ...(isSample ? {
-        body: {
-          metaType: 'area',
-          _id: apos.util.generateId(),
-          items: body ? [{ _id: apos.util.generateId(), metaType: 'widget', type: '@apostrophecms/rich-text', content: body }] : [],
-        },
-      } : {
+      ...(content ? { body: articleBody(apos, content) } : {
         externalUrl: originalUrl,
       }),
     })

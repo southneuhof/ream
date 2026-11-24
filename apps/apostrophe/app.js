@@ -1,6 +1,6 @@
 import apostrophe from 'apostrophe'
 
-const baseUrl = process.env.CARTA_SITE_ORIGIN || 'http://localhost:4321'
+const baseUrl = new URL(process.env.CARTA_SITE_ORIGIN || 'http://localhost:4321').origin
 const apiOrigin = new URL(process.env.CARTA_CMS_ORIGIN || 'http://localhost:3000')
 const { APOS_EXTERNAL_FRONT_KEY, APOS_SESSION_SECRET } = process.env
 
@@ -9,6 +9,8 @@ if (!APOS_EXTERNAL_FRONT_KEY || !APOS_SESSION_SECRET) {
 }
 
 process.env.APOS_DEFAULT_DB_ADAPTER ||= 'sqlite'
+// Apostrophe gives APOS_BASE_URL precedence over the baseUrl option.
+process.env.APOS_BASE_URL = baseUrl
 
 apostrophe({
   root: import.meta,

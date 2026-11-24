@@ -1,19 +1,24 @@
 import { defineNavigation, type NavigationDirect, type NavigationEntry, type NavigationIcon, type NavigationModule } from './contract'
-import { masterEntries, masterPermission } from '../master-data'
+import { masterEntries, masterPermission, type PieceSection } from '../master-data'
 
 export const dashboardReports = {
   search: { to: { name: 'analytics-search' }, permission: 'analytics.search.read', title: 'Search Performance', icon: 'line-chart' },
   acquisition: { to: { name: 'analytics-acquisition' }, permission: 'analytics.acquisition.read', title: 'Acquisition & Conversions', icon: 'pie-chart' },
 } as const satisfies Record<string, NavigationDirect>
 
+function pieceLinks(section: PieceSection): NavigationDirect[] {
+  return masterEntries.filter(entry => entry.section === section).map(({ kind, title }) => ({
+    to: { name: kind }, permission: masterPermission, title, icon: 'folder',
+  }))
+}
+
 export const navigation = defineNavigation([
   { kind: 'module', name: 'dashboard', title: 'Dashboard', icon: 'dashboard', routes: Object.values(dashboardReports) },
-  { kind: 'standalone', name: 'pages', title: 'Pages', icon: 'file-list-3', routes: [
-    { to: { name: 'pages' }, permission: 'pages.read', title: 'Pages', icon: 'file-list-3' },
+  { kind: 'standalone', name: 'pages', title: 'Pages', icon: 'file-copy-2', routes: [
+    { to: { name: 'pages' }, permission: 'pages.read', title: 'Pages', icon: 'file-copy-2' },
   ] },
-  { kind: 'module', name: 'masters', title: 'Masters', icon: 'folder', routes: masterEntries.map(({ kind, title }) => ({
-    to: { name: kind }, permission: masterPermission, title, icon: 'folder',
-  })) },
+  { kind: 'module', name: 'editorial', title: 'Editorial', icon: 'file-list-3', routes: pieceLinks('editorial') },
+  { kind: 'module', name: 'masters', title: 'Masters', icon: 'folder', routes: pieceLinks('masters') },
   { kind: 'module', name: 'settings', title: 'Settings', icon: 'settings', routes: [
     { to: { name: 'accounts' }, permission: 'accounts.manage', title: 'Accounts', icon: 'folder' },
     { to: { name: 'roles' }, permission: 'accounts.manage', title: 'Roles', icon: 'folder' },

@@ -42,11 +42,71 @@
 <script>
 import { mapState } from 'pinia'
 import TheAposContextBar from 'Modules/@apostrophecms/admin-bar/components/TheAposContextBar.vue'
+import TheAposContextModeAndSettings from 'Modules/@apostrophecms/admin-bar/components/TheAposContextModeAndSettings.vue'
 import AposThemeMixin from 'Modules/@apostrophecms/ui/mixins/AposThemeMixin'
 import { useModalStore } from 'Modules/@apostrophecms/ui/stores/modal'
 
+const isEmbeddedArticle = context => window.frameElement && context.type === 'hkr-article'
+const articleModeChanges = new WeakSet()
+
 const editorContextBar = {
   ...TheAposContextBar,
+  components: {
+    ...TheAposContextBar.components,
+    TheAposContextModeAndSettings: {
+      ...TheAposContextModeAndSettings,
+      computed: {
+        ...TheAposContextModeAndSettings.computed,
+        canSwitchToPreviewMode() {
+          return !isEmbeddedArticle(this.context) &&
+            TheAposContextModeAndSettings.computed.canSwitchToPreviewMode.call(this)
+        },
+      },
+    },
+  },
+  methods: {
+    ...TheAposContextBar.methods,
+    async switchDraftMode(mode) {
+      const nativeSwitch = TheAposContextBar.methods.switchDraftMode
+      if (!isEmbeddedArticle(this.context)) return nativeSwitch.call(this, mode)
+      if (mode === this.draftMode || articleModeChanges.has(this)) return
+      articleModeChanges.add(this)
+      try {
+        await this.flushSaves()
+        const { aposDocId } = this.context
+        const version = await apos.http.get(`${this.action}/${aposDocId}`, {
+          qs: { aposMode: mode, aposLocale: apos.i18n.locale },
+          busy: true,
+        })
+        if (!version._url) throw new Error('Missing article URL')
+        const url = new URL(version._url, window.location.href)
+        if (url.origin !== window.location.origin) throw new Error('Unexpected article origin')
+        url.searchParams.set('aposMode', mode)
+        url.searchParams.set('cartaFrame', '1')
+        if (mode === 'draft') url.searchParams.set('cartaEdit', '1')
+        await this.unlock()
+        this.locked = false
+        await this.onContextEditing(false)
+        // A fresh page lets Apostrophe mount the matching article and area editors together.
+        window.sessionStorage.setItem('aposLastBaseContext', JSON.stringify({
+          aposDocId, draftMode: mode, editMode: mode === 'draft',
+        }))
+        window.location.replace(url.href)
+      } catch (error) {
+        articleModeChanges.delete(this)
+        await apos.alert({
+          heading: error.status === 404 ? 'apostrophe:doesNotExistYet' : 'apostrophe:error',
+          description: 'apostrophe:unableToSwitchModes',
+        })
+      }
+    },
+    async switchEditMode(editing) {
+      if (editing && this.draftMode === 'published' && isEmbeddedArticle(this.context)) {
+        return this.switchDraftMode('draft')
+      }
+      return TheAposContextBar.methods.switchEditMode.call(this, editing)
+    },
+  },
   async mounted() {
     const frame = window.frameElement
     if (!frame) return TheAposContextBar.mounted.call(this)

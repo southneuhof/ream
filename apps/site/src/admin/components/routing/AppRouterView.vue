@@ -6,7 +6,7 @@ import Spinner from '@southneuhof/loom/components/base/Spinner.vue'
 <template>
   <RouterView v-slot="{ Component, route }">
     <Transition name="vfade" mode="out-in" appear>
-      <div v-if="Component" :key="route.path" :class="{ 'editor-pane h-full min-h-0': route.name === 'editor' }">
+      <div v-if="Component" :key="route.path" :class="{ 'editor-pane h-full min-h-0': route.meta.editorPane }">
         <Suspense :timeout="0">
           <component :is="Component" />
           <template #fallback>

@@ -1,6 +1,7 @@
 import { hkrInquiry, hkrInquiryReceipt } from '@carta/contracts'
 import { endpoint, parse, RequestError } from '../../lib/http.js'
-import { backfillSourcePaths, loadDestinations } from '../../hkr/destinations.js'
+import { backfillSourcePaths, loadDestinations, localeForLanguage } from '../../hkr/destinations.js'
+import { backfillImportedArticleBodies } from '../../hkr/seed-articles.js'
 import { seedHkr } from '../../hkr/seed.js'
 import { migrateWidgetTypes } from '../widgets/migrate-widget-types.js'
 
@@ -56,6 +57,16 @@ export default {
         usage: 'Seed the public HK Realtindo website.',
         async task() {
           await seedHkr(self.apos)
+        },
+      },
+      'backfill-article-bodies': {
+        usage: 'Restore empty article bodies for known imports. Dry run by default; use --apply to save.',
+        async task(argv) {
+          const apos = self.apos
+          const req = apos.task.getReq({ locale: localeForLanguage(apos, 'id'), mode: 'draft' })
+          const apply = argv.apply === true
+          const versions = await backfillImportedArticleBodies(apos, req, apply)
+          console.log(JSON.stringify({ apply, versions }))
         },
       },
     }

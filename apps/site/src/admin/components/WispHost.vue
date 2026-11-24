@@ -45,6 +45,7 @@ onBeforeUnmount(disconnect)
     <div v-show="connection === 'ready' && chat.state.value.status === 'authenticated'">
       <WispChat
         :chat="chat"
+        :messages="{ openChat: 'Wisp' }"
         :theme="{
           fontFamily: 'Geist Sans, system-ui, sans-serif',
           accent: 'rgb(var(--md-sys-color-primary))',
@@ -71,6 +72,11 @@ onBeforeUnmount(disconnect)
 </template>
 
 <style scoped>
+:deep(.wisp-ui > button)::before {
+  content: '\f36b' / ''; /* Remix Icon sparkling-2-line */
+  font: normal 14px/1 remixicon;
+}
+
 @media (width < 1024px) {
   .wisp-reconnect,
   :deep(.wisp-ui > button),

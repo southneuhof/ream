@@ -24,6 +24,16 @@ const sourceAliases = {
 }
 
 const localEdits = {
+  'packages/loom/src/components/composites/form-inputs/TableInput.vue': [
+    ...['arrow-up', 'arrow-down'].map(name => [
+      `><template #icon><Icon name="${name}" aria-hidden="true" /></template>\n          </Button>`,
+      `><Icon name="${name}"\n          /></Button>`,
+    ]),
+    ...['delete-bin', 'add'].map(name => [
+      `<template #icon><Icon name="${name}" aria-hidden="true" /></template>`,
+      `<Icon name="${name}" />`,
+    ]),
+  ],
   'packages/loom/src/components/inputs/DateRangeInput.vue': [
     ['  format: String,\n  autoApply: Boolean,\n  withTimePicker: { type: Boolean, default: true },\n', ''],
     [`:range="unit === 'arbitrary' && (autoApply ? { partialRange: false } : true)"`, `:range="unit === 'arbitrary'"`],
@@ -57,11 +67,11 @@ const localEdits = {
     ['>Admin Panel<', '>Information System<'],
     [' has-[>.editor-pane]:h-full has-[>.editor-pane]:overflow-hidden has-[>.editor-pane]:px-0 has-[>.editor-pane]:pt-0 has-[>.editor-pane]:pb-[var(--mobile-navigation-clearance)] lg:has-[>.editor-pane]:h-auto lg:has-[>.editor-pane]:pb-0', ''],
     ['<template #after="{ route }">', '<template #after>'],
-    [`<div v-if="route.name !== 'editor'" aria-hidden="true"`, '<div aria-hidden="true"'],
+    [`<div v-if="!route.meta.editorPane" aria-hidden="true"`, '<div aria-hidden="true"'],
   ],
   'src/components/routing/AppRouterView.vue': [
     ['v-slot="{ Component, route }"', 'v-slot="{ Component }"'],
-    [` :class="{ 'editor-pane h-full min-h-0': route.name === 'editor' }"`, ''],
+    [` :class="{ 'editor-pane h-full min-h-0': route.meta.editorPane }"`, ''],
     ['<slot name="after" :route="route" />', '<slot name="after" />'],
   ],
   'src/layouts/PublicLayout.vue': [

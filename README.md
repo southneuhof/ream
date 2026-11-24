@@ -69,20 +69,24 @@ The original SQLite database and pre-cutover environment are available locally. 
 
 After local setup, run `pnpm seed:hkr` and start `pnpm dev`. Open [Beranda](http://localhost:4321/beranda), or use **Open Editor** in the Admin Panel page tree. The seed supplies 60 Indonesian pages, 31 English translations under `/en`, and the article, project, and category records from the original proof of concept. Rerunning it adds missing records and preserves existing drafts and published content.
 
-Manage Projects, Business Categories, Articles, and Article Categories under **Masters** in the Admin Panel. Project and category changes publish on save. Article metadata saves to the draft and **Open Editor** opens the article body for editing and publication. The Editor offers the HKR sections and in-context media and relationship pickers.
+Manage **Articles** and **Article Categories** under **Editorial**. Manage **Projects** and **Business Categories** under **Masters**. The Articles index is in **Pages**. Project and category changes publish on save. Select an article card to open the visual Editor. Use **Draft** in the Editor to edit the article and **Published** to read the live version. Change languages and publish from the Editor toolbar.
 
 The Pages tree uses Loom's delete confirmation. Confirming Delete archives the selected page and its descendants and removes their public routes. Home is protected. The HKR page settings can hide the navigation and footer independently. Contact, project, and document requests are stored in Apostrophe. The public reporting pages link to HKR's official reporting service.
+
+Run `node scripts/capture-hkr.mjs --article-bodies` to refresh the original article bodies in the fixture. The seed fills missing imported bodies in each version and preserves existing article copy.
+
+For an existing site, run `node app.js hkr:backfill-article-bodies` from `apps/apostrophe` with the CMS environment loaded. It counts empty versions of known imports with a captured body. Pass `--apply` to restore those versions without reseeding the site.
 
 Run `pnpm build` followed by `pnpm verify:hkr` with the development servers stopped. The verifier seeds a disposable database and exercises the public pages and Editor. Use `node scripts/capture-hkr-references.mjs --website` to refresh the live desktop and mobile comparison images under `.local/hkr/full/reference`.
 
 ## Localize content
 
-HK Realtindo serves Bahasa Indonesia at the root and English under `/en`. In **Pages**, **Content language** selects the page tree you are working in. In **Masters**, expand a piece to see its locale versions and their publication status. The default locale anchors the group when available. A piece that exists only in another locale stays visible under its existing title. **Create** starts in the default locale. **Detail** opens the selected version in a dialog, and **Open Editor** opens its visual editor when available.
+HK Realtindo serves Bahasa Indonesia at the root and English under `/en`. In **Pages**, **Content language** selects the page tree you are working in. Open an article to switch between its language versions in the Editor. Project and category lists group language versions in expandable rows. The default locale anchors each group when available, and a record that exists only in another locale stays visible under its existing title.
 
 1. To translate an existing page or article, open its source version in the **Editor** and choose **More Options → Localize…**. Publishers and administrators can start translations. For a nested page, localize the parent first.
 2. Select the target language. Include related documents when you need images, projects, or categories available in that language. Choose **only new** related documents to preserve existing translations. Running Localize again on the primary document can replace its target draft.
 3. Open the target language in the Editor or select it in Carta. Change the title, URL, search description, and body as needed. Authors can edit an existing draft’s body. Publish the target when it is ready.
-4. In Masters, use **Create draft** on a missing language row to copy the source piece. Use **Edit** on an existing version. For an article with related content to copy, use the Editor's **Localize…** wizard. Standalone projects and categories publish from their form, while articles publish from the Editor.
+4. For projects and categories, use **Create draft** on a missing language row to copy the source piece. Use **Edit** on an existing version. Those records publish from their form.
 
 Visitors can switch between published versions of the same document even if their URLs differ. The visitor control appears when a public counterpart exists. [Apostrophe’s editorial guide](https://apostrophecms.com/docs/guide/localization/dynamic.html)
 

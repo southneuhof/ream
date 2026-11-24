@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { editorFrameSelector, localizeInEditor, openEditorInAdmin } from './localize-in-editor.mjs'
+import { editorFrame, editorFrameSelector, localizeInEditor } from './localize-in-editor.mjs'
 
 const sourceLocale = 'en'
 const targetLocale = 'en-US'
@@ -40,24 +40,25 @@ async function openEditorAndReturn({ browser, adminUrl, publisher, title, public
   try {
     const tab = await context.newPage()
     tab.setDefaultTimeout(12_000)
-    const listUrl = adminUrl + '/masters/articles' + (locale === sourceLocale ? '' : '?aposLocale=' + locale)
-    await tab.goto(listUrl, { waitUntil: 'domcontentloaded' })
+    await tab.goto(adminUrl + '/editorial/articles', { waitUntil: 'domcontentloaded' })
     await tab.getByPlaceholder('Search...').fill(title)
-    const row = tab.getByRole('row').filter({ has: tab.getByText(title, { exact: true }) })
-    const path = new URL(publicUrl).pathname
-    const editorUrl = new URL(adminUrl + '/editor')
-    editorUrl.searchParams.set('path', path)
-    const open = row.getByRole('link', { name: 'Open Editor', exact: true })
-      .and(tab.locator(`a[href="${editorUrl.pathname}${editorUrl.search}"], a[href="${editorUrl.pathname}?path=${path}"]`))
+    await tab.waitForURL(url => [...url.searchParams].some(([key, value]) => key.endsWith('.search') && value === title))
+    const open = tab.getByRole('link', { name: title, exact: true })
     await open.waitFor()
     const returnUrl = tab.url()
-    const frame = await openEditorInAdmin(tab, open, adminUrl, path)
+    await open.click()
+    await tab.waitForURL(url => url.pathname.startsWith('/admin/editorial/articles/') &&
+      (locale === sourceLocale ? !url.searchParams.has('aposLocale') : url.searchParams.get('aposLocale') === locale))
+    const path = new URL(publicUrl).pathname
+    const frame = await editorFrame(tab, path)
     await frame.getByRole('heading', { level: 1, name: title, exact: true }).waitFor()
+    const body = frame.locator('.hkr-article-detail__body')
+    await body.evaluate(element => element.scrollIntoView({ block: 'center' }))
+    await body.getByText(/Cluster Cemara hadir/).waitFor()
     const result = await edit?.(tab, frame)
-    await tab.goBack()
+    await frame.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
     await tab.waitForURL(returnUrl)
     await tab.locator(editorFrameSelector).waitFor({ state: 'detached' })
-    await tab.getByPlaceholder('Search...').fill(title)
     await open.waitFor()
     return result
   } finally {
@@ -83,7 +84,16 @@ export async function verifyArticleLocalization({ browser, origin, adminUrl, pub
   assert.equal(localized.aposDocId, source.id)
   assert.equal(localized.aposLocale, targetLocale + ':draft')
   await read(await publisher.patch(nativeRoute(origin, { ...piece, locale: targetLocale }), { data: { title, slug } }))
-  await openEditorAndReturn({ browser, adminUrl, publisher, title, publicUrl: targetUrl, locale: targetLocale })
+  await openEditorAndReturn({
+    browser, adminUrl, publisher, title, publicUrl: targetUrl, locale: targetLocale,
+    edit: async (tab, frame) => {
+      await frame.locator('.editor-toolbar__locale').getByRole('button').click()
+      await frame.getByRole('menuitemradio', { name: /Bahasa Indonesia/ }).click()
+      await frame.waitForURL(url => url.pathname === article.path)
+      await tab.waitForURL(url => !url.searchParams.has('aposLocale'))
+      await frame.getByRole('heading', { level: 1, name: article.title, exact: true }).waitFor()
+    },
+  })
 
   const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   tab.setDefaultTimeout(12_000)

@@ -2,7 +2,7 @@ import * as c from '@carta/contracts'
 import { defineResource, defineTable, type CollectionLoadContext, type FormDefinition, type FormSubmitContext, type RecordLoadContext } from '@southneuhof/loom'
 import { z } from 'zod'
 import { api, identity, masterOptions, queryFor } from './framework/apostrophe/actions'
-import { masterPermission } from './master-data'
+import { masterPermission, masterPublicationStatus } from './master-data'
 
 const labels = {
   title: 'Title', code: 'Code', image: 'Image URL', sourcePath: 'Project URL',
@@ -50,7 +50,7 @@ function definedFields(input: z.output<typeof draftSchema>) {
 
 const categoryTitles = { read: (record: c.Master) => record.categoryTitles.join(', ') }
 const publicationStatus = {
-  read: (record: c.Master) => record.published ? (record.modified ? 'Changes pending' : 'Published') : 'Draft',
+  read: masterPublicationStatus,
 }
 
 const table = defineTable({
@@ -101,6 +101,7 @@ function masterResource(kind: c.MasterKind) {
     },
     detail: {
       permission: masterPermission,
+      ...(kind === 'articles' && { route: { name: 'articles-detail', params: id => ({ id: identity(id) }) } }),
       detail: ({ id }) => ({
         schema: c.master, labels,
         fields: {

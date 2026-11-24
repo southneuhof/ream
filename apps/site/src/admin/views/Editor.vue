@@ -10,13 +10,16 @@ import { pages } from '../resources'
 declare global {
   interface Window {
     cartaEditor?: { leave(): Promise<boolean> }
+    apos?: { adminBar?: { context?: { aposDocId?: string; aposLocale?: string } } }
   }
 }
 
+const props = defineProps<{ article?: { id: string; path: string } }>()
+const emit = defineEmits<{ locale: [name: string] }>()
 const route = useRoute()
 const router = useRouter()
 const frame = ref<HTMLIFrameElement>()
-const src = computed(() => editorFrameUrl(route.query.path, window.location.origin))
+const src = computed(() => editorFrameUrl(props.article?.path ?? route.query.path, window.location.origin))
 const state = ref<'loading' | 'ready' | 'error'>('loading')
 
 watch(src, (url, _, onCleanup) => {
@@ -35,6 +38,15 @@ function checkFrame() {
   if (!document?.body?.hasAttribute('data-apos-generated')) state.value = 'error'
 }
 
+function ready() {
+  state.value = 'ready'
+  if (!props.article) return
+  const context = frame.value?.contentWindow?.apos?.adminBar?.context
+  if (context?.aposDocId === props.article.id && context.aposLocale) {
+    emit('locale', context.aposLocale.split(':')[0])
+  }
+}
+
 function returnToList(event: Event) {
   const previous = router.options.history.state.back
   if (typeof previous === 'string') {
@@ -44,8 +56,8 @@ function returnToList(event: Event) {
       return
     }
   }
-  const article = 'detail' in event && event.detail === 'hkr-article'
-  void router.replace({ name: article ? 'articles' : 'pages' })
+  const article = props.article || ('detail' in event && event.detail === 'hkr-article')
+  void router.replace(article ? { name: 'articles', query: { ...route.query, aposLocale: undefined, path: undefined } } : { name: 'pages' })
 }
 
 async function leave() {
@@ -84,7 +96,7 @@ onBeforeRouteUpdate((to, from) => to.query.path === from.query.path || leave())
         :class="state === 'ready' ? 'vfade-enter-to' : 'invisible vfade-enter-from'"
         style="transition-property: opacity, transform"
         @load="checkFrame"
-        @carta-editor-ready="state = 'ready'"
+        @carta-editor-ready="ready"
         @carta-editor-error="state = 'error'"
         @carta-editor-back="returnToList"
       />

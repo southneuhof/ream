@@ -236,15 +236,15 @@ function moveInline(index: number, direction: -1 | 1): void {
         </div>
         <div class="col-span-12 flex justify-end gap-1">
           <Button v-if="reorderable" type="button" kind="icon" variant="standard" ariaLabel="Move row up" :disabled="locked || index === 0" @click="moveInline(index, -1)"
-            ><Icon name="arrow-up"
-          /></Button>
+            ><template #icon><Icon name="arrow-up" aria-hidden="true" /></template>
+          </Button>
           <Button v-if="reorderable" type="button" kind="icon" variant="standard" ariaLabel="Move row down" :disabled="locked || index === modelValue.length - 1" @click="moveInline(index, 1)"
-            ><Icon name="arrow-down"
-          /></Button>
-          <Button type="button" kind="icon" variant="standard" ariaLabel="Delete row" :disabled="locked" @click="removeInline(index)"><Icon name="delete-bin" /></Button>
+            ><template #icon><Icon name="arrow-down" aria-hidden="true" /></template>
+          </Button>
+          <Button type="button" kind="icon" variant="standard" ariaLabel="Delete row" :disabled="locked" @click="removeInline(index)"><template #icon><Icon name="delete-bin" aria-hidden="true" /></template></Button>
         </div>
       </article>
-      <Button v-bind="{ id: addId }" type="button" variant="outlined" :disabled="locked" @click="addInline"><Icon name="add" />{{ addLabel ?? 'Tambah baris' }}</Button>
+      <Button v-bind="{ id: addId }" type="button" variant="outlined" :disabled="locked" @click="addInline"><template #icon><Icon name="add" aria-hidden="true" /></template>{{ addLabel ?? 'Tambah baris' }}</Button>
     </div>
   </BaseInput>
   <BaseInput v-else-if="props.mode !== 'inline'" v-bind="baseInputProps" :label="''" v-slot="{ controlBindings }">

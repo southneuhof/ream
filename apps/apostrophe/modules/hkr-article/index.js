@@ -4,7 +4,7 @@ import { may } from '../../lib/policy.js'
 export const articleRichTextOptions = {
   toolbar: [
     'styles', 'bold', 'italic', 'underline', 'bulletList', 'orderedList',
-    'link', 'blockquote', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify',
+    'link', 'image', 'blockquote', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify',
   ],
   styles: [
     { tag: 'p', label: 'Paragraph' },

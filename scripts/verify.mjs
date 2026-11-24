@@ -165,7 +165,8 @@ async function main() {
       assert.equal((await seed.done).code, 0, 'The HKR fixture seed failed. See ' + name + '.log.')
     }
   }
-  const cms = start('apostrophe', ['app.js'], backend)
+  // Simulate a shared .env carrying the base URL of another local instance.
+  const cms = start('apostrophe', ['app.js'], backend, { APOS_BASE_URL: origin.cms })
   await waitForHttp(cms, origin.cms + '/api/v1/carta/session')
   const site = start('astro', ['dist/server/entry.mjs'], join(root, 'apps/site'), { HOST: 'localhost', PORT: new URL(origin.site).port })
   await waitForHttp(site, origin.site)

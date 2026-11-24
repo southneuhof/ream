@@ -1,8 +1,10 @@
 ---
 import AposArea from '@apostrophecms/apostrophe-astro/components/AposArea.astro'
-import { formatDate, type ArticleSummary } from './published-media'
+import { formatDate } from './format-date'
+import type { ArticleSummary } from './published-media'
+import './article-editor.css'
 
-const { piece }: { piece: ArticleSummary & { body: unknown } } = Astro.props.aposData
+const { piece }: { piece: ArticleSummary & { body: unknown; aposMode?: string } } = Astro.props.aposData
 const { languageTag } = Astro.locals.cartaLocale!
 const english = languageTag.startsWith('en')
 const share = english ? 'Share on' : 'Bagikan di'
@@ -17,19 +19,18 @@ const shareLinks = [
   { label: share + ' WhatsApp', icon: 'ri-whatsapp-fill', url: 'https://wa.me/?text=' + title + '%20' + articleUrl },
 ]
 ---
-<article class="hkr-article-detail flex flex-col w-full min-h-screen h-full lg:mt-[88px] text-on-surface">
-  <div class="flex items-center justify-center w-full bg-center bg-cover py-6 lg:py-12" style="margin-top: var(--topbarHeight, 0px)">
-    <div class="flex flex-col gap-16 max-w-screen-xl px-12 w-full justify-center pt-8 lg:pt-0">
-      <div class="flex flex-col items-center justify-center gap-8">
+<article class="hkr-article-detail flex flex-col w-full min-h-screen h-full lg:mt-[88px] text-on-surface" data-article-mode={piece.aposMode}>
+  <div class="hkr-article-detail__viewport flex items-center justify-center w-full bg-center bg-cover py-6 lg:py-12">
+    <div class="hkr-article-detail__layout flex flex-col gap-16 max-w-screen-xl px-12 w-full justify-center pt-8 lg:pt-0">
+      <div class="hkr-article-detail__content flex flex-col items-center justify-center gap-8">
         <header class:list={['flex flex-col gap-4 max-w-[680px]', !piece.excerpt && 'pb-4']}>
           <p class="text-sm"><time datetime={piece.publishedOn}>{date}</time>{categories.length > 0 && ` • ${categories.join(', ')}`}</p>
           <h1 class="text-2xl lg:text-3xl font-semibold font-title">{piece.title}</h1>
           {piece.excerpt && <p class="text-muted">{piece.excerpt}</p>}
         </header>
-        {piece.thumbnail && <img src={piece.thumbnail} alt={piece.title} class="max-w-full outline outline-outline-variant" />}
-        <div class="hkr-article-detail__body rtf-content max-w-[60ch]">
+        {piece.thumbnail && <img src={piece.thumbnail} alt={piece.title} class="hkr-article-detail__cover max-w-full outline outline-outline-variant" />}
+        <div class="hkr-article-detail__body rtf-content w-full max-w-[60ch]">
           <AposArea area={piece.body} />
-          {piece.externalUrl && <a href={piece.externalUrl}>{english ? 'Read article' : 'Baca artikel'}</a>}
         </div>
         <nav class="flex gap-4 justify-end w-full max-w-[60ch]" aria-label={english ? 'Share article' : 'Bagikan artikel'}>
           {shareLinks.map(link => (
@@ -42,3 +43,21 @@ const shareLinks = [
     </div>
   </div>
 </article>
+
+<style>
+  .hkr-article-detail__viewport {
+    margin-top: var(--topbarHeight, 0px);
+  }
+
+  :global(.carta-embedded-editor) .hkr-article-detail {
+    margin-top: 0;
+  }
+
+  :global(.carta-embedded-editor) .hkr-article-detail__viewport {
+    margin-top: 0;
+  }
+
+  :global(.carta-embedded-editor .hkr-site:has(.hkr-article-detail) > :is(.hkr-desktop, .hkr-mobile, footer, .hkr-contact-fab)) {
+    display: none;
+  }
+</style>

@@ -290,6 +290,26 @@ async function captureProof() {
   console.log(`Captured ${entries.length} public pages, one article, and ${listing.length} article cards.`);
 }
 
+async function captureArticleBodies() {
+  const fixture = JSON.parse(await readFile(new URL('../apps/apostrophe/hkr/content.json', import.meta.url), 'utf8'));
+  const highlights = Object.values(fixture.pages).flatMap(page => page.sections)
+    .filter(section => section.type === 'article-highlights').flatMap(section => section.data?.article ?? []);
+  const slugs = [...new Set([...fixture.listing, ...highlights].map(article => article.slug).filter(Boolean))].sort();
+  const bodies = {};
+  for (let offset = 0; offset < slugs.length; offset += 6) {
+    await Promise.all(slugs.slice(offset, offset + 6).map(async slug => {
+      const path = '/article/' + encodeURIComponent(slug);
+      const data = await pageData(path, 'id', true);
+      const content = data?.article?.content;
+      if (data?.article?.slug === slug && typeof content === 'string' && content.trim()) bodies[slug] = sanitizeContent(content);
+      else console.warn('No original article body at', path);
+    }));
+  }
+  const sorted = Object.fromEntries(slugs.filter(slug => bodies[slug]).map(slug => [slug, bodies[slug]]));
+  await saveFixture('../apps/apostrophe/hkr/article-bodies.json', await localizeMedia(sorted));
+  console.log(`Captured ${Object.keys(sorted).length} of ${slugs.length} article bodies.`);
+}
+
 function menuPaths(menu, parent = '', visible = true) {
   return menu.flatMap(item => {
     const path = parent + '/' + item.slug;
@@ -422,5 +442,6 @@ async function captureWebsite() {
   await saveFixture('../apps/apostrophe/hkr/website-pages.json', content);
 }
 
-if (website) await captureWebsite();
+if (process.argv.includes('--article-bodies')) await captureArticleBodies();
+else if (website) await captureWebsite();
 else await captureProof();

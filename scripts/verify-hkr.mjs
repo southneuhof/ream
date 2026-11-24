@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { verifyArticleLocalization } from './verify-hkr-article-localization.mjs'
 import { verifyLocalizedMasters } from './verify-hkr-masters.mjs'
-import { editorFrameSelector, openEditorInAdmin } from './localize-in-editor.mjs'
+import { editorFrame, editorFrameSelector, openEditorInAdmin } from './localize-in-editor.mjs'
 
 const snapshotUrl = new URL('../apps/apostrophe/hkr/content.json', import.meta.url)
 const story = 'Article text saved and published by the HKR browser verification.'
@@ -410,23 +410,135 @@ async function verifyPageEditor(browser, origin, adminUrl, output, publisher) {
   }
 }
 
+async function switchArticleVersion(frame, version) {
+  await frame.getByRole('button', { name: /^Publication status:/ }).click()
+  await frame.getByRole('dialog', { name: 'Publication status' }).getByText(version, { exact: true }).click()
+  const article = frame.locator(`.hkr-article-detail[data-article-mode="${version.toLowerCase()}"]`)
+  await article.waitFor()
+  const body = article.locator('.hkr-article-detail__body')
+  if (version === 'Draft') await body.evaluate(element => element.scrollIntoView({ block: 'center' }))
+  const editable = article.locator('[data-apos-area-editable]')
+  await editable.waitFor({ state: version === 'Draft' ? 'attached' : 'detached' })
+  return body
+}
+
+async function articleLayout(article) {
+  await article.locator('.hkr-article-detail__cover').evaluate(image => image.decode())
+  return article.evaluate(async element => {
+    await document.fonts.ready
+    const top = element.querySelector('header').getBoundingClientRect().top
+    const regions = ['header', '.hkr-article-detail__cover', '.hkr-article-detail__body p', 'nav']
+    return regions.map(selector => {
+      const { left, top: y, width, height } = element.querySelector(selector).getBoundingClientRect()
+      return [left, y - top, width, height].map(Math.round)
+    })
+  })
+}
+
 async function verifyArticleEditor(browser, origin, adminUrl, output, publisher, article) {
   const context = await browser.newContext({ storageState: await publisher.storageState() })
   try {
     const tab = await context.newPage()
     tab.setDefaultTimeout(15_000)
+    await tab.setViewportSize({ width: 1440, height: 940 })
     const publicUrl = origin.site + article.path
-    const draftUrl = publicUrl + '?aposMode=draft&cartaEdit=1'
-    await tab.goto(adminUrl + '/masters/articles', { waitUntil: 'domcontentloaded' })
+    const draftUrl = publicUrl + '?aposMode=draft'
+    await tab.goto(adminUrl + '/pages', { waitUntil: 'domcontentloaded' })
+    const sidebar = tab.getByRole('navigation', { name: 'Main navigation' })
+    await sidebar.getByRole('button', { name: 'Editorial', exact: true }).waitFor()
+    const editorial = sidebar.locator('#sidebar-group-editorial')
+    await editorial.getByRole('link', { name: 'Article Categories', exact: true }).click()
+    await tab.waitForURL(adminUrl + '/editorial/article-categories')
+    await tab.getByRole('heading', { name: 'Article Categories', exact: true }).waitFor()
+    assert.deepEqual(await editorial.getByRole('link').allTextContents(), ['Articles', 'Article Categories'])
+    assert.deepEqual(await sidebar.locator('#sidebar-group-masters').getByRole('link').allTextContents(), ['Projects', 'Business Categories'])
+    await tab.getByRole('main').getByText('Create', { exact: true }).click()
+    await tab.waitForURL(adminUrl + '/editorial/article-categories/new')
+    await tab.getByRole('heading', { name: 'Create article category' }).waitFor()
+    await editorial.getByRole('link', { name: 'Articles', exact: true }).click()
+    await tab.waitForURL(adminUrl + '/editorial/articles')
+    await tab.getByRole('heading', { name: 'Articles', exact: true }).waitFor()
+    await tab.getByRole('navigation', { name: 'Breadcrumb' }).getByText('Editorial', { exact: true }).waitFor()
+    const cards = tab.locator('main article')
+    await cards.first().getByRole('link').waitFor()
+    await cards.locator('img').evaluateAll(images => Promise.allSettled(images.map(image => image.decode())))
+    const cover = await cards.locator('img').first().boundingBox()
+    assert(cover && Math.abs(cover.width - cover.height) < 1, 'Grid covers are square')
+    await tab.screenshot({ path: join(output, 'editorial-grid.png'), animations: 'disabled' })
+    await tab.setViewportSize({ width: 390, height: 844 })
+    await tab.mouse.move(0, 0)
+    await tab.screenshot({ path: join(output, 'editorial-grid-mobile.png'), animations: 'disabled' })
+    await tab.setViewportSize({ width: 1440, height: 940 })
+    const imported = cards.getByRole('link', { name: /Rasa Merdeka di Setiap Gigitan/ })
+    const gridUrl = tab.url()
+    await imported.click()
+    const importedPath = '/article/-rasa-merdeka-di-setiap-gigitan-'
+    const importedFrame = await editorFrame(tab, importedPath)
+    const importedBody = importedFrame.locator('.hkr-article-detail__body')
+    await importedBody.evaluate(element => element.scrollIntoView({ block: 'center' }))
+    const importedParagraphs = importedBody.locator('[data-apos-area-editable] p')
+    await importedParagraphs.first().waitFor()
+    const importedText = (await importedParagraphs.allTextContents()).join('').trim()
+    assert(importedText.length > 100, 'The original article text was restored')
+    const viewport = await importedFrame.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    const publicArticle = await browser.newPage({ viewport })
+    let publicLayout
+    try {
+      await publicArticle.goto(origin.site + importedPath)
+      publicLayout = await articleLayout(publicArticle.locator('.hkr-article-detail'))
+    } finally {
+      await publicArticle.close()
+    }
+    const importedArticle = importedFrame.locator('.hkr-article-detail')
+    assert.deepEqual(await articleLayout(importedArticle), publicLayout, 'Draft uses the public article layout')
+    const liveBody = await switchArticleVersion(importedFrame, 'Published')
+    assert.deepEqual(await articleLayout(importedArticle), publicLayout, 'Published preview uses the public article layout')
+    assert.equal((await liveBody.locator('p').allTextContents()).join('').trim(), importedText)
+    assert.equal(await importedFrame.getByRole('link', { name: 'Baca artikel', exact: true }).count(), 0)
+    await importedFrame.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
+    await tab.waitForURL(gridUrl)
+    const firstCardTitle = await cards.first().getByRole('link').innerText()
+    await tab.getByRole('button', { name: 'Next page', exact: true }).click()
+    await tab.waitForURL(url => [...url.searchParams].some(([key, value]) => key.endsWith('.page') && value === '2'))
+    await cards.first().getByRole('link').waitFor()
+    assert.notEqual(await cards.first().getByRole('link').innerText(), firstCardTitle)
+    await tab.getByRole('button', { name: 'Previous page', exact: true }).click()
+    await cards.first().getByRole('link', { name: firstCardTitle, exact: true }).waitFor()
     await tab.getByPlaceholder('Search...').fill(article.title)
-    const row = tab.getByRole('row').filter({ has: tab.getByText(article.title, { exact: true }) })
-    const open = row.getByRole('link', { name: 'Open Editor' })
+    await tab.waitForURL(url => [...url.searchParams].some(([key, value]) => key.endsWith('.search') && value === article.title))
+    const open = cards.getByRole('link', { name: article.title, exact: true })
     await open.waitFor()
+    const card = cards.filter({ has: tab.getByRole('link', { name: article.title, exact: true }) })
+    await card.locator('img').hover({ force: true })
+    assert.equal(await card.getByRole('button', { name: 'Preview image' }).count(), 0)
+    const layout = await open.evaluate(link => {
+      const { paddingLeft } = getComputedStyle(link.closest('h2').parentElement)
+      const { transitionProperty, transitionDuration } = getComputedStyle(link, '::after')
+      return { paddingLeft, transitionProperty, transitionDuration }
+    })
+    assert(parseFloat(layout.paddingLeft) > 0, 'Card copy has horizontal padding')
+    assert.equal(layout.transitionProperty, 'background-color')
+    assert(parseFloat(layout.transitionDuration) > 0)
+    await tab.keyboard.press('Tab')
+    await open.focus()
+    assert.equal(await open.evaluate(el => getComputedStyle(el, '::after').outlineStyle), 'solid')
+    await tab.mouse.move(0, 0)
     const listUrl = tab.url()
-    const frame = await openEditorInAdmin(tab, open, adminUrl, article.path)
+    const imageBounds = await card.locator('img').boundingBox()
+    assert(imageBounds)
+    await tab.mouse.click(imageBounds.x + imageBounds.width / 2, imageBounds.y + imageBounds.height / 2)
+    await tab.waitForURL(url => url.pathname.startsWith('/admin/editorial/articles/'))
+    const frame = await editorFrame(tab, article.path)
+    const editorBounds = await tab.locator(editorFrameSelector).boundingBox()
+    assert(editorBounds && editorBounds.height > 400, 'The Editor fills the content pane')
     assert.deepEqual(await frame.evaluate(() =>
       window.apos.adminBar.items.flatMap(item => (item.items || [item]).map(entry => entry.action))),
     ['@apostrophecms/login-logout'])
+    await frame.getByRole('heading', { level: 1, name: article.title, exact: true }).waitFor()
+    await frame.locator('.hkr-article-detail img').first().evaluate(image => image.decode())
+    const areaContent = frame.locator('.hkr-article-detail__body')
+    await areaContent.evaluate(area => area.scrollIntoView({ block: 'center' }))
+    await areaContent.getByText(/Cluster Cemara hadir/).waitFor()
     const nativeArea = frame.locator('.hkr-article-detail__body [data-apos-area-editable]')
     await nativeArea.waitFor({ state: 'attached' })
     await nativeArea.evaluate(area => area.scrollIntoView({ block: 'center' }))
@@ -442,6 +554,17 @@ async function verifyArticleEditor(browser, origin, adminUrl, output, publisher,
     const draft = await (await context.request.get(draftUrl)).text()
     assert(draft.includes(story), 'The saved draft contains the change')
     assert(!(await (await fetch(publicUrl)).text()).includes(story), 'The anonymous route excludes unpublished edits')
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const publishedBody = await switchArticleVersion(frame, 'Published')
+      await publishedBody.getByText(/Cluster Cemara hadir/).waitFor()
+      assert(!(await publishedBody.innerText()).includes(story))
+      assert.equal(await publishedBody.getByRole('button', { name: 'Add Content', exact: true }).count(), 0)
+      if (cycle === 0) await tab.screenshot({ path: join(output, 'editorial-preview.png'), animations: 'disabled' })
+      const draftBody = await switchArticleVersion(frame, 'Draft')
+      await draftBody.getByText(story, { exact: false }).waitFor()
+      const insertion = draftBody.locator('.apos-area-widget-controls--add--bottom').getByRole('button', { name: 'Add Content', exact: true }).last()
+      await insertion.waitFor()
+    }
     await tab.screenshot({ path: join(output, 'native-article-editor.png'), animations: 'disabled' })
     const publication = tab.waitForResponse(r => r.ok() && r.url().includes('/api/v1/hkr-article/') && r.url().includes('/publish'))
     await frame.getByRole('button', { name: 'Update', exact: true }).click()
@@ -451,6 +574,7 @@ async function verifyArticleEditor(browser, origin, adminUrl, output, publisher,
     await tab.goBack()
     await tab.waitForURL(listUrl)
     await tab.locator(editorFrameSelector).waitFor({ state: 'detached' })
+    await open.waitFor()
   } finally {
     await context.close()
   }
@@ -509,11 +633,46 @@ async function verifyMasterCrud(browser, origin, adminUrl, publisher) {
     assert.equal(articleCategory.status(), 201, await articleCategory.text())
     const categoryId = (await articleCategory.json()).id
     const input = { title: 'Verification article', publishedOn: '2026-11-18', categoryIds: [categoryId] }
-    const draft = await context.request.post(cms + '/articles', { data: input })
+    await tab.goto(adminUrl + '/editorial/articles')
+    await tab.getByRole('main').getByText('Create', { exact: true }).click()
+    await tab.getByRole('heading', { name: 'Create article', exact: true }).waitFor()
+    await tab.getByRole('textbox', { name: /^Title\b/ }).fill(input.title)
+    await tab.getByRole('textbox', { name: /^Display date\b/ }).fill(input.publishedOn)
+    await tab.getByText('Pilih', { exact: true }).click()
+    await tab.getByText('Verification article category', { exact: true }).click()
+    await tab.keyboard.press('Escape')
+    const draftResponse = tab.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/carta/masters/articles')
+    await tab.locator('main form button[type="submit"]').click()
+    const draft = await draftResponse
     assert.equal(draft.status(), 201, await draft.text())
     const article = await draft.json()
     assert.equal(article.published, false)
     assert.deepEqual(article.categoryIds, [categoryId])
+    await tab.waitForURL(adminUrl + '/editorial/articles/' + article.id)
+    const frame = await editorFrame(tab, article.urlPath)
+    await frame.getByRole('heading', { name: input.title, exact: true }).waitFor()
+    const emptyBody = frame.locator('.hkr-article-detail__body')
+    await emptyBody.getByRole('button', { name: 'Add Content', exact: true }).click()
+    await emptyBody.getByRole('button', { name: 'Rich Text', exact: true }).click()
+    const editor = emptyBody.locator('[contenteditable="true"]').first()
+    const paragraph = 'First paragraph added through the article editor.'
+    const contentSaved = tab.waitForEvent('response', {
+      predicate: response => response.ok() && response.request().method() === 'PATCH' &&
+        response.request().postData()?.includes(paragraph),
+    })
+    await editor.fill(paragraph)
+    await contentSaved
+    await frame.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
+    await tab.waitForURL(adminUrl + '/editorial/articles')
+    const oldEditPath = `/masters/articles/${article.id}/edit?aposLocale=en#details`
+    await tab.goto(adminUrl + oldEditPath)
+    await tab.waitForURL(adminUrl + oldEditPath.replace('/masters/', '/editorial/').replace('/edit?', '?'))
+    const legacyFrame = await editorFrame(tab, article.urlPath)
+    await legacyFrame.getByRole('heading', { name: input.title, exact: true }).waitFor()
+    assert.equal(new URL(tab.url()).searchParams.get('aposLocale'), 'en')
+    assert.equal(new URL(tab.url()).hash, '#details')
+    await legacyFrame.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
+    await tab.locator(editorFrameSelector).waitFor({ state: 'detached' })
     const articlePath = cms + '/articles/' + article.id
     const metadata = await context.request.put(articlePath, { data: { ...input, excerpt: 'Updated in Carta.' } })
     assert.equal(metadata.status(), 200, await metadata.text())

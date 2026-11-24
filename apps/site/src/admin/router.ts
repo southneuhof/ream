@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { adminPath } from '@carta/contracts'
 import Login from './views/Login.vue'
 import Pages from './views/Pages.vue'
@@ -22,7 +22,7 @@ export const router = createRouter({
       component: AuthenticatedLayout,
       children: [
         { path: '', redirect: { name: 'pages' } },
-        { path: 'editor', name: 'editor', component: () => import('./views/Editor.vue'), meta: { permission: 'pages.edit' } },
+        { path: 'editor', name: 'editor', component: () => import('./views/Editor.vue'), meta: { permission: 'pages.edit', editorPane: true } },
         { path: 'pages', name: 'pages', component: Pages, meta: { permission: 'pages.read' } },
         { path: 'pages/:id/edit', name: 'page-edit', component: Record, props: true, meta: { permission: 'pages.manage' } },
         { path: 'dashboard', redirect: dashboardReports.search.to },
@@ -30,12 +30,25 @@ export const router = createRouter({
         { path: 'dashboard/acquisition', name: dashboardReports.acquisition.to.name, component: () => import('./views/analytics/Acquisition.vue'), meta: { permission: dashboardReports.acquisition.permission } },
         { path: 'analytics/search', redirect: dashboardReports.search.to },
         { path: 'analytics/acquisition', redirect: dashboardReports.acquisition.to },
-        ...masterEntries.flatMap(({ kind }) => [
-          { path: 'masters/' + kind, name: kind, component: () => import('./views/Masters.vue'), props: { kind }, meta: { permission: masterPermission } },
-          { path: 'masters/' + kind + '/new', name: kind + '-new', component: () => import('./views/MasterForm.vue'), props: { kind }, meta: { permission: masterPermission } },
-          { path: 'masters/' + kind + '/:id/edit', name: kind + '-edit', component: () => import('./views/MasterForm.vue'),
-            props: (route: { params: Record<string, unknown> }) => ({ kind, id: route.params.id }), meta: { permission: masterPermission } },
-        ]),
+        { path: 'editorial', redirect: { name: 'articles' } },
+        { path: 'editorial/articles/:id', name: 'articles-detail', component: () => import('./views/ArticleEditor.vue'),
+          props: true, meta: { permission: masterPermission, editorPane: true } },
+        ...masterEntries.flatMap<RouteRecordRaw>(({ kind, section }) => {
+          const path = `${section}/${kind}`
+          const routes = [
+            { path, name: kind, component: kind === 'articles' ? () => import('./views/Articles.vue') : () => import('./views/Masters.vue'),
+              props: kind === 'articles' ? false : { kind }, meta: { permission: masterPermission } },
+            { path: `${path}/new`, name: kind + '-new', component: () => import('./views/MasterForm.vue'), props: { kind }, meta: { permission: masterPermission } },
+            kind === 'articles'
+              ? { path: `${path}/:id/edit`, name: 'articles-edit', redirect: { name: 'articles-detail' } }
+              : { path: `${path}/:id/edit`, name: kind + '-edit', component: () => import('./views/MasterForm.vue'),
+                props: route => ({ kind, id: route.params.id }), meta: { permission: masterPermission } },
+          ] satisfies RouteRecordRaw[]
+          if (section === 'masters') return routes
+          return [...routes, ...routes.map(({ path, name }) => ({
+            path: path.replace(/^editorial\//, 'masters/'), redirect: { name },
+          }))]
+        }),
         { path: 'accounts', name: 'accounts', component: () => import('./views/Accounts.vue'), meta: { permission: 'accounts.manage' } },
         { path: 'accounts/new', name: 'account-new', component: () => import('./views/AccountForm.vue'), meta: { permission: 'accounts.manage' } },
         { path: 'accounts/:id/edit', name: 'account-edit', component: () => import('./views/AccountForm.vue'), props: true, meta: { permission: 'accounts.manage' } },

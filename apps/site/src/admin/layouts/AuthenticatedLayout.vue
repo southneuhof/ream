@@ -25,7 +25,7 @@ import Logo from '@/assets/corporate/common/Logo.vue'
       >
         <AppRouterView>
           <template #after="{ route }">
-            <div v-if="route.name !== 'editor'" aria-hidden="true" class="h-[var(--mobile-navigation-clearance)] shrink-0 lg:hidden" />
+            <div v-if="!route.meta.editorPane" aria-hidden="true" class="h-[var(--mobile-navigation-clearance)] shrink-0 lg:hidden" />
           </template>
         </AppRouterView>
       </main>
