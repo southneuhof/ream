@@ -55,6 +55,8 @@ const dates = computed(() => {
       <span v-if="source.timezone">{{ source.timezone }}</span>
       <span v-if="coverage">{{ coverage.imported }} of {{ coverage.days }} selected dates imported</span>
     </p>
+    <p v-if="source.projectDimension === 'unavailable'" class="mt-1 text-xs text-warning">Google could not refresh the requested-project breakdown. Previously imported project counts may be out of date.</p>
+    <p v-else-if="source.projectDimension === 'unsupported'" class="mt-1 text-xs text-warning">The configured GA4 property does not support the requested-project breakdown.</p>
     <p v-if="source.limited" class="mt-1 text-xs text-warning">The provider limited the data in this report.</p>
   </div>
 </template>
