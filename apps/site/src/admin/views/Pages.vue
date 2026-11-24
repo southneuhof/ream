@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 import { ListView } from '@southneuhof/loom'
 import Button from '@southneuhof/loom/components/base/Button.vue'
+import Icon from '@southneuhof/loom/components/base/Icon.vue'
 import Switch from '@southneuhof/loom/components/inputs/Switch.vue'
 import { useTablePreferences } from '@southneuhof/loom/components/core/useTablePreferences'
 import EditorLink from '../components/EditorLink.vue'
@@ -64,6 +66,16 @@ function setColumnVisible(key: string, visible: boolean) {
     </template>
     <template #row-actions="{ record }">
       <PageCreateDialog v-if="allows('pages.manage')" :key="JSON.stringify([locale.name, record.id])" :parent="record" :locale="locale" />
+      <RouterLink
+        v-if="record.published && allows('analytics.search.read')"
+        v-slot="{ href, navigate }"
+        :to="{ name: 'analytics-search', query: { pageId: record.id, locale: record.locale.name } }"
+        custom
+      >
+        <Button :href="href" kind="icon" variant="standard" aria-label="View analytics" title="View analytics" @click.stop="navigate">
+          <template #icon><Icon name="line-chart" size="base" /></template>
+        </Button>
+      </RouterLink>
     </template>
   </ListView>
 </template>

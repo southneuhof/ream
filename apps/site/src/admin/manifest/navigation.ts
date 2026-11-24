@@ -8,6 +8,10 @@ export const navigation = defineNavigation([
   { kind: 'module', name: 'masters', title: 'Masters', icon: 'folder', routes: masterEntries.map(({ kind, title }) => ({
     to: { name: kind }, permission: masterPermission, title, icon: 'folder',
   })) },
+  { kind: 'module', name: 'analytics', title: 'Analytics', icon: 'bar-chart', routes: [
+    { to: { name: 'analytics-search' }, permission: 'analytics.search.read', title: 'Search Performance', icon: 'line-chart' },
+    { to: { name: 'analytics-acquisition' }, permission: 'analytics.acquisition.read', title: 'Acquisition & Conversions', icon: 'pie-chart' },
+  ] },
   { kind: 'module', name: 'settings', title: 'Settings', icon: 'settings', routes: [
     { to: { name: 'accounts' }, permission: 'accounts.manage', title: 'Accounts', icon: 'folder' },
     { to: { name: 'roles' }, permission: 'accounts.manage', title: 'Roles', icon: 'folder' },
