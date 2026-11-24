@@ -1,0 +1,1906 @@
+diff --git a/packages/workshop-backend/__tests__/ai-models.test.ts b/packages/workshop-backend/__tests__/ai-models.test.ts
+index cb3f0a4..4f9520f 100644
+--- a/packages/workshop-backend/__tests__/ai-models.test.ts
++++ b/packages/workshop-backend/__tests__/ai-models.test.ts
+@@ -13,7 +13,8 @@ import { serializeAdminConfig } from "../src/admin-config.js";
+ import { DEFAULT_ADMIN_CONFIG, type AdminConfig } from "../src/storage-schema/admin-settings-storage.js";
+ import { zeroUsage } from "../src/ai-invoke.js";
+ import {
+-  DecisionModelGatekeeper, gatewayBuiltInReasoning, gatewayReasoningLevels, getDecisionModel,
++  DecisionModelGatekeeper, discoverOllamaReasoning, gatewayBuiltInReasoning, gatewayReasoningLevels,
++  getDecisionModel,
+   getModel, isRuntimeModel, LanguageModelGatekeeper, type ModelHandle,
+ } from "../src/ai-models.js";
+ 
+@@ -577,6 +578,94 @@ describe("getModel AI Gateway binding transport", () => {
+ 
+ });
+ 
++describe("interactive reasoning overrides", () => {
++  beforeEach(() => {
++    capturedRequests.length = 0;
++  });
++
++  const direct = env({CF_AI_GATEWAY: undefined});
++  const proxy: AiModelConfig = {
++    provider: "ollama", model: "custom-model", apiToken: "", apiUrl: "https://proxy.example/v1",
++    reasoningCapability: {kind: "level", levels: ["low", "xhigh"]},
++  };
++
++  it("keeps the default Ollama-compatible request when no effort was selected", async () => {
++    const request = await captureRequest(getModel(direct, proxy, INITIATOR));
++    expect(JSON.parse(request.body)).not.toHaveProperty("reasoning_effort");
++  });
++
++  it("sends the declared exact effort through an Ollama-compatible proxy", async () => {
++    const request = await captureRequest(getModel(direct, proxy, INITIATOR, {
++      reasoning: {kind: "level", level: "xhigh"},
++    }));
++    expect(JSON.parse(request.body)).toMatchObject({reasoning_effort: "xhigh"});
++  });
++
++  it.each([[true, "medium"], [false, "none"]] as const)(
++      "maps native Ollama thinking %s to %s over Chat Completions", async (enabled, effort) => {
++    const ollama = {...proxy, apiUrl: "http://localhost:11434",
++      reasoningCapability: {kind: "toggle"} as const};
++    const request = await captureRequest(getModel(direct, ollama, INITIATOR, {
++      reasoning: {kind: "toggle", enabled},
++    }));
++    expect(JSON.parse(request.body)).toMatchObject({reasoning_effort: effort});
++  });
++
++  it.each(["direct", "platform gateway", "user gateway"] as const)(
++      "sends the chosen OpenAI Responses effort over the %s route", async route => {
++    const config: AiModelConfig = {
++      provider: "openai", model: "gpt-6-sol", apiToken: "sk-test-token", reasoning: "low",
++    };
++    const handle = getModel(route === "platform gateway" ? env() : direct, config, INITIATOR, {
++      reasoning: {kind: "level", level: "high"},
++      ...(route === "user gateway" && {userGateway: {accountId: "user", apiKey: "token"}}),
++    });
++    const request = await captureRequest(handle);
++    expect(JSON.parse(request.body).input)
++        .toContainEqual({type: "configuration_update", reasoning: {effort: "high"}});
++  });
++});
++
++describe("Ollama reasoning discovery", () => {
++  const config: AiModelConfig = {
++    provider: "ollama", model: "reasoning-model", apiToken: "test-token",
++    apiUrl: "https://ollama.example/instance/v1",
++    extraHeaders: {"X-Proxy-Key": "proxy-token"},
++  };
++
++  it.each([
++    [["high", "low", "medium"], {kind: "level", levels: ["low", "medium", "high"]}],
++    [[true, false], {kind: "toggle"}],
++    [[true], null],
++  ] as const)("publishes supported controls for metadata %j", async (values, expected) => {
++    const request = vi.fn<typeof fetch>().mockImplementation(async () =>
++        Response.json({thinking: {values}}));
++    const response = await discoverOllamaReasoning(config, request);
++    expect(request).toHaveBeenCalledOnce();
++    const [url, init] = request.mock.calls[0];
++    expect(String(url)).toBe("https://ollama.example/instance/api/show");
++    expect(init).toMatchObject({method: "POST", redirect: "manual"});
++    const sent = new Request(url, init);
++    expect(sent.headers.get("authorization")).toBe("Bearer test-token");
++    expect(sent.headers.get("x-proxy-key")).toBe("proxy-token");
++    expect(await sent.json()).toEqual({model: "reasoning-model"});
++    expect(response).toEqual(expected);
++  });
++
++  it("does not follow a redirect to another endpoint", async () => {
++    const request = vi.fn<typeof fetch>().mockResolvedValue(
++        Response.redirect("https://other.example/api/show", 307));
++    expect(await discoverOllamaReasoning(config, request)).toBeNull();
++    expect(request).toHaveBeenCalledOnce();
++  });
++
++  it("returns no capability for an oversized response", async () => {
++    const response = await discoverOllamaReasoning(config, async () =>
++        Response.json({thinking: {values: [true, false]}, large: "x".repeat(512 * 1024)}));
++    expect(response).toBeNull();
++  });
++});
++
+ describe("getModel direct routing (no gateway)", () => {
+   beforeEach(() => {
+     capturedRequests.length = 0;
+diff --git a/packages/workshop-backend/__tests__/durable-decision-resume.test.ts b/packages/workshop-backend/__tests__/durable-decision-resume.test.ts
+index 5e44ea2..a66807d 100644
+--- a/packages/workshop-backend/__tests__/durable-decision-resume.test.ts
++++ b/packages/workshop-backend/__tests__/durable-decision-resume.test.ts
+@@ -282,6 +282,25 @@ describe("decision handoff using the existing execution row", () => {
+     expect(requests()).toBe(2);
+   });
+ 
++  it("sends the selected reasoning after recovering an approved turn", async () => {
++    const requests = inference(), bodies = modelRequestBodies();
++    const s = await scenario("action");
++    await s.user.updateModel(MODEL.profile, {
++      ...MODEL.config, reasoningCapability: {kind: "level", levels: ["high"]},
++    });
++    await s.visit(async impl => {
++      const pending = impl.storage.activeAgents.get(CHAT)!;
++      impl.storage.activeAgents.put({...pending, reasoning: {kind: "level", level: "high"}});
++      decide(impl, "action");
++      await impl.ctx.storage.sync();
++    });
++
++    await reset(s.stub);
++    await s.visit(impl => impl.waitForAllAgentsToComplete());
++    expect(requests()).toBe(1);
++    expect(JSON.parse(bodies[0])).toMatchObject({thinking: {type: "enabled"}});
++  });
++
+   it("claims the row, note, busy state and alarm before model lookup; recovery needs no browser", async () => {
+     const requests = inference(), s = await scenario();
+     const gate = Promise.withResolvers<void>();
+diff --git a/packages/workshop-backend/__tests__/user-models.test.ts b/packages/workshop-backend/__tests__/user-models.test.ts
+index 706fe7c..de41c9b 100644
+--- a/packages/workshop-backend/__tests__/user-models.test.ts
++++ b/packages/workshop-backend/__tests__/user-models.test.ts
+@@ -130,6 +130,23 @@ describe("UserDurableObject model editing", () => {
+         { profile: PROFILE, config: { ...CONFIG, contextWindow: 200000 } });
+   });
+ 
++  it("publishes saved direct reasoning levels and accepts only advertised selections", async () => {
++    const { inDo } = await userWithModel();
++    await inDo(async user => {
++      await user.updateModel(PROFILE, {
++        ...CONFIG, reasoningCapability: {kind: "level", levels: ["xhigh", "low"]},
++      });
++      const capability = {kind: "level", levels: ["low", "xhigh"]};
++      expect((await user.getModelConfig(PROFILE.id)).config.reasoningCapability).toEqual(capability);
++      expect(await user.listModels()).toEqual([{...PROFILE, reasoning: capability}]);
++      const selected = {kind: "level", level: "xhigh"} as const;
++      expect((await user.getChatContext(PROFILE.id, selected)).reasoning).toEqual(selected);
++      expect((await user.getChatContext(PROFILE.id)).reasoning).toBeUndefined();
++      await expect(user.getChatContext(PROFILE.id, {kind: "level", level: "max"})).rejects.toThrow();
++      await expect(user.getChatContext(PROFILE.id, {kind: "toggle", enabled: true})).rejects.toThrow();
++    });
++  });
++
+   it("requires every secret when adding without a source", async () => {
+     const { user } = await userWithModel();
+     const clone = { type: "agent" as const, id: "clone", name: "Clone" };
+diff --git a/packages/workshop-backend/src/ai-models.ts b/packages/workshop-backend/src/ai-models.ts
+index 5f669ad..5e96369 100644
+--- a/packages/workshop-backend/src/ai-models.ts
++++ b/packages/workshop-backend/src/ai-models.ts
+@@ -1,5 +1,6 @@
+ import { DurableObject, RpcStub, RpcTarget } from "cloudflare:workers";
+ import { validateRpc } from "capnweb-validate";
++import { z } from "zod";
+ import type {
+   AnthropicMessagesCompat, Api, AssistantMessageEventStream, ClassifierApi, ClassifierContext,
+   ClassifierModel, ClassifierOptions, ClassifierResult, Context, FetchFunction, Message, Model,
+@@ -30,7 +31,8 @@ import { DecisionAnswer, DecisionModelBinding, DecisionRequest } from "./decisio
+ import DECISION_MODEL_BINDING_TYPES from "./decision-model-binding.txt";
+ import {
+   AiChatAuthorInfo, AiModelConfig, AiModelProvider, BuiltInReasoning, GatewayModelCapabilities,
+-  REASONING_LEVELS, ReasoningLevel, SUGGESTED_MODELS, WORKERS_AI_OUTPUT_LIMIT,
++  REASONING_LEVELS, ReasoningLevel, SUGGESTED_MODELS, WORKERS_AI_OUTPUT_LIMIT, modelKind,
++  type ReasoningCapability, type ReasoningSelection,
+ } from "@gadgets/workshop-shared/api";
+ import { traceChat } from "./agent-tracing.js";
+ import {
+@@ -74,6 +76,7 @@ type GatewayMetadataContext = {
+ type ModelRoutingOptions = {
+   sessionAffinity?: string;
+   userGateway?: UserGatewayRouting;
++  reasoning?: ReasoningSelection;
+   metadata?: GatewayMetadataContext;
+ };
+ 
+@@ -260,18 +263,24 @@ function gatewayCatalogModel(config: AiModelConfig): CatalogEntry | undefined {
+     // to "high" on Gemini, where pi takes no higher level. pi sends Workers AI no effort for an
+     // "off" that is not mapped, which leaves the model reasoning, so there it maps to "none",
+     // which is what the Workers AI models that stop reasoning are sent.
+-    entry.thinkingLevelMap = Object.fromEntries(REASONING_LEVELS.map(level => {
+-      let wire = like?.thinkingLevelMap?.[level];
+-      return [level, !reasoningLevels.includes(level) ? null :
+-          typeof wire === "string" ? wire :
+-          level === "off" && config.provider === "cloudflare" ? "none" :
+-          level !== "xhigh" && level !== "max" ? undefined :
+-          config.provider === "google" ? "high" : level];
+-    }));
++    entry.thinkingLevelMap = declaredLevelMap(config.provider, reasoningLevels, like?.thinkingLevelMap);
+   }
+   return entry;
+ }
+ 
++function declaredLevelMap(
++    provider: AiModelProvider, levels: readonly ReasoningLevel[],
++    catalogMap?: Model<Api>["thinkingLevelMap"]): Model<Api>["thinkingLevelMap"] {
++  return Object.fromEntries(REASONING_LEVELS.map(level => {
++    let wire = catalogMap?.[level];
++    return [level, !levels.includes(level) ? null :
++        typeof wire === "string" ? wire :
++        level === "off" && (provider === "cloudflare" || provider === "ollama") ? "none" :
++        level !== "xhigh" && level !== "max" ? undefined :
++        provider === "google" ? "high" : level];
++  }));
++}
++
+ // Token limits for a synthesized model. The model config's own overrides come first, then
+ // SUGGESTED_MODELS (compaction budgets in agent-compaction.ts are computed from the same two); pi's
+ // catalog fills gaps for models we don't list, and unknown models get conservative defaults.
+@@ -419,6 +428,28 @@ export function gatewayReasoningLevels(
+   return model?.reasoning ? getSupportedThinkingLevels(model) : [];
+ }
+ 
++export type ChatModelRouting = "gateway" | "direct";
++
++/** The controls the chat composer can advertise for this model on its current route. */
++export function reasoningCapability(
++    config: AiModelConfig, route: ChatModelRouting): ReasoningCapability | undefined {
++  if (modelKind(config.provider, config.model) !== "language") return undefined;
++  if (route === "direct" && config.reasoningCapability) return config.reasoningCapability;
++  // A synthesized model may enable thinking to preserve historical defaults, but that is not
++  // evidence that it accepts explicit levels.
++  let levels: ReasoningLevel[];
++  if (route === "gateway") {
++    if (!gatewayCatalogModel(config)?.reasoning) return undefined;
++    levels = gatewayReasoningLevels(
++        config.provider, config.model, config.behavesLike, config.capabilities);
++  } else {
++    const model = catalogModel(config.provider, config.model);
++    if (!model?.reasoning) return undefined;
++    levels = getSupportedThinkingLevels(model);
++  }
++  if (levels.some(level => level !== "off")) return {kind: "level", levels};
++}
++
+ // What a handle with no reasoning level asks `model` for on an agent's turn. makeHandle builds
+ // the request's options from the answer. A model that does no reasoning, which is how pi marks
+ // some and how an added one can be stated, is asked for nothing on any API.
+@@ -806,9 +837,13 @@ export function getModel(env: Cloudflare.Env, config: AiModelConfig,
+   // BYOK: a connected user's own Cloudflare account pays for everything (all providers, including
+   // Workers AI), routed through the user's own AI Gateway with unified billing. Honored regardless
+   // of whether a platform AI Gateway is configured, so connected users are always billed correctly.
++  const {reasoning} = options;
++  const gatewayConfig = reasoning?.kind === "level"
++      ? {...config, reasoning: reasoning.level} : config;
+   if (options.userGateway) {
++    if (reasoning?.kind === "toggle") throw new Error("This gateway does not support a thinking toggle.");
+     return getModelViaUserGateway(
+-        config, buildMetadata(initiator, options.metadata), options.userGateway,
++        gatewayConfig, buildMetadata(initiator, options.metadata), options.userGateway,
+         options.sessionAffinity);
+   }
+ 
+@@ -816,10 +851,11 @@ export function getModel(env: Cloudflare.Env, config: AiModelConfig,
+   // tier). The config's apiToken/apiUrl/extraHeaders are ignored in that mode.
+   let gwConfig = getAiGatewayConfig(env);
+   if (gwConfig) {
+-    return getModelViaGateway(gwConfig, config, initiator, options);
++    if (reasoning?.kind === "toggle") throw new Error("This gateway does not support a thinking toggle.");
++    return getModelViaGateway(gwConfig, gatewayConfig, initiator, options);
+   }
+ 
+-  return getModelDirect(config, options.sessionAffinity);
++  return getModelDirect(config, options.sessionAffinity, reasoning);
+ }
+ 
+ // Route inference through the user's own account (unified billing) via their account's default AI
+@@ -978,9 +1014,20 @@ function directAuth(config: AiModelConfig, keyHeader: string): Pick<HandleArgs,
+ }
+ 
+ // Direct provider access using the credentials in the model config itself (no AI Gateway).
+-function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelHandle {
++function getModelDirect(
++    config: AiModelConfig, sessionAffinity?: string, selection?: ReasoningSelection): ModelHandle {
+   const catalog = catalogModel(config.provider, config.model);
+   const window = modelTokenWindow(config, catalog);
++  // Ollama's OpenAI compatibility maps a named effort to true for toggle-only models and
++  // "none" to false. Keep the existing transport and leave its default request alone.
++  const reasoning = selection?.kind === "toggle" ? (selection.enabled ? "medium" : "off")
++      : selection?.level;
++  const declared = reasoning === undefined ? undefined : config.reasoningCapability;
++  const thinkingLevelMap = declared
++      ? declaredLevelMap(config.provider, declared.kind === "level" ? declared.levels : ["off", "medium"],
++                        catalog?.thinkingLevelMap)
++      : catalog?.thinkingLevelMap;
++  const turn = {sessionAffinity, reasoning};
+   switch (config.provider) {
+     case "anthropic":
+       return makeHandle({
+@@ -994,12 +1041,12 @@ function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelH
+           input: catalog?.input ?? ["text", "image"],
+           cost: catalog?.cost ?? ZERO_COST,
+           ...window,
+-          thinkingLevelMap: catalog?.thinkingLevelMap,
++          thinkingLevelMap,
+           // Catalog compat verbatim -- see the gateway-path comment on forceAdaptiveThinking.
+           compat: catalog?.compat,
+         },
+         ...directAuth(config, "x-api-key"),
+-        sessionAffinity,
++        ...turn,
+       });
+     case "cloudflare": {
+       // Workers AI is fetch-only (no Workers-binding transport), so outside AI Gateway mode it's
+@@ -1012,15 +1059,16 @@ function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelH
+           api: "openai-completions",
+           provider: "cloudflare-workers-ai",
+           baseUrl: `${workersAiAccountUrl(config)}/v1`,
+-          reasoning: catalog?.reasoning ?? false,
++          reasoning: declared !== undefined || (catalog?.reasoning ?? false),
+           input: catalog?.input ?? ["text"],
+           cost: catalog?.cost ?? ZERO_COST,
+           ...window,
+           compat: workersAiCompat(catalog),
++          ...(reasoning !== undefined && {thinkingLevelMap}),
+         },
+         apiKey: config.apiToken,
+         headers: config.extraHeaders,
+-        sessionAffinity,
++        ...turn,
+       });
+     }
+     case "google":
+@@ -1031,17 +1079,17 @@ function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelH
+           api: "google-generative-ai",
+           provider: "google",
+           baseUrl: config.apiUrl ?? "https://generativelanguage.googleapis.com/v1beta",
+-          reasoning: catalog?.reasoning ?? true,
++          reasoning: declared !== undefined || (catalog?.reasoning ?? true),
+           input: catalog?.input ?? ["text", "image"],
+           cost: catalog?.cost ?? ZERO_COST,
+           ...window,
+-          thinkingLevelMap: catalog?.thinkingLevelMap,
++          thinkingLevelMap,
+         },
+         // Not directAuth: pi's Google API requires a key, and @google/genai adds `x-goog-api-key`
+         // with no way to suppress it (an extra header of that name replaces it, though).
+         apiKey: config.apiToken,
+         headers: config.extraHeaders,
+-        sessionAffinity,
++        ...turn,
+       });
+     case "ollama":
+       // `apiUrl` is the Ollama server base; its OpenAI-compat endpoint lives under /v1. Accept
+@@ -1056,8 +1104,7 @@ function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelH
+           name: config.model,
+           api: "openai-completions",
+           provider: "ollama",
+-          baseUrl: `${stripTrailingSlashes(config.apiUrl ?? "http://localhost:11434")
+-              .replace(/\/(api|v1)$/, "")}/v1`,
++          baseUrl: `${ollamaBaseUrl(config)}/v1`,
+           reasoning: true,
+           input: ["text", "image"],
+           cost: ZERO_COST,
+@@ -1082,12 +1129,16 @@ function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelH
+           // native API rather than the OpenAI-compatible endpoint, which would break users using
+           // it in this way. That said, if this flag works as a temporary work-around for them
+           // util we add a real OpenAI provider option... great.
+-          compat: catalog?.compat ?? {supportsDeveloperRole: false},
++          compat: {
++            ...(catalog?.compat ?? {supportsDeveloperRole: false}),
++            ...(declared && {supportsReasoningEffort: true}),
++          },
++          ...(reasoning !== undefined && {thinkingLevelMap}),
+ 
+           ...window,
+         },
+         ...directAuth(config, "Authorization"),
+-        sessionAffinity,
++        ...turn,
+       });
+     case "openai":
+       return makeHandle({
+@@ -1097,15 +1148,15 @@ function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelH
+           api: "openai-responses",
+           provider: "openai",
+           baseUrl: config.apiUrl ?? "https://api.openai.com/v1",
+-          reasoning: catalog?.reasoning ?? true,
++          reasoning: declared !== undefined || (catalog?.reasoning ?? true),
+           input: catalog?.input ?? ["text", "image"],
+           cost: catalog?.cost ?? ZERO_COST,
+           ...window,
+-          thinkingLevelMap: catalog?.thinkingLevelMap,
++          thinkingLevelMap,
+           compat: catalog?.compat,
+         },
+         ...directAuth(config, "Authorization"),
+-        sessionAffinity,
++        ...turn,
+       });
+     case "cloudflare-auto-router":
+       throw new Error("The Auto Router model runs only through an AI Gateway.");
+@@ -1115,6 +1166,64 @@ function getModelDirect(config: AiModelConfig, sessionAffinity?: string): ModelH
+   }
+ }
+ 
++function ollamaBaseUrl(config: AiModelConfig): string {
++  return stripTrailingSlashes(config.apiUrl ?? "http://localhost:11434").replace(/\/(api|v1)$/, "");
++}
++
++const ollamaThinkingMetadata = z.object({
++  thinking: z.object({values: z.array(z.union([z.string(), z.boolean()]))}),
++});
++
++/** Read explicit thinking controls from Ollama, if the direct endpoint reports them. */
++export async function discoverOllamaReasoning(
++    config: AiModelConfig, request: typeof fetch = fetch): Promise<ReasoningCapability | null> {
++  const controller = new AbortController();
++  const timeout = setTimeout(() => controller.abort(), 5000);
++  try {
++    const endpoint = new URL(ollamaBaseUrl(config));
++    if (!["https:", "http:"].includes(endpoint.protocol) || endpoint.username || endpoint.password ||
++        endpoint.search || endpoint.hash) return null;
++    endpoint.pathname = `${stripTrailingSlashes(endpoint.pathname)}/api/show`;
++    const headers = new Headers(config.apiToken ? {authorization: `Bearer ${config.apiToken}`} : {});
++    for (const [name, value] of Object.entries(config.extraHeaders ?? {})) headers.set(name, value);
++    headers.set("content-type", "application/json");
++    const response = await request(endpoint, {
++      method: "POST", headers, body: JSON.stringify({model: config.model}), redirect: "manual",
++      signal: controller.signal,
++    });
++    if (!response.ok || !response.body) {
++      await response.body?.cancel();
++      return null;
++    }
++    const reader = response.body.getReader();
++    const decoder = new TextDecoder();
++    let body = "";
++    let bytes = 0;
++    try {
++      for (let chunk; !(chunk = await reader.read()).done;) {
++        bytes += chunk.value.byteLength;
++        if (bytes > 512 * 1024) return null;
++        body += decoder.decode(chunk.value, {stream: true});
++      }
++      const metadata = ollamaThinkingMetadata.safeParse(JSON.parse(body + decoder.decode()));
++      if (!metadata.success) return null;
++      const {values} = metadata.data.thinking;
++      const levels = REASONING_LEVELS.filter(level =>
++          values.includes(level) || (level === "off" && values.includes(false)));
++      if (levels.some(level => level !== "off")) return {kind: "level", levels};
++      if (values.includes(true) && values.includes(false)) return {kind: "toggle"};
++      return null;
++    } finally {
++      await reader.cancel();
++    }
++  } catch {
++    // Non-Ollama proxies and older Ollama versions may not provide thinking metadata.
++    return null;
++  } finally {
++    clearTimeout(timeout);
++  }
++}
++
+ // Workers AI's account-scoped REST root for a direct connection, which needs the config's own
+ // Cloudflare credentials.
+ function workersAiAccountUrl(config: AiModelConfig): string {
+diff --git a/packages/workshop-backend/src/overseer.ts b/packages/workshop-backend/src/overseer.ts
+index 9c0b4d0..696788b 100644
+--- a/packages/workshop-backend/src/overseer.ts
++++ b/packages/workshop-backend/src/overseer.ts
+@@ -116,7 +116,7 @@ import { collectSlashCommands, invokeSlashCommand } from "./slash-commands";
+ import { createWorkshopLogger, obsContext } from "./observability";
+ import { traceAgentTurn, traceToolApproval } from "./agent-tracing";
+ import { isLoopLimitError, retryOnDoReset, shouldRetryAfterReset, wrapDoStubForTelemetry } from "./do-retry";
+-import type { ChatApprovalMode, CreationApproval, GadgetExportFormat } from "@gadgets/workshop-shared/api";
++import type { ChatApprovalMode, ChatModel, CreationApproval, GadgetExportFormat, ReasoningSelection } from "@gadgets/workshop-shared/api";
+ import {
+   assertChatAttachmentSize,
+   decodeChatAttachmentText,
+@@ -1818,7 +1818,8 @@ class OverseerImpl implements AgentHooks {
+     using _resumeSession = {[Symbol.dispose]: () => leaveSession()};
+     try {
+       let userMeta = await retryOnDoReset(() => this.users.get(
+-          this.users.idFromString(record.initiatorUserId)).getChatContext(record.modelId), this.logger);
++          this.users.idFromString(record.initiatorUserId)).getChatContext(record.modelId, record.reasoning),
++          this.logger);
+       aiModel = userMeta.aiModel;
+       if (this.ownerId && record.initiator.type === "user" && record.initiatorUserId !== this.ownerId) {
+         let user = this.users.get(this.users.idFromString(record.initiatorUserId));
+@@ -1864,7 +1865,7 @@ class OverseerImpl implements AgentHooks {
+ 
+     await this.#runAgentTurn(
+         record.chatId, aiModel, record.initiator, record.initiatorUserId, record.callbackInitiated,
+-        liveChat);
++        liveChat, record.reasoning);
+   }
+ 
+   // The hand-off once a chat's turn is over and its running-agent state has been torn down: drop
+@@ -7970,7 +7971,7 @@ class OverseerImpl implements AgentHooks {
+ 
+     if (prepared.message !== undefined && userMeta.aiModel) {
+       this.startAgent(chatId, userMeta.aiModel, userMeta.profile, clientUser.id.toString(),
+-                      false, approvalMode);
++                      false, approvalMode, userMeta.reasoning);
+     }
+ 
+     if (userMeta.quickModel) {
+@@ -8089,7 +8090,7 @@ class OverseerImpl implements AgentHooks {
+ 
+     if (runsAgentTurn && userMeta.aiModel) {
+       this.startAgent(chatId, userMeta.aiModel, userMeta.profile, clientUser.id.toString(),
+-                      false, approvalMode);
++                      false, approvalMode, userMeta.reasoning);
+     }
+     this.recordGadgetAnalytics({
+       event_name: "gadget_interaction",
+@@ -8399,7 +8400,8 @@ class OverseerImpl implements AgentHooks {
+   // needed to re-resolve the model config on resume.
+   startAgent(chatId: number, aiModel: UserAiModelRecord,
+              initiator: AiChatAuthorInfo, initiatorUserId: string,
+-             callbackInitiated: boolean = false, approvalMode?: ChatApprovalMode): void {
++             callbackInitiated: boolean = false, approvalMode?: ChatApprovalMode,
++             reasoning?: ReasoningSelection): void {
+     // Register before starting the turn so registration always precedes the turn's teardown
+     // (`#unregisterRunningAgent`, in `#runAgentTurn`'s finally).
+     this.#registerRunningAgent(chatId);
+@@ -8411,31 +8413,35 @@ class OverseerImpl implements AgentHooks {
+       initiator,
+       callbackInitiated,
+       ...(approvalMode === "full-access" && {fullAccessGrant: crypto.randomUUID()}),
++      ...(reasoning && {reasoning}),
+     });
+ 
+     let liveChat = this.#getLiveChat(chatId);
+-    this.#runAgentTurn(chatId, aiModel, initiator, initiatorUserId, callbackInitiated, liveChat);
++    this.#runAgentTurn(chatId, aiModel, initiator, initiatorUserId, callbackInitiated, liveChat,
++                       reasoning);
+   }
+ 
+   #runAgentTurn(chatId: number, aiModel: UserAiModelRecord,
+                 initiator: AiChatAuthorInfo,
+                 initiatorUserId: string,
+                 callbackInitiated: boolean,
+-                liveChat: LiveChatContext): Promise<void> {
++                liveChat: LiveChatContext,
++                reasoning?: ReasoningSelection): Promise<void> {
+     return obsContext.with({
+       operation: "agent.run",
+       gadgetId: this.ctx.id.toString(),
+       chatId,
+       modelId: aiModel.profile.id,
+     }, () => this.#runAgentTurnWithContext(
+-        chatId, aiModel, initiator, initiatorUserId, callbackInitiated, liveChat));
++        chatId, aiModel, initiator, initiatorUserId, callbackInitiated, liveChat, reasoning));
+   }
+ 
+   async #runAgentTurnWithContext(chatId: number, aiModel: UserAiModelRecord,
+                                  initiator: AiChatAuthorInfo,
+                                  initiatorUserId: string,
+                                  callbackInitiated: boolean,
+-                                 liveChat: LiveChatContext): Promise<void> {
++                                 liveChat: LiveChatContext,
++                                 reasoning?: ReasoningSelection): Promise<void> {
+     let owns = () => this.#liveChats.get(chatId) === liveChat;
+     // When this turn is billed to the user's own Cloudflare account, we refresh their cached credit
+     // balance once the turn completes (see the `finally` below) so the next billing decision
+@@ -8509,6 +8515,7 @@ class OverseerImpl implements AgentHooks {
+             this.env, aiModel.config, initiator, {
+               sessionAffinity,
+               userGateway: byokRouting,
++              reasoning,
+               metadata: { source: "chat", gadgetId: this.ctx.id.toString(), chatId },
+             });
+         turn.setModel(chosenModel.model);
+@@ -13559,7 +13566,7 @@ class OverseerClientInterface extends RpcTarget implements Overseer {
+         .map(meta => this.impl.chatMetaForClient(meta));
+   }
+ 
+-  async listModels(): Promise<AiChatAuthorInfo[]> {
++  async listModels(): Promise<ChatModel[]> {
+     return retryOnDoReset(() => this.#clientUser.listModels(), this.impl.logger);
+   }
+ 
+@@ -13745,9 +13752,10 @@ class OverseerClientInterface extends RpcTarget implements Overseer {
+ 
+   async newChat(initialMessage: string | SlashCommandRequest, chosenModelId: string | null,
+                 capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+-                formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode): Promise<number> {
++                formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode,
++                reasoning?: ReasoningSelection): Promise<number> {
+     let userMeta = await retryOnDoReset(
+-        () => this.#clientUser.getChatContext(chosenModelId), this.impl.logger);
++        () => this.#clientUser.getChatContext(chosenModelId, reasoning), this.impl.logger);
+     return this.impl.newChat(this.#clientUser, userMeta, initialMessage, capsules, attachments,
+                              formats, approvalMode);
+   }
+@@ -13755,7 +13763,8 @@ class OverseerClientInterface extends RpcTarget implements Overseer {
+   async sendChatMessage(
+       chatId: number, message: string | SlashCommandRequest, chosenModelId: string | null,
+       capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+-      formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode): Promise<void> {
++      formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode,
++      reasoning?: ReasoningSelection): Promise<void> {
+     using _starting = this.#startingTurn(chatId);
+     // A steer runs on the running turn's model, so it is queued before the sender's model is
+     // looked up: a collaborator need not have that model.
+@@ -13765,7 +13774,7 @@ class OverseerClientInterface extends RpcTarget implements Overseer {
+       return;
+     }
+     let userMeta = await retryOnDoReset(
+-        () => this.#clientUser.getChatContext(chosenModelId), this.impl.logger);
++        () => this.#clientUser.getChatContext(chosenModelId, reasoning), this.impl.logger);
+     return this.impl.sendChatMessage(
+         this.#clientUser, userMeta, chatId, message, capsules, attachments, formats, approvalMode);
+   }
+@@ -13876,10 +13885,10 @@ class OverseerClientInterface extends RpcTarget implements Overseer {
+     this.impl.cancelAgent(chatId);
+   }
+ 
+-  async retryAgent(chatId: number, modelId: string): Promise<void> {
++  async retryAgent(chatId: number, modelId: string, reasoning?: ReasoningSelection): Promise<void> {
+     using _starting = this.#startingTurn(chatId);
+     let userMeta = await retryOnDoReset(
+-        () => this.#clientUser.getChatContext(modelId), this.impl.logger);
++        () => this.#clientUser.getChatContext(modelId, reasoning), this.impl.logger);
+ 
+     let meta = this.impl.assertChatNotActive(chatId);
+     if (!userMeta.aiModel) {
+@@ -13915,7 +13924,7 @@ class OverseerClientInterface extends RpcTarget implements Overseer {
+     this.impl.storage.chatMeta.put(meta);
+ 
+     this.impl.startAgent(chatId, userMeta.aiModel, userMeta.profile,
+-                         this.#clientUser.id.toString());
++                         this.#clientUser.id.toString(), false, undefined, userMeta.reasoning);
+   }
+ 
+   async waitForAgent(chatId: number): Promise<AiChatMessage | null> {
+@@ -14402,7 +14411,7 @@ class UseOverseerInterface extends RpcTarget implements Overseer {
+   async markChatUnread(_chatId: number, _fromSequence?: number): Promise<boolean> { this.#deny(); }
+   async setChatNotificationsEnabled(_chatId: number, _enabled: boolean): Promise<void> { this.#deny(); }
+   async listChats(): Promise<AiChatMetadata[]> { this.#deny(); }
+-  async listModels(): Promise<AiChatAuthorInfo[]> { this.#deny(); }
++  async listModels(): Promise<ChatModel[]> { this.#deny(); }
+   async getChatHistory(_chatId: number, _beforeSequence?: number): Promise<AiChatHistoryPage> {
+     this.#deny();
+   }
+diff --git a/packages/workshop-backend/src/server.ts b/packages/workshop-backend/src/server.ts
+index e75240d..40ea337 100644
+--- a/packages/workshop-backend/src/server.ts
++++ b/packages/workshop-backend/src/server.ts
+@@ -3,7 +3,7 @@ import { validateRpc } from "capnweb-validate";
+ import type { JWTPayload } from "jose";
+ import { PublicApi, ROUTER_TAG_PROBE_PATH, VERSION_PATH, AuthenticatedApi, Overseer, WorkspaceMetadataWithTimestamps, AiChatAuthorInfo, RedactedAiModelConfig, AiGatewayInfo, ModelKind, ConnectedAccountsSubscriber, ConnectedAccountsFilter, GatekeeperVendorFilter, ObserverConfigCallback, BlueprintLibrarySummary, BlueprintPublicInfo, BlueprintUserSummary, BlueprintBindingAssignment, AgentSpawnerConfig, WorkpieceId, BLUEPRINT_SCREENSHOT_PATH_PREFIX, BLUEPRINT_SCREENSHOT_R2_PREFIX, blueprintScreenshotUrl, ServerConfig, CloudflareUsageInfo, CloudflareAccountOption, LoginAttempt, GatekeeperAppInfo, AdminApi, GatekeeperVendorInfo, OutputFormatOffer, ListOutputsResult, UserDirectoryRecord, createOpenWorkspaceError, getOpenWorkspaceErrorCode, OPEN_WORKSPACE_ERROR_CODES, AUTH_ERROR_CODES, createAuthError, ConnectFlowStart, NotificationSubscriber, NotificationMute, WebPushSubscription, type UnreadStateSubscriber, AdminVia } from '@gadgets/workshop-shared/api';
+ import type { UiFeatureFlags } from "@gadgets/workshop-shared/feature-flags";
+-import type { UnreadStateScope } from "@gadgets/workshop-shared/api";
++import type { ChatModel, ReasoningCapability, UnreadStateScope } from "@gadgets/workshop-shared/api";
+ import { backendVersion, getServerConfig } from "./deployment-config.js";
+ import { isDeploymentAdmin, isPasswordAuthEnabled, getAuthGatekeeperAllowlist } from "./auth/config.js";
+ import { getAuthVendorBinding } from "./auth/auth-vendors.js";
+@@ -171,7 +171,7 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
+   hasPasswordLogin(): Promise<boolean> {
+     return retryOnDoReset(() => this.#user.hasPasswordLogin());
+   }
+-  listModels(kind?: ModelKind): Promise<AiChatAuthorInfo[]> {
++  listModels(kind?: ModelKind): Promise<ChatModel[]> {
+     return retryOnDoReset(() => this.#user.listModels(kind));
+   }
+   addModel(profile: AiChatAuthorInfo, config: RedactedAiModelConfig,
+@@ -184,6 +184,10 @@ class AuthenticatedApiImpl extends RpcTarget implements AuthenticatedApi {
+   updateModel(profile: AiChatAuthorInfo, config: RedactedAiModelConfig): Promise<void> {
+     return this.#user.updateModel(profile, config);
+   }
++  discoverModelReasoning(config: RedactedAiModelConfig, copySecretsFrom?: string)
++      : Promise<ReasoningCapability | null> {
++    return this.#user.discoverModelReasoning(config, copySecretsFrom);
++  }
+   deleteModel(id: string): Promise<void> {
+     return this.#user.deleteModel(id);
+   }
+diff --git a/packages/workshop-backend/src/storage-schema/overseer-storage.ts b/packages/workshop-backend/src/storage-schema/overseer-storage.ts
+index df18bb3..986acdb 100644
+--- a/packages/workshop-backend/src/storage-schema/overseer-storage.ts
++++ b/packages/workshop-backend/src/storage-schema/overseer-storage.ts
+@@ -25,7 +25,7 @@ import {
+   type AlwaysAvailableResource,
+   type AiChatMetadata, type BlueprintBindingAnnotation, type BlueprintMetadata,
+   type BlueprintOutput, type ChatGadgetPinRecord, type CollaboratorRole, type GadgetUpstream,
+-  type GatekeeperCreationSpec, type PermissionEdge, type WorkpieceId,
++  type GatekeeperCreationSpec, type PermissionEdge, type ReasoningSelection, type WorkpieceId,
+ } from "@gadgets/workshop-shared/api";
+ import type { CodeChange } from "@gadgets/workshop-shared/code-change";
+ import type {
+@@ -888,6 +888,8 @@ export type ActiveAgentRecord = {
+   callbackInitiated: boolean;
+   /** Present only for the turn that the initiating user explicitly preapproved. */
+   fullAccessGrant?: string;
++  /** The initiating user's explicit reasoning selection for this turn, if any. */
++  reasoning?: ReasoningSelection;
+   /** Resume attempts since the turn last persisted a step, bounded across DO resets. */
+   resumeAttempts?: number;
+ };
+diff --git a/packages/workshop-backend/src/user.ts b/packages/workshop-backend/src/user.ts
+index ac7ce1a..4c02356 100644
+--- a/packages/workshop-backend/src/user.ts
++++ b/packages/workshop-backend/src/user.ts
+@@ -18,6 +18,8 @@ import { chatKey, chatKeyPrefix } from "./storage-schema/overseer-storage.js";
+ import { recordAnalytics } from "./analytics";
+ import { createWorkshopLogger } from "./observability";
+ import { getGatewayModels, type GatewayModels } from "./ai-gateway.js";
++import { discoverOllamaReasoning, reasoningCapability, type ChatModelRouting } from "./ai-models.js";
++import { REASONING_LEVELS, type ChatModel, type ReasoningCapability, type ReasoningSelection } from "@gadgets/workshop-shared/api";
+ import { utcDayKey, nextUtcMidnightIso, DailyQuotaResult } from "./ai-gateway-billing/limits/config.js";
+ import { isCloudflareLimitsEnabled } from "./ai-gateway-billing/config.js";
+ import type { AdminSettings } from "./admin-settings.js";
+@@ -253,6 +255,7 @@ export type UserChatContext = {
+   profile: AiChatAuthorInfo;
+   aiModel?: UserAiModelRecord;
+   quickModel?: AiModelConfig;
++  reasoning?: ReasoningSelection;
+ }
+ 
+ function isFullyCreated(g: GadgetRecord): g is WorkspaceMetadataWithTimestamps {
+@@ -1475,13 +1478,21 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
+     this.storage.profile.put(profile);
+   }
+ 
+-  async listModels(kind: ModelKind = "language"): Promise<AiChatAuthorInfo[]> {
++  async listModels(kind: ModelKind = "language"): Promise<ChatModel[]> {
+     let models = await getGatewayModels(this.env);
+-    let result: AiChatAuthorInfo[] = [];
++    let route: ChatModelRouting = models ? "gateway" : "direct";
++    let result: ChatModel[] = [];
++    let project = (profile: AiChatAuthorInfo, config: AiModelConfig | undefined): ChatModel => {
++      let model: ChatModel = {...profile};
++      delete model.reasoning;
++      let reasoning = config && reasoningCapability(config, route);
++      if (reasoning) model.reasoning = reasoning;
++      return model;
++    };
+ 
+     // When AI Gateway mode is active, include the gateway models the deployment offers.
+     if (models) {
+-      result.push(...models.list(kind));
++      result.push(...models.list(kind).map(profile => project(profile, models.runConfig(profile.id))));
+     }
+ 
+     // Also include user-configured models, where users may add their own, skipping any that a
+@@ -1490,7 +1501,7 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
+     for (let model of this.storage.aiModels.list()) {
+       if (!models?.get(model.profile.id) &&
+           modelKind(model.config.provider, model.config.model) === kind) {
+-        result.push(model.profile);
++        result.push(project(model.profile, model.config));
+       }
+     }
+     return result;
+@@ -1526,6 +1537,14 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
+     this.#putModel(profile, resolveWithheldSecrets(config, stored), models);
+   }
+ 
++  async discoverModelReasoning(config: RedactedAiModelConfig, copySecretsFrom?: string)
++      : Promise<ReasoningCapability | null> {
++    if (config.provider !== "ollama" || await getGatewayModels(this.env)) return null;
++    let source = copySecretsFrom === undefined
++        ? undefined : this.#getHandAddedModel(copySecretsFrom, null).config;
++    return discoverOllamaReasoning(resolveWithheldSecrets(config, source));
++  }
++
+   /** The stored record of a model the user added, throwing for AI Gateway models. */
+   #getHandAddedModel(id: string, models: GatewayModels | null): UserAiModelRecord {
+     let record = this.storage.aiModels.get(id);
+@@ -1551,7 +1570,20 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
+ 
+     // capnweb-validate lets through properties that RedactedAiModelConfig omits, and these are a
+     // deployment's to set on its own models.
+-    let {reasoning, compactionInputBudget, behavesLike, capabilities, ...own} = config;
++    let {reasoning, compactionInputBudget, behavesLike, capabilities, autoRouterPool, ...own} = config;
++    let declared = own.reasoningCapability;
++    if (declared?.kind === "level") {
++      let levels = REASONING_LEVELS.filter(level => declared.levels.includes(level));
++      if (!levels.some(level => level !== "off") || levels.length !== declared.levels.length) {
++        throw new Error("Select distinct reasoning levels, including a level above Off.");
++      }
++      own.reasoningCapability = {kind: "level", levels};
++    } else if (declared?.kind === "toggle") {
++      if (config.provider !== "ollama") {
++        throw new Error("Only Ollama connections support a thinking toggle.");
++      }
++      own.reasoningCapability = {kind: "toggle"};
++    }
+ 
+     profile.type = "agent";
+     this.storage.aiModels.put({profile, config: own});
+@@ -1694,7 +1726,7 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
+ 
+   /** DO NOT MAKE PUBLIC -- returns API keys. Pure read: call sites replay it across DO resets
+    * via retryOnDoReset, so it must stay free of writes and side effects. */
+-  async getChatContext(modelId: string | null): Promise<UserChatContext> {
++  async getChatContext(modelId: string | null, reasoning?: ReasoningSelection): Promise<UserChatContext> {
+     let models = await getGatewayModels(this.env);
+     let result: UserChatContext = {
+       profile: this.storage.profile.get()
+@@ -1711,6 +1743,19 @@ export class UserDurableObject extends DurableObject<Cloudflare.Env> {
+       }
+     }
+ 
++    if (reasoning) {
++      let capability = result.aiModel &&
++          reasoningCapability(result.aiModel.config, models ? "gateway" : "direct");
++      if (!(reasoning.kind === "level"
++          ? capability?.kind === "level" && capability.levels.includes(reasoning.level)
++          : capability?.kind === "toggle")) {
++        throw new Error("The selected reasoning setting is not supported by this model.");
++      }
++      result.reasoning = reasoning.kind === "level"
++          ? {kind: "level", level: reasoning.level}
++          : {kind: "toggle", enabled: reasoning.enabled};
++    }
++
+     // Resolve the quick model (used for lightweight tasks like title generation): the user's
+     // choice where it may be used (see #chosenQuickModel), else in AI Gateway mode the
+     // deployment's own.
+diff --git a/packages/workshop-frontend/src/AddModelModal.test.tsx b/packages/workshop-frontend/src/AddModelModal.test.tsx
+index ae5cf8d..416162b 100644
+--- a/packages/workshop-frontend/src/AddModelModal.test.tsx
++++ b/packages/workshop-frontend/src/AddModelModal.test.tsx
+@@ -56,8 +56,8 @@ const click = (element: HTMLElement) => act(() => { element.click() })
+ 
+ // By keyboard. The option turns Enter into a click it builds as a PointerEvent, which jsdom lacks,
+ // so the window has a stand-in for as long as the choice takes.
+-const choose = async (label: string) => {
+-  await click(document.body.querySelector<HTMLElement>('[role="combobox"]')!)
++const choose = async (label: string, comboboxIndex = 0) => {
++  await click(document.body.querySelectorAll<HTMLElement>('[role="combobox"]')[comboboxIndex]!)
+   const option = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
+     .find(element => element.textContent === label)
+   if (!option) throw new Error(`No option ${label}`)
+@@ -84,7 +84,8 @@ describe('AddModelModal', () => {
+   const render = async (mode: ModelModalMode, chatModelsOnly = false) => {
+     const updateModel = vi.fn<AuthenticatedApi['updateModel']>(async () => {})
+     const addModel = vi.fn<AuthenticatedApi['addModel']>(async () => {})
+-    const api = { updateModel, addModel } as unknown as RpcStub<AuthenticatedApi>
++    const discoverModelReasoning = vi.fn<AuthenticatedApi['discoverModelReasoning']>(async () => null)
++    const api = { updateModel, addModel, discoverModelReasoning } as unknown as RpcStub<AuthenticatedApi>
+     const container = document.createElement('div')
+     document.body.appendChild(container)
+     root = createRoot(container)
+@@ -97,7 +98,7 @@ describe('AddModelModal', () => {
+       authenticatedApi={api}
+       aiConfig={{ enabled: false }}
+     />))
+-    return { updateModel, addModel }
++    return { updateModel, addModel, discoverModelReasoning }
+   }
+ 
+   // Onboarding picks the user's chat model, which a decision model can't be; the Providers page adds both.
+@@ -139,6 +140,55 @@ describe('AddModelModal', () => {
+     )
+   })
+ 
++  it('saves the declared levels for a direct model without changing its credentials', async () => {
++    const { updateModel } = await render({ type: 'edit', source: { profile: PROFILE, config: CONFIG } })
++
++    await click(button('Advanced Settings'))
++    await choose('Effort levels')
++    await click(button('Save Changes'))
++    expect(updateModel).not.toHaveBeenCalled()
++
++    await choose('Extra high', 1)
++    await click(button('Save Changes'))
++    expect(updateModel).toHaveBeenCalledExactlyOnceWith(PROFILE, {
++      ...CONFIG, reasoningCapability: { kind: 'level', levels: ['xhigh'] },
++    })
++  })
++
++  it('detects native reasoning controls on demand and saves them with the model', async () => {
++    const { updateModel, discoverModelReasoning } =
++      await render({ type: 'edit', source: { profile: PROFILE, config: CONFIG } })
++    const reasoningCapability = { kind: 'level', levels: ['low', 'xhigh'] } as const
++    discoverModelReasoning.mockResolvedValueOnce(reasoningCapability)
++
++    await click(button('Advanced Settings'))
++    expect(discoverModelReasoning).not.toHaveBeenCalled()
++    await click(button('Detect reasoning controls'))
++    expect(discoverModelReasoning).toHaveBeenCalledExactlyOnceWith(CONFIG, PROFILE.id)
++
++    await click(button('Save Changes'))
++    expect(updateModel).toHaveBeenCalledExactlyOnceWith(PROFILE, { ...CONFIG, reasoningCapability })
++  })
++
++  it('keeps the manual declaration when detection returns after the API URL changes', async () => {
++    const config: RedactedAiModelConfig = {
++      provider: 'ollama', model: 'gemma', apiToken: 'token', apiUrl: 'https://ollama.example',
++      reasoningCapability: { kind: 'level', levels: ['high'] },
++    }
++    const { updateModel, discoverModelReasoning } =
++      await render({ type: 'edit', source: { profile: PROFILE, config } })
++    const pending = Promise.withResolvers<Awaited<ReturnType<AuthenticatedApi['discoverModelReasoning']>>>()
++    discoverModelReasoning.mockReturnValueOnce(pending.promise)
++
++    await click(button('Advanced Settings'))
++    await click(button('Detect reasoning controls'))
++    await type(labeledInput('API URL'), 'https://another.example')
++    await act(async () => pending.resolve({ kind: 'toggle' }))
++    await click(button('Save Changes'))
++
++    expect(updateModel).toHaveBeenCalledExactlyOnceWith(PROFILE, { ...config, apiUrl: 'https://another.example' })
++  })
++
+   it('sends a secret only once the user replaces it', async () => {
+     const { updateModel } = await render({ type: 'edit', source: { profile: PROFILE, config: CONFIG } })
+ 
+diff --git a/packages/workshop-frontend/src/AddModelModal.tsx b/packages/workshop-frontend/src/AddModelModal.tsx
+index 13f1ae7..7e9ac3d 100644
+--- a/packages/workshop-frontend/src/AddModelModal.tsx
++++ b/packages/workshop-frontend/src/AddModelModal.tsx
+@@ -1,6 +1,6 @@
+-import { useState, useEffect } from 'react'
++import { useState, useEffect, useRef } from 'react'
+ import { Dialog, Button, Input, Select, Collapsible, useKumoToastManager } from '@cloudflare/kumo'
+-import { AiChatAuthorInfo, AiModelProvider, AiGatewayInfo, RedactedAiModelConfig, SUGGESTED_MODELS, modelKind } from '@gadgets/workshop-shared/api'
++import { AiChatAuthorInfo, AiModelProvider, AiGatewayInfo, type ReasoningCapability, RedactedAiModelConfig, SUGGESTED_MODELS, modelKind } from '@gadgets/workshop-shared/api'
+ import { RpcStub } from 'capnweb'
+ import { AuthenticatedApi } from '@gadgets/workshop-shared/api'
+ import { ExtraHeadersEditor } from './features/ai-models/ExtraHeadersEditor'
+@@ -9,6 +9,7 @@ import {
+   headerRowsFromRecord, headerRowsToRecord, validateHeaderRows, type HeaderRow,
+ } from './features/ai-models/extraHeaders'
+ import { PROVIDER_LABELS, parseTokenLimit } from './features/ai-models/modelForm'
++import { ReasoningLevelsField } from './features/ai-models/ReasoningLevelsField'
+ 
+ /**
+  * Whether the modal adds a model from scratch, edits a stored one, or adds a model based on a
+@@ -33,6 +34,14 @@ type SelectionType =
+   | { type: 'suggested', provider: AiModelProvider, modelId: string, displayName: string }
+   | { type: 'custom', provider: AiModelProvider }
+ 
++const REASONING_DISCOVERY_MESSAGES = {
++  idle: '',
++  loading: 'Checking the model endpoint…',
++  detected: 'Reasoning controls detected.',
++  unavailable: 'The endpoint did not report reasoning controls. You can choose them manually.',
++  error: 'Could not detect reasoning controls. Check the connection or choose them manually.',
++}
++
+ // Placeholder hinting at the shape of each provider's API token.
+ const API_TOKEN_PLACEHOLDERS: Record<AiModelProvider, string> = {
+   anthropic: 'sk-ant-...',
+@@ -135,6 +144,13 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+   // Token limits are specific to a model, so a clone doesn't inherit them.
+   const [contextWindow, setContextWindow] = useState(editing ? String(source!.config.contextWindow ?? '') : '')
+   const [outputLimit, setOutputLimit] = useState(editing ? String(source!.config.outputLimit ?? '') : '')
++  const [reasoningCapability, setReasoningCapability] = useState<ReasoningCapability | undefined>(
++    editing ? source?.config.reasoningCapability : undefined,
++  )
++
++  const [reasoningDiscovery, setReasoningDiscovery] =
++    useState<keyof typeof REASONING_DISCOVERY_MESSAGES>('idle')
++  const reasoningRequest = useRef(0)
+ 
+   // Validation errors
+   const [errors, setErrors] = useState<Record<string, string>>({})
+@@ -144,6 +160,8 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+   const [advancedOpen, setAdvancedOpen] = useState(false)
+ 
+   const gatewayMode = aiConfig?.enabled === true
++  const showReasoningControls = selection !== null && !gatewayMode &&
++    modelKind(selection.provider, modelId.trim()) === 'language'
+   const enabledProviders: Set<string> | null = gatewayMode
+     ? new Set(aiConfig.enabledProviders)
+     : null
+@@ -155,6 +173,7 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+ 
+   // Reset all state when dialog closes
+   useEffect(() => {
++    if (gatewayMode) setReasoningDiscovery('idle')
+     if (!visible) {
+       setSelection(null)
+       setSelectValue(undefined)
+@@ -166,11 +185,19 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+       setHeaderRows([])
+       setContextWindow('')
+       setOutputLimit('')
++      setReasoningCapability(undefined)
++      setReasoningDiscovery('idle')
+       setErrors({})
+       setHeaderErrors({})
+       setAdvancedOpen(false)
+     }
+-  }, [visible])
++    return () => { reasoningRequest.current += 1 }
++  }, [visible, gatewayMode])
++
++  const resetReasoningDiscovery = () => {
++    reasoningRequest.current += 1
++    setReasoningDiscovery('idle')
++  }
+ 
+   const handleModelSelect = (value: string) => {
+     setSelectValue(value)
+@@ -192,6 +219,64 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+     setHeaderRows([])
+     setContextWindow('')
+     setOutputLimit('')
++    setReasoningCapability(undefined)
++    resetReasoningDiscovery()
++  }
++
++  const changeReasoningCapability = (capability: ReasoningCapability | undefined) => {
++    setReasoningCapability(capability)
++    setErrors(prev => ({ ...prev, reasoningCapability: '' }))
++    resetReasoningDiscovery()
++  }
++
++  const connectionConfig = (provider: AiModelProvider, model: string): RedactedAiModelConfig => {
++    const extraHeaders = gatewayMode ? undefined : headerRowsToRecord(headerRows)
++    return {
++      provider,
++      model,
++      apiToken: gatewayMode ? '' : effectiveApiToken?.trim() ?? null,
++      ...(!gatewayMode && accountId.trim() && { accountId: accountId.trim() }),
++      ...(!gatewayMode && apiUrl.trim() && { apiUrl: apiUrl.trim() }),
++      ...(extraHeaders && { extraHeaders }),
++    }
++  }
++
++  const getHeaderErrors = () => {
++    if (gatewayMode) return {}
++    const newHeaderErrors = validateHeaderRows(headerRows)
++    if (!storedSecretsUsable) {
++      for (const row of headerRows) {
++        if (row.value === null && !newHeaderErrors[row.id]) {
++          newHeaderErrors[row.id] = "Please re-enter this header's value, since the API URL changed"
++        }
++      }
++    }
++    return newHeaderErrors
++  }
++
++  const handleReasoningDiscovery = async () => {
++    if (selection?.provider !== 'ollama' || gatewayMode || !modelId.trim() || !apiUrl.trim()) return
++    const invalidHeaders = getHeaderErrors()
++    if (Object.keys(invalidHeaders).length) {
++      setHeaderErrors(invalidHeaders)
++      return
++    }
++
++    const request = ++reasoningRequest.current
++    setReasoningDiscovery('loading')
++    try {
++      const capability = await authenticatedApi.discoverModelReasoning(
++        connectionConfig(selection.provider, modelId.trim()), source?.profile.id,
++      )
++      if (request !== reasoningRequest.current) return
++      if (capability) {
++        setReasoningCapability(capability)
++        setErrors(prev => ({ ...prev, reasoningCapability: '' }))
++      }
++      setReasoningDiscovery(capability ? 'detected' : 'unavailable')
++    } catch {
++      if (request === reasoningRequest.current) setReasoningDiscovery('error')
++    }
+   }
+ 
+   const validate = (): boolean => {
+@@ -234,17 +319,15 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+     if (parseTokenLimit(outputLimit) === null) {
+       newErrors.outputLimit = 'Please enter a positive whole number of tokens'
+     }
+-
+-    const newHeaderErrors = showCredentials ? validateHeaderRows(headerRows) : {}
+-    if (showCredentials && !storedSecretsUsable) {
+-      for (const row of headerRows) {
+-        if (row.value === null && !newHeaderErrors[row.id]) {
+-          newHeaderErrors[row.id] = "Please re-enter this header's value, since the API URL changed"
+-        }
+-      }
++    if (showReasoningControls && reasoningCapability?.kind === 'level' &&
++        !reasoningCapability.levels.some(level => level !== 'off')) {
++      newErrors.reasoningCapability = 'Select at least one reasoning level above Off'
+     }
++
++    const newHeaderErrors = getHeaderErrors()
+     // These fields live in the collapsible, so reveal their errors if it was closed.
+-    if (Object.keys(newHeaderErrors).length > 0 || newErrors.contextWindow || newErrors.outputLimit) {
++    if (Object.keys(newHeaderErrors).length > 0 || newErrors.contextWindow ||
++        newErrors.outputLimit || newErrors.reasoningCapability) {
+       setAdvancedOpen(true)
+     }
+ 
+@@ -269,18 +352,13 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+         name: finalDisplayName,
+       }
+ 
+-      const extraHeaders = gatewayMode ? undefined : headerRowsToRecord(headerRows)
+       const contextWindowTokens = parseTokenLimit(contextWindow)
+       const outputLimitTokens = parseTokenLimit(outputLimit)
+       const config: RedactedAiModelConfig = {
+-        provider: selection!.provider,
+-        model: finalModelId,
+-        apiToken: gatewayMode ? '' : effectiveApiToken?.trim() ?? null,
+-        ...(!gatewayMode && accountId.trim() && { accountId: accountId.trim() }),
+-        ...(!gatewayMode && apiUrl.trim() && { apiUrl: apiUrl.trim() }),
+-        ...(extraHeaders && { extraHeaders }),
++        ...connectionConfig(selection!.provider, finalModelId),
+         ...(contextWindowTokens && { contextWindow: contextWindowTokens }),
+         ...(outputLimitTokens && { outputLimit: outputLimitTokens }),
++        ...(showReasoningControls && reasoningCapability && { reasoningCapability }),
+       }
+ 
+       if (editing) {
+@@ -377,7 +455,11 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+                 description={`The model identifier as specified by the provider (e.g., '${example!.modelId}')`}
+                 value={modelId}
+                 disabled={editing}
+-                onChange={(e) => { setModelId(e.target.value); setErrors(prev => ({ ...prev, modelId: '' })) }}
++                onChange={(e) => {
++                  setModelId(e.target.value)
++                  setErrors(prev => ({ ...prev, modelId: '' }))
++                  changeReasoningCapability(undefined)
++                }}
+                 error={errors.modelId}
+                 variant={errors.modelId ? 'error' : 'default'}
+               />
+@@ -423,7 +505,11 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+                   : `Your ${PROVIDER_LABELS[selection.provider]} API token for billing`
+               }
+               value={effectiveApiToken}
+-              onValueChange={(v) => { setApiToken(v); setErrors(prev => ({ ...prev, apiToken: '' })) }}
++              onValueChange={(v) => {
++                setApiToken(v)
++                setErrors(prev => ({ ...prev, apiToken: '' }))
++                resetReasoningDiscovery()
++              }}
+               error={errors.apiToken}
+             />
+           )}
+@@ -435,7 +521,11 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+               placeholder="http://localhost:11434"
+               description="URL of your Ollama server"
+               value={apiUrl}
+-              onChange={(e) => { setApiUrl(e.target.value); setErrors(prev => ({ ...prev, apiUrl: '' })) }}
++              onChange={(e) => {
++                setApiUrl(e.target.value)
++                setErrors(prev => ({ ...prev, apiUrl: '' }))
++                resetReasoningDiscovery()
++              }}
+               error={errors.apiUrl}
+               variant={errors.apiUrl ? 'error' : 'default'}
+             />
+@@ -467,11 +557,60 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+                       onRowsChange={(rows) => {
+                         setHeaderRows(rows)
+                         setHeaderErrors({})
++                        resetReasoningDiscovery()
+                         // Adding a header can make the token optional.
+                         setErrors(prev => ({ ...prev, apiToken: '' }))
+                       }}
+                     />
+                   )}
++                  {showReasoningControls && (
++                    <>
++                      {isOllama && (
++                        <div className="space-y-1">
++                          <Button
++                            type="button"
++                            variant="secondary"
++                            size="sm"
++                            disabled={!modelId.trim() || !apiUrl.trim() || loading}
++                            loading={reasoningDiscovery === 'loading'}
++                            onClick={handleReasoningDiscovery}
++                          >
++                            Detect reasoning controls
++                          </Button>
++                          {reasoningDiscovery !== 'idle' && (
++                            <p role="status" className="text-xs text-kumo-subtle">
++                              {REASONING_DISCOVERY_MESSAGES[reasoningDiscovery]}
++                            </p>
++                          )}
++                        </div>
++                      )}
++                      <Select<'default' | ReasoningCapability['kind']>
++                        label="Reasoning control"
++                        description="Choose the control your model endpoint supports."
++                        className="w-full"
++                        value={reasoningCapability?.kind ?? 'default'}
++                        onValueChange={(value) => {
++                          if (value === 'level') changeReasoningCapability({ kind: 'level', levels: [] })
++                          else if (value === 'toggle') changeReasoningCapability({ kind: 'toggle' })
++                          else changeReasoningCapability(undefined)
++                        }}
++                      >
++                        <Select.Option value="default">Use model defaults</Select.Option>
++                        <Select.Option value="level">Effort levels</Select.Option>
++                        {isOllama && <Select.Option value="toggle">On or off</Select.Option>}
++                      </Select>
++                      {reasoningCapability?.kind === 'level' && (
++                        <ReasoningLevelsField
++                          label="Supported reasoning levels"
++                          description="Select the levels this endpoint accepts."
++                          placeholder="Select levels"
++                          value={[...reasoningCapability.levels]}
++                          onChange={(levels) => changeReasoningCapability({ kind: 'level', levels })}
++                          error={errors.reasoningCapability || undefined}
++                        />
++                      )}
++                    </>
++                  )}
+                   <Input
+                     label="Context Window"
+                     inputMode="numeric"
+@@ -509,7 +648,7 @@ export default function AddModelModal({ visible, onCancel, onSuccess, authentica
+             variant="primary"
+             onClick={handleSubmit}
+             loading={loading}
+-            disabled={!selection}
++            disabled={!selection || reasoningDiscovery === 'loading'}
+           >
+             {editing ? 'Save Changes' : 'Add Model'}
+           </Button>
+diff --git a/packages/workshop-frontend/src/ChatInterface.tsx b/packages/workshop-frontend/src/ChatInterface.tsx
+index d8dcd4f..025ac11 100644
+--- a/packages/workshop-frontend/src/ChatInterface.tsx
++++ b/packages/workshop-frontend/src/ChatInterface.tsx
+@@ -83,6 +83,7 @@ import {
+   AiChatSubscriber,
+   ActionLogEntry,
+   AiChatAuthorInfo,
++  type ChatModel,
+   CapsuleSpecifier,
+   AiChatStreamEvent,
+   AiToolCall,
+@@ -146,6 +147,7 @@ import { copyToClipboard } from "./clipboard";
+ import { isImeComposing } from "./keyboardEvent";
+ import { ChatAttachmentGrid } from "./features/chat/attachments/ChatAttachmentGrid";
+ import { ChatComposer } from "./features/chat/composer/ChatComposer";
++import { composerReasoningArgs, useComposerReasoning } from "./features/chat/composer/useComposerReasoning";
+ import { composerDraftStorageKey } from "./features/chat/composer/draft/composerDraft";
+ import {
+   findUnresolvedConflicts, listConflictedFiles, type UnresolvedConflict,
+@@ -2788,8 +2790,9 @@ function ChatInterface({
+     new Set(),
+   );
+   // Starts on what this browser last saw, so a new chat's selector doesn't wait on the server.
+-  const [availableModels, setAvailableModels] = useState<AiChatAuthorInfo[]>(() => getCachedModels(userId));
++  const [availableModels, setAvailableModels] = useState<ChatModel[]>(() => getCachedModels(userId));
+   const [selectedModel, setSelectedModel] = useState<string | null>(null);
++  const reasoning = useComposerReasoning(availableModels, selectedModel);
+   const [modelsLoading, setModelsLoading] = useState(true);
+   const [sidebarActiveTab, setSidebarActiveTab] = useState<
+     "chat" | "connections"
+@@ -4148,12 +4151,13 @@ function ChatInterface({
+ 
+     // Use provided modelId or fall back to selectedModel
+     const model = modelId !== undefined ? modelId : selectedModel;
++    const effort = model === selectedModel && !isAgentActive ? reasoning?.value : undefined;
+ 
+     try {
+       if (selectedChatId === null) {
+         // Create a new chat (with optional capsules).
+         const newChatId = await overseer.newChat(
+-            message, model, capsules, attachments, formats);
++            message, model, capsules, attachments, formats, ...composerReasoningArgs(effort));
+         onNavigateToChatRef.current(newChatId);
+       } else {
+         // Send message to existing chat.
+@@ -4164,6 +4168,7 @@ function ChatInterface({
+           capsules || undefined,
+           attachments || undefined,
+           formats,
++          ...composerReasoningArgs(effort),
+         );
+       }
+     } catch (err) {
+@@ -4189,9 +4194,10 @@ function ChatInterface({
+     const message = typeof messageText === "string" ? messageText.trim() : messageText ?? "";
+     if (!message && (!attachments || attachments.length === 0)) return;
+     const model = modelId !== undefined ? modelId : selectedModel;
++    const effort = model === selectedModel ? reasoning?.value : undefined;
+     try {
+       const newChatId = await overseer.newChat(
+-          message, model, capsules, attachments, formats);
++          message, model, capsules, attachments, formats, ...composerReasoningArgs(effort));
+       onNavigateToChatRef.current(newChatId);
+     } catch (err) {
+       if (!logRpcFailure("Failed to create new chat:", err, { reportSite: "chat.new" })) {
+@@ -4915,7 +4921,9 @@ function ChatInterface({
+     }
+ 
+     try {
+-      await overseer.retryAgent(selectedChatId, selectedModel);
++      await overseer.retryAgent(
++        selectedChatId, selectedModel, ...(reasoning?.value ? [reasoning.value] as const : []),
++      );
+     } catch (err) {
+       console.error("Failed to retry agent:", err);
+       toasts.add({
+@@ -5849,6 +5857,7 @@ function ChatInterface({
+             selectedModel={selectedModel === null ? null : { id: selectedModel }}
+             modelsLoading={modelsLoading}
+             onModelChange={handleModelChange}
++            reasoning={reasoning}
+             showThinkingTraces={showThinkingTraces}
+             onToggleThinkingTraces={toggleShowThinkingTraces}
+             minRows={2}
+@@ -6941,6 +6950,7 @@ function ChatInterface({
+                     }}
+                     modelsLoading={modelsLoading}
+                     onModelChange={handleModelChange}
++                    reasoning={reasoning}
+                     pendingConsoleLogCount={pendingConsoleLogCount}
+                     consoleLogPreview={consoleLogPreview}
+                     consoleLogSeverity={consoleLogSeverity}
+diff --git a/packages/workshop-frontend/src/features/ai-models/AddGatewayModelForm.tsx b/packages/workshop-frontend/src/features/ai-models/AddGatewayModelForm.tsx
+index f374423..b594c4b 100644
+--- a/packages/workshop-frontend/src/features/ai-models/AddGatewayModelForm.tsx
++++ b/packages/workshop-frontend/src/features/ai-models/AddGatewayModelForm.tsx
+@@ -1,7 +1,6 @@
+ import { useRef, useState, type FormEvent } from 'react'
+ import { Autocomplete, Button, Input, Select } from '@cloudflare/kumo'
+ import { Plus } from '@phosphor-icons/react'
+-import { REASONING_LEVELS } from '@gadgets/workshop-shared/api'
+ import type {
+   AiModelProvider,
+   GatewayModel,
+@@ -10,7 +9,8 @@ import type {
+   ReasoningLevel,
+ } from '@gadgets/workshop-shared/api'
+ import { GatewayLevelTestsStatus, GatewayTestButton } from './GatewayTest'
+-import { PROVIDER_LABELS, REASONING_LEVEL_LABELS, parseTokenLimit } from './modelForm'
++import { PROVIDER_LABELS, parseTokenLimit } from './modelForm'
++import { ReasoningLevelsField } from './ReasoningLevelsField'
+ import type { ModelSuggestion } from './modelsDev'
+ import { useFieldErrorAlert } from '../../hooks/useFieldErrorAlert'
+ import { useGatewayTests } from './useGatewayTests'
+@@ -359,28 +359,17 @@ export const AddGatewayModelForm = ({
+         <Select.Option value={true}>Yes</Select.Option>
+         <Select.Option value={false}>No</Select.Option>
+       </Select>
+-      <Select<ReasoningLevel, true>
+-        multiple
++      <ReasoningLevelsField
+         label="Reasoning levels"
+         description={REASONING_LEVELS_HELP}
+-        required={false}
+-        className="w-full"
+         placeholder={NOT_STATED}
+         disabled={disabled}
+         value={reasoningLevels}
+-        onValueChange={(levels) => {
++        onChange={(levels) => {
+           edited()
+-          // In the order of the levels, whichever order they were picked in.
+-          setReasoningLevels(REASONING_LEVELS.filter((level) => levels.includes(level)))
++          setReasoningLevels(levels)
+         }}
+-        // The placeholder shows for a value rendered as nothing, which an empty list is not.
+-        renderValue={(levels) =>
+-          levels.map((level) => REASONING_LEVEL_LABELS[level]).join(', ') || undefined}
+-      >
+-        {REASONING_LEVELS.map((level) => (
+-          <Select.Option key={level} value={level}>{REASONING_LEVEL_LABELS[level]}</Select.Option>
+-        ))}
+-      </Select>
++      />
+       <div className="flex min-w-0 flex-col items-start gap-2 sm:col-span-2">
+         {fieldError.alert}
+         {refusal && (
+diff --git a/packages/workshop-frontend/src/features/ai-models/ReasoningLevelsField.tsx b/packages/workshop-frontend/src/features/ai-models/ReasoningLevelsField.tsx
+new file mode 100644
+index 0000000..669d3fd
+--- /dev/null
++++ b/packages/workshop-frontend/src/features/ai-models/ReasoningLevelsField.tsx
+@@ -0,0 +1,37 @@
++import { Select } from '@cloudflare/kumo'
++import { REASONING_LEVELS, type ReasoningLevel } from '@gadgets/workshop-shared/api'
++import { REASONING_LEVEL_LABELS } from './modelForm'
++
++type ReasoningLevelsFieldProps = {
++  label: string
++  description: string
++  placeholder: string
++  value: ReasoningLevel[]
++  onChange: (levels: ReasoningLevel[]) => void
++  disabled?: boolean
++  error?: string
++}
++
++export const ReasoningLevelsField = ({
++  label, description, placeholder, value, onChange, disabled, error,
++}: ReasoningLevelsFieldProps) => (
++  <Select<ReasoningLevel, true>
++    multiple
++    label={label}
++    description={description}
++    required={false}
++    className="w-full"
++    placeholder={placeholder}
++    disabled={disabled}
++    error={error}
++    value={value}
++    onValueChange={(levels) =>
++      onChange(REASONING_LEVELS.filter((level) => levels.includes(level)))}
++    renderValue={(levels) =>
++      levels.map((level) => REASONING_LEVEL_LABELS[level]).join(', ') || undefined}
++  >
++    {REASONING_LEVELS.map((level) => (
++      <Select.Option key={level} value={level}>{REASONING_LEVEL_LABELS[level]}</Select.Option>
++    ))}
++  </Select>
++)
+diff --git a/packages/workshop-frontend/src/features/chat/composer/ChatComposer.tsx b/packages/workshop-frontend/src/features/chat/composer/ChatComposer.tsx
+index 1263af9..15830b1 100644
+--- a/packages/workshop-frontend/src/features/chat/composer/ChatComposer.tsx
++++ b/packages/workshop-frontend/src/features/chat/composer/ChatComposer.tsx
+@@ -54,6 +54,8 @@ import ComposerAddMenu from "./ComposerAddMenu";
+ import { ComposerDictationButton } from "./ComposerDictationButton";
+ import { ComposerDictationStrip } from "./ComposerDictationStrip";
+ import { ComposerModelSelector, type SelectedModel } from "./ComposerModelSelector";
++import { ComposerReasoningPicker } from "./ComposerReasoningPicker";
++import type { ComposerReasoningControl } from "./useComposerReasoning";
+ import { useComposerDraft } from "./draft/useComposerDraft";
+ import { buildComposerSubmission } from "./composerSubmission";
+ import {
+@@ -91,6 +93,7 @@ export const ChatComposer = ({
+   selectedModel,
+   modelsLoading,
+   onModelChange,
++  reasoning,
+   pendingConsoleLogCount = 0,
+   consoleLogPreview = "",
+   consoleLogSeverity = "info",
+@@ -133,6 +136,7 @@ export const ChatComposer = ({
+   /** True until `models` and the model a new chat starts on have loaded. */
+   modelsLoading?: boolean;
+   onModelChange: (modelId: string | null) => void;
++  reasoning?: ComposerReasoningControl;
+   pendingConsoleLogCount?: number;
+   consoleLogPreview?: string;
+   consoleLogSeverity?: "error" | "warn" | "info";
+@@ -1092,6 +1096,9 @@ export const ChatComposer = ({
+ 
+           {/* Right actions */}
+           <div className="ml-auto flex min-w-0 flex-shrink items-center gap-1.5">
++              {reasoning && (
++                <ComposerReasoningPicker control={reasoning} disabled={isSending || isAgentActive} />
++              )}
+               <ComposerModelSelector
+                 models={models}
+                 selectedModel={selectedModel}
+diff --git a/packages/workshop-frontend/src/features/chat/composer/ComposerReasoningPicker.browser.test.tsx b/packages/workshop-frontend/src/features/chat/composer/ComposerReasoningPicker.browser.test.tsx
+new file mode 100644
+index 0000000..fbd06a7
+--- /dev/null
++++ b/packages/workshop-frontend/src/features/chat/composer/ComposerReasoningPicker.browser.test.tsx
+@@ -0,0 +1,84 @@
++/* eslint-disable react/react-in-jsx-scope */
++
++import { flushSync } from "react-dom";
++import { createRoot, type Root } from "react-dom/client";
++import { afterEach, expect, it } from "vitest";
++import { page, userEvent } from "vitest/browser";
++import type { ChatModel } from "@gadgets/workshop-shared/api";
++import { ComposerReasoningPicker } from "./ComposerReasoningPicker";
++import { useComposerReasoning } from "./useComposerReasoning";
++import "../../../styles.css";
++
++const models: ChatModel[] = [
++  { type: "agent", id: "levels", name: "Levels", reasoning: { kind: "level", levels: ["low", "xhigh"] } },
++  { type: "agent", id: "toggle", name: "Toggle", reasoning: { kind: "toggle" } },
++  { type: "agent", id: "ordinary", name: "Ordinary" },
++];
++
++const Picker = ({ modelId }: { modelId: string }) => {
++  const control = useComposerReasoning(models, modelId);
++  return control && <ComposerReasoningPicker control={control} />;
++};
++
++let root: Root | undefined;
++let container: HTMLElement | undefined;
++
++afterEach(() => {
++  root?.unmount();
++  container?.remove();
++  root = undefined;
++  container = undefined;
++});
++
++const render = (modelId: string) => {
++  if (!root) {
++    container = document.body.appendChild(document.createElement("div"));
++    container.className = "mx-auto mt-64 w-fit";
++    root = createRoot(container);
++  }
++  flushSync(() => root!.render(<Picker modelId={modelId} />));
++};
++
++it("steps through supported efforts by keyboard and resets when the model changes", async () => {
++  render("levels");
++  const opener = page.getByRole("button", { name: "Reasoning effort" });
++  await userEvent.click(opener);
++
++  const slider = page.getByRole("slider", { name: "Reasoning effort" });
++  await expect.element(slider).toHaveAttribute("aria-valuetext", "Default");
++  (slider.element() as HTMLElement).focus();
++  await userEvent.keyboard("{ArrowRight}");
++  await expect.element(slider).toHaveAttribute("aria-valuetext", "Low");
++  await userEvent.keyboard("{ArrowRight}");
++  await expect.element(slider).toHaveAttribute("aria-valuetext", "Extra high");
++  await userEvent.keyboard("{Escape}");
++  await expect.element(slider).not.toBeInTheDocument();
++  await userEvent.click(opener);
++  await expect.element(slider).toHaveAttribute("aria-valuetext", "Extra high");
++  await userEvent.keyboard("{Escape}");
++
++  render("ordinary");
++  await expect.element(opener).not.toBeInTheDocument();
++
++  render("levels");
++  await userEvent.click(opener);
++  await expect.element(slider).toHaveAttribute("aria-valuetext", "Default");
++});
++
++it("offers Default, On, and Off for models with boolean thinking", async () => {
++  render("toggle");
++  const opener = page.getByRole("button", { name: "Reasoning effort" });
++  await userEvent.click(opener);
++
++  const choice = page.getByRole("combobox", { name: "Thinking" });
++  await expect.element(choice).toHaveTextContent("Default");
++  await userEvent.click(choice);
++  await userEvent.click(page.getByRole("option", { name: "On", exact: true }));
++  await expect.element(choice).toHaveTextContent("On");
++  await userEvent.click(choice);
++  await userEvent.click(page.getByRole("option", { name: "Off", exact: true }));
++  await expect.element(choice).toHaveTextContent("Off");
++  await userEvent.click(choice);
++  await userEvent.click(page.getByRole("option", { name: "Default", exact: true }));
++  await expect.element(choice).toHaveTextContent("Default");
++});
+diff --git a/packages/workshop-frontend/src/features/chat/composer/ComposerReasoningPicker.tsx b/packages/workshop-frontend/src/features/chat/composer/ComposerReasoningPicker.tsx
+new file mode 100644
+index 0000000..4297f4d
+--- /dev/null
++++ b/packages/workshop-frontend/src/features/chat/composer/ComposerReasoningPicker.tsx
+@@ -0,0 +1,100 @@
++import { Popover, Select, sliderVariants } from "@cloudflare/kumo";
++import { Slider } from "@cloudflare/kumo/primitives/slider";
++import { SlidersHorizontal } from "@phosphor-icons/react";
++import { REASONING_LEVEL_LABELS } from "../../ai-models/modelForm";
++import { WorkshopIconButton } from "../../../components/WorkshopControls";
++import type { ComposerReasoningControl } from "./useComposerReasoning";
++
++const THINKING_LABELS = { default: "Default", on: "On", off: "Off" };
++type ThinkingChoice = keyof typeof THINKING_LABELS;
++
++export const ComposerReasoningPicker = ({
++  control: { capability, value, onChange },
++  disabled,
++}: {
++  control: ComposerReasoningControl;
++  disabled?: boolean;
++}) => {
++  const levels = capability.kind === "level" ? capability.levels : [];
++  const level = value?.kind === "level" ? value.level : undefined;
++  const step = level === undefined ? 0 : levels.indexOf(level) + 1;
++  const labelAtStep = (index: number) => {
++    const levelAtStep = levels[index - 1];
++    return levelAtStep === undefined ? "Default" : REASONING_LEVEL_LABELS[levelAtStep];
++  };
++  const thinking: ThinkingChoice = value?.kind === "toggle"
++    ? value.enabled ? "on" : "off"
++    : "default";
++  const selectionLabel = capability.kind === "level" ? labelAtStep(step) : THINKING_LABELS[thinking];
++
++  return (
++    <Popover>
++      <Popover.Trigger render={
++        <WorkshopIconButton
++          aria-label="Reasoning effort"
++          title={"Reasoning effort: " + selectionLabel}
++          className="!h-10 !w-10 data-[popup-open]:bg-kumo-tint sm:!h-8 sm:!w-8"
++          disabled={disabled}
++        >
++          <SlidersHorizontal size={16} aria-hidden />
++        </WorkshopIconButton>
++      } />
++      <Popover.Content
++        side="top"
++        align="end"
++        sideOffset={6}
++        className="themed-floating-shadow-lg !z-[1100] !w-[230px] !min-w-0 rounded-2xl border border-kumo-line/70 bg-kumo-base p-3"
++      >
++        <Popover.Title className="mb-2 text-sm font-medium text-kumo-default">
++          Reasoning effort
++        </Popover.Title>
++        {capability.kind === "level" ? (
++          <>
++            <div className="mb-2 text-xs text-kumo-subtle">{selectionLabel}</div>
++            <Slider.Root<number>
++              min={0}
++              max={levels.length}
++              step={1}
++              value={step}
++              onValueChange={(index) => {
++                const levelAtStep = levels[index - 1];
++                onChange(levelAtStep === undefined ? undefined : { kind: "level", level: levelAtStep });
++              }}
++              thumbAlignment="edge"
++              className={sliderVariants({ size: "sm" })}
++            >
++              <Slider.Control className="h-full">
++                <Slider.Track className="relative h-full">
++                  <Slider.Indicator className="box-content! rounded bg-kumo-overlay pr-2 shadow-sm ring ring-kumo-line" />
++                  <Slider.Thumb
++                    getAriaLabel={() => "Reasoning effort"}
++                    getAriaValueText={(_, index) => labelAtStep(index)}
++                    className="h-full w-4 cursor-grab rounded outline-none has-focus-visible:ring-2 has-focus-visible:ring-kumo-focus data-dragging:cursor-grabbing"
++                  >
++                    <span
++                      aria-hidden
++                      className="absolute top-1/2 left-1/2 h-1/2 w-0.5 -translate-1/2 rounded-full bg-kumo-contrast/25"
++                    />
++                  </Slider.Thumb>
++                </Slider.Track>
++              </Slider.Control>
++            </Slider.Root>
++          </>
++        ) : (
++          <Select<ThinkingChoice>
++            label="Thinking"
++            value={thinking}
++            renderValue={(choice) => THINKING_LABELS[choice]}
++            onValueChange={(choice) => onChange(choice === "on" || choice === "off"
++              ? { kind: "toggle", enabled: choice === "on" }
++              : undefined)}
++          >
++            <Select.Option value="default">Default</Select.Option>
++            <Select.Option value="on">On</Select.Option>
++            <Select.Option value="off">Off</Select.Option>
++          </Select>
++        )}
++      </Popover.Content>
++    </Popover>
++  );
++};
+diff --git a/packages/workshop-frontend/src/features/chat/composer/useComposerReasoning.ts b/packages/workshop-frontend/src/features/chat/composer/useComposerReasoning.ts
+new file mode 100644
+index 0000000..ff46d07
+--- /dev/null
++++ b/packages/workshop-frontend/src/features/chat/composer/useComposerReasoning.ts
+@@ -0,0 +1,33 @@
++import { useState } from "react";
++import type { ChatModel, ReasoningCapability, ReasoningSelection } from "@gadgets/workshop-shared/api";
++
++export type ComposerReasoningControl = {
++  capability: ReasoningCapability;
++  value: ReasoningSelection | undefined;
++  onChange: (value: ReasoningSelection | undefined) => void;
++};
++
++export const composerReasoningArgs = (
++  selection?: ReasoningSelection,
++): [approvalMode?: undefined, reasoning?: ReasoningSelection] =>
++  selection === undefined ? [] : [undefined, selection];
++
++export const useComposerReasoning = (models: readonly ChatModel[], modelId: string | null) => {
++  const [draft, setDraft] = useState<{ modelId: string | null; value?: ReasoningSelection }>({ modelId });
++  if (draft.modelId !== modelId) setDraft({ modelId });
++
++  const capability = models.find((model) => model.id === modelId)?.reasoning;
++  if (!capability || (capability.kind === "level" && !capability.levels.length)) return undefined;
++
++  const candidate = draft.modelId === modelId ? draft.value : undefined;
++  const value = candidate?.kind === "level" && capability.kind === "level" &&
++    capability.levels.includes(candidate.level) ? candidate
++    : candidate?.kind === "toggle" && capability.kind === "toggle" ? candidate
++    : undefined;
++
++  return {
++    capability,
++    value,
++    onChange: (value) => setDraft({ modelId, value }),
++  } satisfies ComposerReasoningControl;
++};
+diff --git a/packages/workshop-frontend/src/modelSelection.ts b/packages/workshop-frontend/src/modelSelection.ts
+index 006a820..7183d21 100644
+--- a/packages/workshop-frontend/src/modelSelection.ts
++++ b/packages/workshop-frontend/src/modelSelection.ts
+@@ -1,5 +1,5 @@
+ import type { RpcStub } from "capnweb";
+-import type { AiChatAuthorInfo, AuthenticatedApi } from "@gadgets/workshop-shared/api";
++import type { AiChatAuthorInfo, AuthenticatedApi, ChatModel } from "@gadgets/workshop-shared/api";
+ import { logRpcFailure } from "./rpcErrors";
+ 
+ // This browser's copy of the user's preferred model, which lets a picker start on it without
+@@ -51,7 +51,7 @@ function write(name: string, userId: string | undefined, value: string | null):
+ 
+ // The models this page last saw offered, and to whom. Kept for the page's lifetime only, which is
+ // as long as a picker can start on them: a newly loaded page has no confirmed user to read for.
+-let cachedModels: { userId: string; models: AiChatAuthorInfo[] } | undefined;
++let cachedModels: { userId: string; models: ChatModel[] } | undefined;
+ 
+ /** Forgets what this browser remembers of anyone's models, as when a user signs out. */
+ export function forgetModelSelection(): void {
+@@ -100,12 +100,12 @@ function inOrder<T>(request: () => Promise<T>): Promise<T> {
+  * The models this page last saw offered to `userId`, or none if it has seen none. A picker starts
+  * on these, so that it shows the user's model at once, and replaces them when the server answers.
+  */
+-export function getCachedModels(userId: string | undefined): AiChatAuthorInfo[] {
++export function getCachedModels(userId: string | undefined): ChatModel[] {
+   return cachedModels !== undefined && cachedModels.userId === userId ? cachedModels.models : [];
+ }
+ 
+ /** Remembers the models offered to `userId` for getCachedModels(). */
+-export function cacheModels(userId: string | undefined, models: AiChatAuthorInfo[]): void {
++export function cacheModels(userId: string | undefined, models: ChatModel[]): void {
+   if (userId !== undefined) cachedModels = { userId, models };
+ }
+ 
+diff --git a/packages/workshop-frontend/src/routes/index.tsx b/packages/workshop-frontend/src/routes/index.tsx
+index e077486..a2b857a 100644
+--- a/packages/workshop-frontend/src/routes/index.tsx
++++ b/packages/workshop-frontend/src/routes/index.tsx
+@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
+ import { createFileRoute, useNavigate } from "@tanstack/react-router";
+ import { useKumoToastManager } from "@cloudflare/kumo";
+ import { ChatComposer } from "../features/chat/composer/ChatComposer";
++import { composerReasoningArgs, useComposerReasoning } from "../features/chat/composer/useComposerReasoning";
+ import MeshBackground from "../components/MeshBackground";
+ import HomeTaskSuggestions from "../components/AppShell/HomeTaskSuggestions";
+ import { UpdateAvailableNotice } from "../features/deployment-updates/UpdateAvailableNotice";
+@@ -10,7 +11,7 @@ import { useAuthenticatedApi } from "../AuthContext";
+ import { RpcStub } from "capnweb";
+ import {
+   Overseer,
+-  AiChatAuthorInfo,
++  type ChatModel,
+   CapsuleSpecifier,
+   ChatAttachmentHandle,
+   MessageFormatRef,
+@@ -61,10 +62,11 @@ export function HomePageContent({ prompt }: HomeSearch) {
+   const toasts = useKumoToastManager();
+ 
+   // Starts on what this browser last saw, so the selector doesn't wait on the server.
+-  const [models, setModels] = useState<AiChatAuthorInfo[]>(() => getCachedModels(userId));
++  const [models, setModels] = useState<ChatModel[]>(() => getCachedModels(userId));
+   const [selectedModel, setSelectedModel] = useState<string | null>(
+     () => getStoredSelectedModel(userId, models),
+   );
++  const reasoning = useComposerReasoning(models, selectedModel);
+   const [modelsLoading, setModelsLoading] = useState(models.length === 0);
+   // Bumped each time a task suggestion is picked; the composer re-seeds its text off the nonce.
+   const [seed, setSeed] = useState<{ text: string; nonce: number } | null>(null);
+@@ -134,8 +136,10 @@ export function HomePageContent({ prompt }: HomeSearch) {
+         ensureProvisionalGadget();
+         const overseer = provisionalOverseerRef.current!.stub;
+         // Pipeline both independent calls in one batch, but settle both before releasing the stub.
++        const effort = modelId === selectedModel ? reasoning?.value : undefined;
+         const [chat, {id}] = await Promise.all([
+-          overseer.newChat(message, modelId, capsules, attachments, formats),
++          overseer.newChat(message, modelId, capsules, attachments, formats,
++            ...composerReasoningArgs(effort)),
+           overseer.getMetadata(),
+         ]);
+         provisionalOverseerRef.current?.stub[Symbol.dispose]();
+@@ -160,7 +164,7 @@ export function HomePageContent({ prompt }: HomeSearch) {
+         throw err;
+       }
+     },
+-    [ensureProvisionalGadget, navigate, toasts],
++    [ensureProvisionalGadget, navigate, reasoning?.value, selectedModel, toasts],
+   );
+ 
+   const getOverseer = useCallback((): RpcStub<Overseer> => {
+@@ -216,6 +220,7 @@ export function HomePageContent({ prompt }: HomeSearch) {
+           selectedModel={selectedModel === null ? null : { id: selectedModel }}
+           modelsLoading={modelsLoading}
+           onModelChange={handleModelChange}
++          reasoning={reasoning}
+           newChat
+           offerFormats
+           autoFocus
+diff --git a/packages/workshop-shared/src/api.ts b/packages/workshop-shared/src/api.ts
+index 15c6a59..70b2cd5 100644
+--- a/packages/workshop-shared/src/api.ts
++++ b/packages/workshop-shared/src/api.ts
+@@ -862,7 +862,7 @@ export interface AuthenticatedApi extends RpcTarget {
+    * Note that the list returned here could be different from a particular gadget's Overseer,
+    * especially if the gadget is owned by someone else.
+    */
+-  listModels(kind?: ModelKind): Promise<AiChatAuthorInfo[]>;
++  listModels(kind?: ModelKind): Promise<ChatModel[]>;
+ 
+   /**
+    * Adds a new model to the user's configured set. The ID must not name a model the user already
+@@ -897,6 +897,14 @@ export interface AuthenticatedApi extends RpcTarget {
+    */
+   updateModel(profile: AiChatAuthorInfo, config: RedactedAiModelConfig): Promise<void>;
+ 
++  /**
++   * Read the model's reported reasoning controls from a direct Ollama connection, without
++   * changing the model. Withheld secrets follow the same rules as `addModel()`. Returns null
++   * if the endpoint does not report usable controls.
++   */
++  discoverModelReasoning(config: RedactedAiModelConfig, copySecretsFrom?: string)
++      : Promise<ReasoningCapability | null>;
++
+   /** Deletes a configured model. */
+   deleteModel(id: string): Promise<void>;
+ 
+@@ -3450,6 +3458,19 @@ export const REASONING_LEVELS =
+ /** One of REASONING_LEVELS. */
+ export type ReasoningLevel = typeof REASONING_LEVELS[number];
+ 
++/** The explicit reasoning controls available on a model's current route. */
++export type ReasoningCapability =
++  | { kind: "level"; levels: readonly ReasoningLevel[] }
++  | { kind: "toggle" };
++
++/** Override the model's configured reasoning behavior for one interactive turn. */
++export type ReasoningSelection =
++  | { kind: "level"; level: ReasoningLevel }
++  | { kind: "toggle"; enabled: boolean };
++
++/** A model in a chat picker, with its reasoning controls when they are available. */
++export type ChatModel = AiChatAuthorInfo & { reasoning?: ReasoningCapability };
++
+ /** Whether `value` is a ReasoningLevel. */
+ export function isReasoningLevel(value: unknown): value is ReasoningLevel {
+   return REASONING_LEVELS.includes(value as ReasoningLevel);
+@@ -3695,6 +3716,9 @@ export type AiModelConfig = {
+    */
+   reasoning?: ReasoningLevel;
+ 
++  /** Supported reasoning controls declared by the user for a direct connection. */
++  reasoningCapability?: ReasoningCapability;
++
+   /**
+    * Overrides the model's built-in compaction budget, up to the room its window leaves for a
+    * prompt. Set only on a deployment's AI Gateway models (see GatewayModelSettings).
+@@ -4853,7 +4877,7 @@ export interface Overseer extends RpcTarget {
+    * List available language models; decision models are left out. The first listed model should
+    * be the default, unless the user has chosen something else.
+    */
+-  listModels(): Promise<AiChatAuthorInfo[]>;
++  listModels(): Promise<ChatModel[]>;
+ 
+   /**
+    * Fetch one page of messages in the chat history for the given chat thread. If `beforeSequence`
+@@ -4918,10 +4942,12 @@ export interface Overseer extends RpcTarget {
+    * is already in the text.
+    * `approvalMode` defaults to the workspace's ordinary approval behavior. Full access only
+    * applies to this turn's connected tool actions and retains the workspace's restricted-data policy.
++   * `reasoning` overrides the model's configured effort for this turn. Omit it for the default.
+    */
+   newChat(initialMessage: string | SlashCommandRequest, modelId: string | null,
+           capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+-          formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode): Promise<number>;
++          formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode,
++          reasoning?: ReasoningSelection): Promise<number>;
+ 
+   /**
+    * Send a message to the chat from this client. Sending a message causes the LLM to start
+@@ -4937,11 +4963,13 @@ export interface Overseer extends RpcTarget {
+    * `modelId` is one of the IDs in the result of `listModels()`, or null to inhibit AI response
+    * (useful when using chat to talk between humans). Returns without waiting for the agent's
+    * turn; `waitForAgent()` waits for it to end.
+-   * `approvalMode` has the same meaning as on `newChat()`. Full-access turns do not take steers.
++   * `approvalMode` and `reasoning` have the same meaning as on `newChat()`. Full-access turns do
++   * not take steers. A steer keeps the running turn's reasoning selection.
+    */
+   sendChatMessage(chatId: number, message: string | SlashCommandRequest, modelId: string | null,
+                   capsules?: CapsuleSpecifier[], attachments?: ChatAttachmentHandle[],
+-                  formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode): Promise<void>;
++                  formats?: MessageFormatRef[], approvalMode?: ChatApprovalMode,
++                  reasoning?: ReasoningSelection): Promise<void>;
+ 
+   /**
+    * Store raw bytes, such as a file to attach, as an immutable Git blob and return its OID. The OID
+@@ -5109,11 +5137,12 @@ export interface Overseer extends RpcTarget {
+ 
+   /**
+    * Retry the agent on the given chat. This starts the agent without adding a new user message.
+-   * The agent will re-process the existing chat history using the specified model.
++   * The agent will re-process the existing chat history using the specified model and optional
++   * reasoning override.
+    *
+    * Throws if an agent is already running on the chat.
+    */
+-  retryAgent(chatId: number, modelId: string): Promise<void>;
++  retryAgent(chatId: number, modelId: string, reasoning?: ReasoningSelection): Promise<void>;
+ 
+   /**
+    * Wait for the agent's turn in a chat to end, and return the latest message the agent wrote in

@@ -1,0 +1,2139 @@
+diff --git a/packages/react-ui/src/ChatIcon.tsx b/packages/react-ui/src/ChatIcon.tsx
+index 7d591cd..bdd9bfb 100644
+--- a/packages/react-ui/src/ChatIcon.tsx
++++ b/packages/react-ui/src/ChatIcon.tsx
+@@ -7,6 +7,7 @@ const paths: Record<string, string> = {
+   chevron_right: 'm9 5 7 7-7 7',
+   close: 'm6 6 12 12M6 18 18 6',
+   cloud: 'M7 18a5 5 0 1 1 1-10 6 6 0 0 1 11 2 4 4 0 0 1-1 8H7Z',
++  reset: 'M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7',
+   expand_more: 'm6 9 6 6 6-6',
+   lightbulb:
+     'M9 18h6M10 22h4M9 15c0-1.5-.8-2.3-1.6-3.1a6 6 0 1 1 9.2 0c-.8.8-1.6 1.6-1.6 3.1',
+diff --git a/packages/react-ui/src/ChatModelPicker.tsx b/packages/react-ui/src/ChatModelPicker.tsx
+new file mode 100644
+index 0000000..d464b11
+--- /dev/null
++++ b/packages/react-ui/src/ChatModelPicker.tsx
+@@ -0,0 +1,400 @@
++import { Popover } from '@base-ui/react/popover'
++import { Slider } from '@base-ui/react/slider'
++import { useId, useLayoutEffect, useRef, useState } from 'react'
++import type { CSSProperties, KeyboardEvent } from 'react'
++import type { Model, ReasoningSelection } from '@southneuhof/wisp-core'
++import {
++  chooseInitialReasoningStep,
++  startReasoningDrag,
++} from '../../../shared/reasoning-drag.js'
++import { ChatIcon } from './ChatIcon.js'
++import { useChatMessages } from './primitives.js'
++
++type View = 'effort' | 'models'
++
++export function ChatModelPicker(p: {
++  models: readonly Model[]
++  selectedId: string
++  name: string
++  busy: boolean
++  themeStyle: CSSProperties
++  reasoning?: ReasoningSelection
++  onReasoning?: (value: ReasoningSelection | undefined) => void
++  onSelect: (id: string) => void
++}) {
++  const t = useChatMessages()
++  const id = useId()
++  const [open, setOpen] = useState(false)
++  const [requestedView, setView] = useState<View>('effort')
++  const [effortPanel, setEffortPanel] = useState<HTMLElement | null>(null)
++  const [modelsPanel, setModelsPanel] = useState<HTMLElement | null>(null)
++  const [height, setHeight] = useState<number>()
++  const [focusedModel, setFocusedModel] = useState<string>()
++  const modelButton = useRef<HTMLButtonElement>(null)
++  const search = useRef({ value: '', lastKey: 0 })
++  const selectedModel = p.models.find((model) => model.id === p.selectedId)
++  const capability = selectedModel?.reasoning
++  const canAdjust = !!(capability && p.onReasoning)
++  const view = canAdjust ? requestedView : 'models'
++  const activePanel = view === 'effort' ? effortPanel : modelsPanel
++  const levels = capability?.kind === 'level' ? capability.levels : []
++  const selectedStep =
++    p.reasoning?.kind === 'level' ? levels.indexOf(p.reasoning.level) : -1
++  const enabled =
++    p.reasoning?.kind === 'toggle' ? p.reasoning.enabled : undefined
++  const choices = [
++    { label: t.reasoningOn, enabled: true },
++    { label: t.reasoningOff, enabled: false },
++  ]
++  const levelLabel = (step: number) => {
++    const level = levels[step]
++    return level === undefined
++      ? t.reasoningDefault
++      : t.reasoningLevelNames[level]
++  }
++  const valueText =
++    capability?.kind === 'toggle'
++      ? (choices.find((choice) => choice.enabled === enabled)?.label ??
++        t.reasoningDefault)
++      : levelLabel(selectedStep)
++
++  useLayoutEffect(() => {
++    if (effortPanel) effortPanel.inert = view !== 'effort'
++    if (modelsPanel) modelsPanel.inert = view !== 'models'
++    if (open && activePanel) {
++      const target =
++        view === 'effort'
++          ? modelButton.current
++          : (activePanel.querySelector<HTMLButtonElement>(
++              '[aria-selected="true"]',
++            ) ??
++            activePanel.querySelector<HTMLButtonElement>('[role="option"]'))
++      target?.focus()
++    }
++  }, [open, view, activePanel, effortPanel, modelsPanel])
++
++  useLayoutEffect(() => {
++    if (!open || !activePanel) return
++    const measure = () => setHeight(activePanel.offsetHeight)
++    measure()
++    if (typeof ResizeObserver === 'undefined') return
++    const observer = new ResizeObserver(measure)
++    observer.observe(activePanel)
++    return () => observer.disconnect()
++  }, [open, activePanel])
++
++  function showView(nextView: View) {
++    setView(nextView)
++    setFocusedModel(undefined)
++    search.current = { value: '', lastKey: 0 }
++  }
++
++  function selectModel(model: Model) {
++    p.onSelect(model.id)
++    if (model.reasoning && p.onReasoning) showView('effort')
++    else setOpen(false)
++  }
++
++  function selectStep(step: number) {
++    const level = levels[step]
++    p.onReasoning?.(level === undefined ? undefined : { kind: 'level', level })
++  }
++
++  const sliderStyle: CSSProperties & {
++    '--wisp-reasoning-step-position': string
++  } = {
++    '--wisp-reasoning-step-position': `${(Math.max(0, selectedStep) / Math.max(1, levels.length - 1)) * 100}%`,
++  }
++
++  function navigateModels(event: KeyboardEvent<HTMLDivElement>) {
++    const list = event.currentTarget
++    const options = Array.from(
++      list.querySelectorAll<HTMLButtonElement>('[role="option"]'),
++    )
++    const current = options.findIndex(
++      (option) => option === list.ownerDocument.activeElement,
++    )
++    let index
++    if (event.key === 'ArrowDown') index = (current + 1) % options.length
++    else if (event.key === 'ArrowUp')
++      index = (current <= 0 ? options.length : current) - 1
++    else if (event.key === 'Home') index = 0
++    else if (event.key === 'End') index = options.length - 1
++    else if (
++      event.key.length === 1 &&
++      event.key.trim() &&
++      !event.ctrlKey &&
++      !event.metaKey &&
++      !event.altKey
++    ) {
++      const now = Date.now()
++      const previous =
++        now - search.current.lastKey < 500 ? search.current.value : ''
++      search.current = {
++        value: previous + event.key.toLowerCase(),
++        lastKey: now,
++      }
++      index = p.models.findIndex((model) =>
++        model.name.toLowerCase().startsWith(search.current.value),
++      )
++    } else return
++    const target = options[index]
++    if (!target) return
++    event.preventDefault()
++    target.focus()
++  }
++
++  if (!p.models.length) return null
++  const tabbableModel = focusedModel ?? selectedModel?.id ?? p.models[0]?.id
++
++  return (
++    <Popover.Root
++      open={open}
++      onOpenChange={(next, event) => {
++        if (
++          !next &&
++          event.reason === 'escape-key' &&
++          view === 'models' &&
++          canAdjust
++        ) {
++          event.cancel()
++          showView('effort')
++          return
++        }
++        if (next) {
++          setHeight(undefined)
++          showView(canAdjust ? 'effort' : 'models')
++        }
++        setOpen(next)
++      }}
++    >
++      <Popover.Trigger
++        aria-label={t.model}
++        disabled={p.busy}
++        className="wisp-model-picker-trigger"
++      >
++        <span className="wisp-model-picker-name">{p.name}</span>
++        {canAdjust && p.reasoning && (
++          <span className="wisp-model-picker-value">{valueText}</span>
++        )}
++        <ChatIcon name="expand_more" size={15} />
++      </Popover.Trigger>
++      <Popover.Portal>
++        <Popover.Positioner
++          align="end"
++          side="top"
++          sideOffset={8}
++          collisionPadding={12}
++          style={{ zIndex: 60 }}
++        >
++          <Popover.Popup
++            aria-label={t.model}
++            initialFocus={false}
++            style={p.themeStyle}
++            className="wisp-ui wisp-menu-content wisp-model-picker-popup"
++          >
++            <div
++              className="wisp-model-picker-viewport"
++              data-view={view}
++              style={{ height }}
++            >
++              {canAdjust && (
++                <section
++                  ref={setEffortPanel}
++                  className="wisp-model-picker-panel wisp-model-picker-effort"
++                  data-panel="effort"
++                  data-active={view === 'effort'}
++                  aria-hidden={view !== 'effort'}
++                >
++                  <div className="wisp-model-picker-header">
++                    <button
++                      ref={modelButton}
++                      type="button"
++                      aria-label={`${t.selectModel}: ${p.name}, ${t.reasoningEffort}: ${valueText}`}
++                      disabled={p.busy}
++                      className="wisp-model-picker-model-button"
++                      onClick={() => showView('models')}
++                    >
++                      <span className="wisp-model-picker-effort-value">
++                        {valueText}
++                      </span>
++                      <span className="wisp-model-picker-model-label">
++                        <span>{p.name}</span>
++                        <ChatIcon name="chevron_right" size={15} />
++                      </span>
++                    </button>
++                    <button
++                      type="button"
++                      aria-label={t.useReasoningDefault}
++                      title={t.useReasoningDefault}
++                      aria-pressed={!p.reasoning}
++                      disabled={p.busy || !p.reasoning}
++                      className="wisp-model-picker-icon-button"
++                      onClick={() => {
++                        p.onReasoning?.(undefined)
++                        modelButton.current?.focus()
++                      }}
++                    >
++                      <ChatIcon name="reset" size={17} />
++                    </button>
++                  </div>
++                  {capability?.kind === 'level' && levels.length > 1 ? (
++                    <div
++                      key={p.selectedId}
++                      className="wisp-reasoning-drag"
++                      data-unset={selectedStep < 0 || undefined}
++                      style={sliderStyle}
++                      onPointerDownCapture={(event) =>
++                        startReasoningDrag({
++                          control: event.currentTarget,
++                          event,
++                          steps: levels.length - 1,
++                          select: p.busy ? undefined : selectStep,
++                        })
++                      }
++                      onTouchStartCapture={(event) => event.stopPropagation()}
++                      onKeyDownCapture={(event) => {
++                        if (!p.busy && selectedStep < 0) {
++                          chooseInitialReasoningStep(
++                            event,
++                            levels.length - 1,
++                            selectStep,
++                          )
++                        }
++                      }}
++                    >
++                      <Slider.Root
++                        value={Math.max(0, selectedStep)}
++                        max={levels.length - 1}
++                        disabled={p.busy}
++                        onValueChange={selectStep}
++                      >
++                        <Slider.Control className="wisp-reasoning-slider">
++                          <Slider.Track className="wisp-reasoning-track">
++                            <span
++                              aria-hidden="true"
++                              className="wisp-reasoning-range"
++                            />
++                          </Slider.Track>
++                          <span
++                            className="wisp-reasoning-marks"
++                            aria-hidden="true"
++                          >
++                            {Array.from(
++                              { length: levels.length },
++                              (_, index) => (
++                                <span key={index} />
++                              ),
++                            )}
++                          </span>
++                          <Slider.Thumb
++                            getAriaLabel={() => t.reasoningEffort}
++                            getAriaValueText={() => valueText}
++                            className="wisp-reasoning-thumb"
++                          />
++                        </Slider.Control>
++                      </Slider.Root>
++                    </div>
++                  ) : capability?.kind === 'level' ? (
++                    <div className="wisp-reasoning-choices">
++                      {levels.map((level) => (
++                        <button
++                          key={level}
++                          type="button"
++                          aria-pressed={selectedStep === 0}
++                          disabled={p.busy}
++                          className="wisp-reasoning-choice"
++                          onClick={() => selectStep(0)}
++                        >
++                          {t.reasoningLevelNames[level]}
++                        </button>
++                      ))}
++                    </div>
++                  ) : (
++                    <div
++                      className="wisp-reasoning-choices"
++                      role="group"
++                      aria-label={t.reasoningEffort}
++                    >
++                      {choices.map((choice) => (
++                        <button
++                          key={choice.label}
++                          type="button"
++                          aria-pressed={choice.enabled === enabled}
++                          disabled={p.busy}
++                          className="wisp-reasoning-choice"
++                          onClick={() =>
++                            p.onReasoning?.({
++                              kind: 'toggle',
++                              enabled: choice.enabled,
++                            })
++                          }
++                        >
++                          {choice.label}
++                        </button>
++                      ))}
++                    </div>
++                  )}
++                </section>
++              )}
++              <section
++                ref={setModelsPanel}
++                className="wisp-model-picker-panel"
++                data-panel="models"
++                data-active={view === 'models'}
++                aria-hidden={view !== 'models'}
++              >
++                <div className="wisp-model-picker-header">
++                  <h2 id={`${id}-models`} className="wisp-model-picker-heading">
++                    {t.selectModel}
++                  </h2>
++                  {canAdjust && (
++                    <button
++                      type="button"
++                      aria-label={t.backToReasoningEffort}
++                      title={t.backToReasoningEffort}
++                      disabled={p.busy}
++                      className="wisp-model-picker-icon-button"
++                      onClick={() => showView('effort')}
++                    >
++                      <ChatIcon
++                        name="chevron_right"
++                        className="wisp-model-picker-back-icon"
++                        size={17}
++                      />
++                    </button>
++                  )}
++                </div>
++                <div
++                  role="listbox"
++                  aria-labelledby={`${id}-models`}
++                  className="wisp-model-picker-list"
++                  onKeyDown={navigateModels}
++                >
++                  {p.models.map((model) => (
++                    <button
++                      key={model.id}
++                      type="button"
++                      role="option"
++                      aria-selected={model.id === p.selectedId}
++                      disabled={p.busy}
++                      tabIndex={model.id === tabbableModel ? 0 : -1}
++                      className="wisp-model-picker-option"
++                      onFocus={() => setFocusedModel(model.id)}
++                      onClick={() => selectModel(model)}
++                    >
++                      <span>{model.name}</span>
++                      {model.id === p.selectedId && (
++                        <ChatIcon size={16} name="check" />
++                      )}
++                    </button>
++                  ))}
++                </div>
++              </section>
++            </div>
++          </Popover.Popup>
++        </Popover.Positioner>
++      </Popover.Portal>
++    </Popover.Root>
++  )
++}
+diff --git a/packages/react-ui/src/ChatReasoningPicker.tsx b/packages/react-ui/src/ChatReasoningPicker.tsx
+deleted file mode 100644
+index ee5c95f..0000000
+--- a/packages/react-ui/src/ChatReasoningPicker.tsx
++++ /dev/null
+@@ -1,126 +0,0 @@
+-import { Popover } from '@base-ui/react/popover'
+-import { Slider } from '@base-ui/react/slider'
+-import type { CSSProperties } from 'react'
+-import type {
+-  ReasoningCapability,
+-  ReasoningSelection,
+-} from '@southneuhof/wisp-core'
+-import { ChatIcon } from './ChatIcon.js'
+-import { useChatMessages } from './primitives.js'
+-
+-export function ChatReasoningPicker({
+-  capability,
+-  selection,
+-  busy,
+-  themeStyle,
+-  onSelect,
+-}: {
+-  capability: ReasoningCapability
+-  selection?: ReasoningSelection
+-  busy: boolean
+-  themeStyle: CSSProperties
+-  onSelect: (value: ReasoningSelection | undefined) => void
+-}) {
+-  const t = useChatMessages()
+-  const levels = capability.kind === 'level' ? capability.levels : []
+-  const choices = [
+-    { label: t.reasoningDefault, enabled: undefined },
+-    { label: t.reasoningOn, enabled: true },
+-    { label: t.reasoningOff, enabled: false },
+-  ]
+-  const enabled = selection?.kind === 'toggle' ? selection.enabled : undefined
+-  const selectedStep =
+-    selection?.kind === 'level' ? levels.indexOf(selection.level) + 1 : 0
+-  const levelLabel = (step: number) => {
+-    const level = levels[step - 1]
+-    return level === undefined
+-      ? t.reasoningDefault
+-      : t.reasoningLevelNames[level]
+-  }
+-  const valueText =
+-    capability.kind === 'toggle'
+-      ? choices.find((choice) => choice.enabled === enabled)?.label
+-      : levelLabel(selectedStep)
+-
+-  return (
+-    <Popover.Root>
+-      <Popover.Trigger
+-        aria-label={t.reasoningEffort}
+-        title={t.reasoningEffort}
+-        disabled={busy}
+-        className="wisp-reasoning-trigger"
+-      >
+-        <ChatIcon name="lightbulb" size={16} />
+-        <span>{valueText}</span>
+-      </Popover.Trigger>
+-      <Popover.Portal>
+-        <Popover.Positioner align="end" sideOffset={8} style={{ zIndex: 60 }}>
+-          <Popover.Popup
+-            style={themeStyle}
+-            className="wisp-ui wisp-menu-content wisp-reasoning-popover"
+-          >
+-            <div className="wisp-flex wisp-items-center wisp-justify-between wisp-gap-2">
+-              <Popover.Title className="wisp-text-sm wisp-font-medium">
+-                {t.reasoningEffort}
+-              </Popover.Title>
+-              {capability.kind === 'level' && (
+-                <span className="wisp-text-xs wisp-text-on-surface-variant">
+-                  {valueText}
+-                </span>
+-              )}
+-            </div>
+-            {capability.kind === 'level' ? (
+-              <Slider.Root
+-                value={selectedStep}
+-                max={levels.length}
+-                disabled={busy}
+-                onValueChange={(step) => {
+-                  const level = levels[step - 1]
+-                  onSelect(
+-                    level === undefined ? undefined : { kind: 'level', level },
+-                  )
+-                }}
+-              >
+-                <Slider.Control className="wisp-reasoning-slider">
+-                  <Slider.Track className="wisp-reasoning-track">
+-                    <Slider.Indicator className="wisp-reasoning-range" />
+-                  </Slider.Track>
+-                  <Slider.Thumb
+-                    getAriaLabel={() => t.reasoningEffort}
+-                    getAriaValueText={(_, step) => levelLabel(step)}
+-                    className="wisp-reasoning-thumb"
+-                  />
+-                </Slider.Control>
+-              </Slider.Root>
+-            ) : (
+-              <div
+-                className="wisp-mt-3 wisp-flex wisp-gap-1"
+-                role="group"
+-                aria-label={t.reasoningEffort}
+-              >
+-                {choices.map((choice) => (
+-                  <button
+-                    key={choice.label}
+-                    type="button"
+-                    aria-pressed={choice.enabled === enabled}
+-                    disabled={busy}
+-                    className="wisp-reasoning-choice"
+-                    onClick={() =>
+-                      onSelect(
+-                        choice.enabled === undefined
+-                          ? undefined
+-                          : { kind: 'toggle', enabled: choice.enabled },
+-                      )
+-                    }
+-                  >
+-                    {choice.label}
+-                  </button>
+-                ))}
+-              </div>
+-            )}
+-          </Popover.Popup>
+-        </Popover.Positioner>
+-      </Popover.Portal>
+-    </Popover.Root>
+-  )
+-}
+diff --git a/packages/react-ui/src/WispChat.tsx b/packages/react-ui/src/WispChat.tsx
+index 35ebe4a..00ef7f6 100644
+--- a/packages/react-ui/src/WispChat.tsx
++++ b/packages/react-ui/src/WispChat.tsx
+@@ -813,6 +813,8 @@ export function WispChat(p: WispChatProps) {
+                         >
+                           <ChatIcon size={20} name="attach_file" />
+                         </ComposerPrimitive.AddAttachment>
++                        {p.composerActions?.(chat)}
++                        <div className="wisp-flex-1" />
+                         <ChatModelPicker
+                           models={workspace?.models ?? []}
+                           selectedId={selectedModel}
+@@ -823,8 +825,6 @@ export function WispChat(p: WispChatProps) {
+                           onReasoning={setReasoning}
+                           onSelect={actions.selectModel}
+                         />
+-                        {p.composerActions?.(chat)}
+-                        <div className="wisp-flex-1" />
+                         {workspace?.uploading || workspace?.running ? (
+                           <ComposerPrimitive.Cancel
+                             aria-label="Stop Assistant"
+diff --git a/packages/react-ui/src/menus.tsx b/packages/react-ui/src/menus.tsx
+index 374d59d..dd1ffe7 100644
+--- a/packages/react-ui/src/menus.tsx
++++ b/packages/react-ui/src/menus.tsx
+@@ -1,16 +1,10 @@
+ import { Menu } from '@base-ui/react/menu'
+ import { useState } from 'react'
+ import type { CSSProperties, ReactNode } from 'react'
+-import type {
+-  Account,
+-  Conversation,
+-  Model,
+-  ReasoningSelection,
+-  Workspace,
+-} from '@southneuhof/wisp-core'
++import type { Account, Conversation, Workspace } from '@southneuhof/wisp-core'
+ import { ChatIcon } from './ChatIcon.js'
+-import { ChatReasoningPicker } from './ChatReasoningPicker.js'
+ import { ChatIconButton, ChatSpinner, useChatMessages } from './primitives.js'
++export { ChatModelPicker } from './ChatModelPicker.js'
+ const itemClass =
+   'wisp-menu-item wisp-flex wisp-min-h-10 wisp-items-center wisp-justify-between wisp-gap-3 wisp-rounded-xl wisp-px-3 wisp-py-2 wisp-text-sm wisp-outline-none'
+ const popupClass =
+@@ -157,62 +151,6 @@ export function ChatConversationPicker(p: {
+     </Menu.Root>
+   )
+ }
+-export function ChatModelPicker(p: {
+-  models: readonly Model[]
+-  selectedId: string
+-  name: string
+-  busy: boolean
+-  themeStyle: CSSProperties
+-  reasoning?: ReasoningSelection
+-  onReasoning?: (value: ReasoningSelection | undefined) => void
+-  onSelect: (id: string) => void
+-}) {
+-  if (!p.models.length) return null
+-  const capability = p.models.find(
+-    (model) => model.id === p.selectedId,
+-  )?.reasoning
+-  return (
+-    <div className="wisp-flex wisp-min-w-0 wisp-items-center">
+-      {capability && p.onReasoning && (
+-        <ChatReasoningPicker
+-          capability={capability}
+-          selection={p.reasoning}
+-          busy={p.busy}
+-          themeStyle={p.themeStyle}
+-          onSelect={p.onReasoning}
+-        />
+-      )}
+-      <Menu.Root modal={false}>
+-        <Menu.Trigger
+-          aria-label="Model"
+-          disabled={p.busy}
+-          className="wisp-model-trigger wisp-flex wisp-max-w-48 wisp-items-center wisp-gap-1 wisp-rounded-full wisp-px-2 wisp-py-2 wisp-text-xs wisp-text-on-surface-variant wisp-transition-colors hover:wisp-text-on-surface focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-primary disabled:wisp-opacity-50"
+-        >
+-          <span className="wisp-truncate">{p.name}</span>
+-          <ChatIcon size={16} name="expand_more" />
+-        </Menu.Trigger>
+-        <Popup
+-          themeStyle={p.themeStyle}
+-          className="wisp-min-w-48"
+-          label="Select model"
+-        >
+-          {p.models.map((m) => (
+-            <Menu.Item
+-              key={m.id}
+-              className={`${itemClass} ${m.id === p.selectedId ? 'wisp-bg-primary/10 wisp-text-primary' : 'wisp-text-on-surface'}`}
+-              onClick={() => p.onSelect(m.id)}
+-            >
+-              <span className="wisp-min-w-0 wisp-flex-1 wisp-truncate">
+-                {m.name}
+-              </span>
+-              {p.selectedId === m.id && <ChatIcon size={16} name="check" />}
+-            </Menu.Item>
+-          ))}
+-        </Popup>
+-      </Menu.Root>
+-    </div>
+-  )
+-}
+ export function ChatOptionsMenu(p: {
+   account: Account | null
+   workspaces: readonly Workspace[]
+diff --git a/packages/react-ui/src/messages.ts b/packages/react-ui/src/messages.ts
+index 7ff1f8c..2ebddb7 100644
+--- a/packages/react-ui/src/messages.ts
++++ b/packages/react-ui/src/messages.ts
+@@ -20,6 +20,9 @@ export const defaultMessages = {
+   conversations: 'Conversations',
+   newConversation: 'New conversation',
+   model: 'Model',
++  selectModel: 'Select model',
++  useReasoningDefault: 'Use default',
++  backToReasoningEffort: 'Back to reasoning effort',
+   reasoningEffort: 'Reasoning effort',
+   reasoningDefault: 'Default',
+   reasoningOn: 'On',
+diff --git a/packages/vue-ui/src/ChatIcon.vue b/packages/vue-ui/src/ChatIcon.vue
+index 4b91325..3f26aef 100644
+--- a/packages/vue-ui/src/ChatIcon.vue
++++ b/packages/vue-ui/src/ChatIcon.vue
+@@ -9,6 +9,7 @@ const paths: Record<string, string> = {
+   close: 'm6 6 12 12M6 18 18 6',
+   cloud: 'M7 18a5 5 0 1 1 1-10 6 6 0 0 1 11 2 4 4 0 0 1-1 8H7Z',
+   error: 'M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0ZM12 8v4m0 4h.01',
++  reset: 'M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7',
+   expand_more: 'm6 9 6 6 6-6',
+   hand: 'M9 13V6a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v3a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.4-2.5L4.2 14a1.6 1.6 0 0 1 2.3-2.2L9 14m3-8v5m3-6v6m3-3v4',
+   lightbulb:
+diff --git a/packages/vue-ui/src/ChatModelPicker.vue b/packages/vue-ui/src/ChatModelPicker.vue
+index 175783a..8afba60 100644
+--- a/packages/vue-ui/src/ChatModelPicker.vue
++++ b/packages/vue-ui/src/ChatModelPicker.vue
+@@ -1,8 +1,23 @@
+ <script setup lang="ts">
+-import { computed, type CSSProperties } from 'vue'
++import { computed, nextTick, ref, useId, watch, type CSSProperties } from 'vue'
++import {
++  PopoverContent,
++  PopoverPortal,
++  PopoverRoot,
++  PopoverTrigger,
++  SliderRoot,
++  SliderThumb,
++  SliderTrack,
++} from 'reka-ui'
+ import type { Model, ReasoningSelection } from '@southneuhof/wisp-core'
+-import ChatChoiceMenu from './ChatChoiceMenu.vue'
+-import ChatReasoningPicker from './ChatReasoningPicker.vue'
++import {
++  chooseInitialReasoningStep,
++  startReasoningDrag,
++} from '../../../shared/reasoning-drag.js'
++import ChatIcon from './ChatIcon.vue'
++import { useChatMessages } from './useChatMessages.js'
++
++type View = 'effort' | 'models'
+ 
+ const props = defineProps<{
+   models: readonly Model[]
+@@ -13,33 +28,390 @@ const props = defineProps<{
+   onReasoning?: (value: ReasoningSelection | undefined) => void
+   themeStyle: CSSProperties
+ }>()
++const emit = defineEmits<{ select: [id: string] }>()
++const t = useChatMessages()
++const id = useId()
++const open = ref(false)
++const view = ref<View>('effort')
++const effortPanel = ref<HTMLElement>()
++const modelsPanel = ref<HTMLElement>()
++const modelButton = ref<HTMLButtonElement>()
++const panelHeight = ref<number>()
++const focusedModel = ref<string>()
++let search = ''
++let lastKey = 0
++
+ const capability = computed(
+   () => props.models.find((model) => model.id === props.selectedId)?.reasoning,
+ )
+-const emit = defineEmits<{
+-  select: [id: string]
+-}>()
++const canAdjust = computed(() => !!(capability.value && props.onReasoning))
++const levels = computed(() =>
++  capability.value?.kind === 'level' ? capability.value.levels : [],
++)
++const selectedStep = computed(() =>
++  props.reasoning?.kind === 'level'
++    ? levels.value.indexOf(props.reasoning.level)
++    : -1,
++)
++const thinking = computed(() =>
++  props.reasoning?.kind === 'toggle' ? props.reasoning.enabled : undefined,
++)
++const choices = computed(() => [
++  { label: t.value.reasoningOn, enabled: true },
++  { label: t.value.reasoningOff, enabled: false },
++])
++const valueText = computed(() => {
++  if (capability.value?.kind === 'toggle') {
++    return (
++      choices.value.find((choice) => choice.enabled === thinking.value)
++        ?.label ?? t.value.reasoningDefault
++    )
++  }
++  const level = levels.value[selectedStep.value]
++  return level === undefined
++    ? t.value.reasoningDefault
++    : t.value.reasoningLevelNames[level]
++})
++
++watch(canAdjust, (available) => {
++  if (!available) view.value = 'models'
++})
++
++watch(
++  [view, effortPanel, modelsPanel],
++  (_, __, onCleanup) => {
++    const panel =
++      view.value === 'effort' ? effortPanel.value : modelsPanel.value
++    if (!panel) return
++    const measure = () => {
++      panelHeight.value = panel.offsetHeight
++    }
++    measure()
++    if (typeof ResizeObserver === 'undefined') return
++    const observer = new ResizeObserver(measure)
++    observer.observe(panel)
++    onCleanup(() => observer.disconnect())
++  },
++  { flush: 'post' },
++)
++
++function focusView(): void {
++  void nextTick(() => {
++    if (view.value === 'effort') modelButton.value?.focus()
++    else
++      (
++        modelsPanel.value?.querySelector<HTMLButtonElement>(
++          '[aria-selected="true"]',
++        ) ??
++        modelsPanel.value?.querySelector<HTMLButtonElement>(
++          '.wisp-model-picker-option',
++        )
++      )?.focus()
++  })
++}
++
++function changeOpen(value: boolean): void {
++  if (value) {
++    panelHeight.value = undefined
++    view.value = canAdjust.value ? 'effort' : 'models'
++    search = ''
++    focusedModel.value = undefined
++  }
++  open.value = value
++}
++
++function showView(nextView: View): void {
++  view.value = nextView
++  search = ''
++  focusedModel.value = undefined
++  focusView()
++}
++
++function selectModel(model: Model): void {
++  emit('select', model.id)
++  if (model.reasoning && props.onReasoning) showView('effort')
++  else changeOpen(false)
++}
++
++function selectStep(step?: number): void {
++  if (step === undefined) return
++  const level = levels.value[step]
++  props.onReasoning?.(
++    level === undefined ? undefined : { kind: 'level', level },
++  )
++}
++
++function pointerDown(event: PointerEvent): void {
++  if (!(event.currentTarget instanceof HTMLElement)) return
++  startReasoningDrag({
++    control: event.currentTarget,
++    event,
++    steps: levels.value.length - 1,
++    select: props.busy ? undefined : selectStep,
++  })
++}
++
++function navigateModels(event: KeyboardEvent): void {
++  const options = [
++    ...(modelsPanel.value?.querySelectorAll<HTMLButtonElement>(
++      '.wisp-model-picker-option',
++    ) ?? []),
++  ]
++  if (!options.length) return
++  const current = options.findIndex(
++    (option) => option === document.activeElement,
++  )
++  let index = current
++  if (event.key === 'ArrowDown') index = (current + 1) % options.length
++  else if (event.key === 'ArrowUp')
++    index = (current <= 0 ? options.length : current) - 1
++  else if (event.key === 'Home') index = 0
++  else if (event.key === 'End') index = options.length - 1
++  else if (
++    event.key.length === 1 &&
++    event.key.trim() &&
++    !event.ctrlKey &&
++    !event.metaKey &&
++    !event.altKey
++  ) {
++    const now = Date.now()
++    search = (now - lastKey < 500 ? search : '') + event.key.toLowerCase()
++    lastKey = now
++    index = props.models.findIndex((model) =>
++      model.name.toLowerCase().startsWith(search),
++    )
++  } else return
++  if (index < 0) return
++  event.preventDefault()
++  options[index]?.focus()
++}
+ </script>
+ 
+ <template>
+-  <div class="wisp-flex wisp-min-w-0 wisp-items-center">
+-    <ChatReasoningPicker
+-      v-if="capability && onReasoning"
+-      :capability="capability"
+-      :selection="reasoning"
+-      :busy="busy"
+-      :theme-style="themeStyle"
+-      @select="onReasoning?.($event)"
+-    />
+-    <ChatChoiceMenu
+-      :options="models"
+-      :selected-id="selectedId"
+-      :name="name"
+-      :busy="busy"
+-      :theme-style="themeStyle"
+-      label="Model"
+-      menu-label="Select model"
+-      @select="emit('select', $event)"
+-    />
+-  </div>
++  <PopoverRoot v-if="models.length" :open="open" @update:open="changeOpen">
++    <PopoverTrigger as-child>
++      <button
++        type="button"
++        :aria-label="t.model"
++        :disabled="busy"
++        class="wisp-model-picker-trigger"
++      >
++        <span class="wisp-model-picker-name">{{ name }}</span>
++        <span v-if="canAdjust && reasoning" class="wisp-model-picker-value">{{
++          valueText
++        }}</span>
++        <ChatIcon name="expand_more" :size="15" />
++      </button>
++    </PopoverTrigger>
++    <PopoverPortal>
++      <PopoverContent
++        :style="themeStyle"
++        class="wisp-ui wisp-menu-content wisp-model-picker-popup wisp-z-[60]"
++        align="end"
++        side="top"
++        :side-offset="8"
++        :collision-padding="12"
++        @open-auto-focus="
++          (event) => {
++            event.preventDefault()
++            focusView()
++          }
++        "
++        @escape-key-down="
++          (event) => {
++            if (view === 'models' && canAdjust) {
++              event.preventDefault()
++              showView('effort')
++            }
++          }
++        "
++      >
++        <div
++          class="wisp-model-picker-viewport"
++          :data-view="view"
++          :style="{
++            height: panelHeight === undefined ? undefined : `${panelHeight}px`,
++          }"
++        >
++          <section
++            v-if="canAdjust"
++            ref="effortPanel"
++            class="wisp-model-picker-panel wisp-model-picker-effort"
++            data-panel="effort"
++            :data-active="view === 'effort'"
++            :aria-hidden="view !== 'effort'"
++            :inert="view !== 'effort'"
++          >
++            <div class="wisp-model-picker-header">
++              <button
++                ref="modelButton"
++                type="button"
++                :aria-label="`${t.selectModel}: ${name}, ${t.reasoningEffort}: ${valueText}`"
++                :disabled="busy"
++                class="wisp-model-picker-model-button"
++                @click="showView('models')"
++              >
++                <span class="wisp-model-picker-effort-value">{{
++                  valueText
++                }}</span>
++                <span class="wisp-model-picker-model-label">
++                  <span>{{ name }}</span>
++                  <ChatIcon name="chevron_right" :size="15" />
++                </span>
++              </button>
++              <button
++                type="button"
++                :aria-label="t.useReasoningDefault"
++                :title="t.useReasoningDefault"
++                :aria-pressed="!reasoning"
++                :disabled="busy || !reasoning"
++                class="wisp-model-picker-icon-button"
++                @click="
++                  () => {
++                    onReasoning?.(undefined)
++                    modelButton?.focus()
++                  }
++                "
++              >
++                <ChatIcon name="reset" :size="17" />
++              </button>
++            </div>
++            <div
++              v-if="capability?.kind === 'level' && levels.length > 1"
++              :key="selectedId"
++              class="wisp-reasoning-drag"
++              :data-unset="selectedStep < 0 ? true : undefined"
++              :style="{
++                '--wisp-reasoning-step-position': `${(Math.max(0, selectedStep) / (levels.length - 1)) * 100}%`,
++              }"
++              @pointerdown.capture="pointerDown"
++              @touchstart.capture.stop
++              @keydown.capture="
++                (event) => {
++                  if (!busy && selectedStep < 0)
++                    chooseInitialReasoningStep(
++                      event,
++                      levels.length - 1,
++                      selectStep,
++                    )
++                }
++              "
++            >
++              <SliderRoot
++                :model-value="[Math.max(0, selectedStep)]"
++                :max="levels.length - 1"
++                :disabled="busy"
++                thumb-alignment="overflow"
++                class="wisp-reasoning-slider"
++                @update:model-value="selectStep($event?.[0])"
++              >
++                <SliderTrack class="wisp-reasoning-track">
++                  <span aria-hidden="true" class="wisp-reasoning-range" />
++                </SliderTrack>
++                <span class="wisp-reasoning-marks" aria-hidden="true">
++                  <span v-for="index in levels.length" :key="index" />
++                </span>
++                <SliderThumb
++                  :aria-label="t.reasoningEffort"
++                  :aria-valuetext="valueText"
++                  class="wisp-reasoning-thumb"
++                />
++              </SliderRoot>
++            </div>
++            <div
++              v-else-if="capability?.kind === 'level'"
++              class="wisp-reasoning-choices"
++            >
++              <button
++                v-for="level in levels"
++                :key="level"
++                type="button"
++                :aria-pressed="selectedStep === 0"
++                :disabled="busy"
++                class="wisp-reasoning-choice"
++                @click="selectStep(0)"
++              >
++                {{ t.reasoningLevelNames[level] }}
++              </button>
++            </div>
++            <div
++              v-else
++              class="wisp-reasoning-choices"
++              role="group"
++              :aria-label="t.reasoningEffort"
++            >
++              <button
++                v-for="choice in choices"
++                :key="choice.label"
++                type="button"
++                :aria-pressed="choice.enabled === thinking"
++                :disabled="busy"
++                class="wisp-reasoning-choice"
++                @click="
++                  onReasoning?.({ kind: 'toggle', enabled: choice.enabled })
++                "
++              >
++                {{ choice.label }}
++              </button>
++            </div>
++          </section>
++          <section
++            ref="modelsPanel"
++            class="wisp-model-picker-panel"
++            data-panel="models"
++            :data-active="view === 'models'"
++            :aria-hidden="view !== 'models'"
++            :inert="view !== 'models'"
++          >
++            <div class="wisp-model-picker-header">
++              <h2 :id="`${id}-models`" class="wisp-model-picker-heading">
++                {{ t.selectModel }}
++              </h2>
++              <button
++                v-if="canAdjust"
++                type="button"
++                :aria-label="t.backToReasoningEffort"
++                :title="t.backToReasoningEffort"
++                :disabled="busy"
++                class="wisp-model-picker-icon-button"
++                @click="showView('effort')"
++              >
++                <ChatIcon
++                  name="chevron_right"
++                  class="wisp-model-picker-back-icon"
++                  :size="17"
++                />
++              </button>
++            </div>
++            <div
++              class="wisp-model-picker-list"
++              role="listbox"
++              :aria-labelledby="`${id}-models`"
++              @keydown="navigateModels"
++            >
++              <button
++                v-for="model in models"
++                :key="model.id"
++                type="button"
++                role="option"
++                :aria-selected="model.id === selectedId"
++                :tabindex="model.id === (focusedModel ?? selectedId) ? 0 : -1"
++                :disabled="busy"
++                class="wisp-model-picker-option"
++                @focus="focusedModel = model.id"
++                @click="selectModel(model)"
++              >
++                <span>{{ model.name }}</span>
++                <ChatIcon
++                  v-if="model.id === selectedId"
++                  name="check"
++                  :size="16"
++                />
++              </button>
++            </div>
++          </section>
++        </div>
++      </PopoverContent>
++    </PopoverPortal>
++  </PopoverRoot>
+ </template>
+diff --git a/packages/vue-ui/src/ChatReasoningPicker.vue b/packages/vue-ui/src/ChatReasoningPicker.vue
+deleted file mode 100644
+index 588c1fb..0000000
+--- a/packages/vue-ui/src/ChatReasoningPicker.vue
++++ /dev/null
+@@ -1,144 +0,0 @@
+-<script setup lang="ts">
+-import { computed, useId, type CSSProperties } from 'vue'
+-import {
+-  PopoverContent,
+-  PopoverPortal,
+-  PopoverRoot,
+-  PopoverTrigger,
+-  SliderRange,
+-  SliderRoot,
+-  SliderThumb,
+-  SliderTrack,
+-} from 'reka-ui'
+-import type {
+-  ReasoningCapability,
+-  ReasoningLevel,
+-  ReasoningSelection,
+-} from '@southneuhof/wisp-core'
+-import ChatIcon from './ChatIcon.vue'
+-import { useChatMessages } from './useChatMessages.js'
+-
+-const props = defineProps<{
+-  capability: ReasoningCapability
+-  selection?: ReasoningSelection
+-  busy: boolean
+-  themeStyle: CSSProperties
+-}>()
+-const emit = defineEmits<{ select: [value: ReasoningSelection | undefined] }>()
+-const t = useChatMessages()
+-const titleId = useId()
+-const levels = computed(() =>
+-  props.capability.kind === 'level' ? props.capability.levels : [],
+-)
+-const choices = computed(() => [
+-  { label: t.value.reasoningDefault, enabled: undefined },
+-  { label: t.value.reasoningOn, enabled: true },
+-  { label: t.value.reasoningOff, enabled: false },
+-])
+-const enabled = computed(() =>
+-  props.selection?.kind === 'toggle' ? props.selection.enabled : undefined,
+-)
+-const selectedStep = computed(() =>
+-  props.selection?.kind === 'level'
+-    ? levels.value.indexOf(props.selection.level) + 1
+-    : 0,
+-)
+-const valueText = computed(() => {
+-  if (props.capability.kind === 'toggle')
+-    return choices.value.find((choice) => choice.enabled === enabled.value)
+-      ?.label
+-  const level = levels.value[selectedStep.value - 1]
+-  return level === undefined ? t.value.reasoningDefault : levelLabel(level)
+-})
+-function levelLabel(level: ReasoningLevel): string {
+-  return t.value.reasoningLevelNames[level]
+-}
+-function selectStep(value?: number[]): void {
+-  const step = value?.[0]
+-  if (step === undefined) return
+-  const level = levels.value[step - 1]
+-  emit('select', level === undefined ? undefined : { kind: 'level', level })
+-}
+-</script>
+-
+-<template>
+-  <PopoverRoot>
+-    <PopoverTrigger as-child>
+-      <button
+-        type="button"
+-        :aria-label="t.reasoningEffort"
+-        :title="t.reasoningEffort"
+-        :disabled="busy"
+-        class="wisp-reasoning-trigger"
+-      >
+-        <ChatIcon name="lightbulb" :size="16" />
+-        <span>{{ valueText }}</span>
+-      </button>
+-    </PopoverTrigger>
+-    <PopoverPortal>
+-      <PopoverContent
+-        :style="themeStyle"
+-        :aria-labelledby="titleId"
+-        class="wisp-ui wisp-menu-content wisp-reasoning-popover wisp-z-[60]"
+-        align="end"
+-        :side-offset="8"
+-      >
+-        <div
+-          class="wisp-flex wisp-items-center wisp-justify-between wisp-gap-2"
+-        >
+-          <h2 :id="titleId" class="wisp-text-sm wisp-font-medium">
+-            {{ t.reasoningEffort }}
+-          </h2>
+-          <span
+-            v-if="capability.kind === 'level'"
+-            class="wisp-text-xs wisp-text-on-surface-variant"
+-          >
+-            {{ valueText }}
+-          </span>
+-        </div>
+-        <SliderRoot
+-          v-if="capability.kind === 'level'"
+-          :model-value="[selectedStep]"
+-          :max="levels.length"
+-          :disabled="busy"
+-          class="wisp-reasoning-slider"
+-          @update:model-value="selectStep"
+-        >
+-          <SliderTrack class="wisp-reasoning-track">
+-            <SliderRange class="wisp-reasoning-range" />
+-          </SliderTrack>
+-          <SliderThumb
+-            :aria-label="t.reasoningEffort"
+-            :aria-valuetext="valueText"
+-            class="wisp-reasoning-thumb"
+-          />
+-        </SliderRoot>
+-        <div
+-          v-else
+-          class="wisp-mt-3 wisp-flex wisp-gap-1"
+-          role="group"
+-          :aria-labelledby="titleId"
+-        >
+-          <button
+-            v-for="choice in choices"
+-            :key="choice.label"
+-            type="button"
+-            :aria-pressed="choice.enabled === enabled"
+-            :disabled="busy"
+-            class="wisp-reasoning-choice"
+-            @click="
+-              emit(
+-                'select',
+-                choice.enabled === undefined
+-                  ? undefined
+-                  : { kind: 'toggle', enabled: choice.enabled },
+-              )
+-            "
+-          >
+-            {{ choice.label }}
+-          </button>
+-        </div>
+-      </PopoverContent>
+-    </PopoverPortal>
+-  </PopoverRoot>
+-</template>
+diff --git a/packages/vue-ui/src/messages.ts b/packages/vue-ui/src/messages.ts
+index 10040ad..f8c1a98 100644
+--- a/packages/vue-ui/src/messages.ts
++++ b/packages/vue-ui/src/messages.ts
+@@ -22,6 +22,9 @@ export const defaultMessages = {
+   conversations: 'Conversations',
+   newConversation: 'New conversation',
+   model: 'Model',
++  selectModel: 'Select model',
++  useReasoningDefault: 'Use default',
++  backToReasoningEffort: 'Back to reasoning effort',
+   reasoningEffort: 'Reasoning effort',
+   reasoningDefault: 'Default',
+   reasoningOn: 'On',
+diff --git a/shared/reasoning-drag.d.ts b/shared/reasoning-drag.d.ts
+new file mode 100644
+index 0000000..407b0e9
+--- /dev/null
++++ b/shared/reasoning-drag.d.ts
+@@ -0,0 +1,22 @@
++export function startReasoningDrag(options: {
++  control: HTMLElement
++  event: Pick<
++    PointerEvent,
++    | 'button'
++    | 'clientX'
++    | 'isPrimary'
++    | 'pointerId'
++    | 'pointerType'
++    | 'preventDefault'
++    | 'stopPropagation'
++    | 'target'
++  >
++  steps: number
++  select?: (step: number) => void
++}): void
++
++export function chooseInitialReasoningStep(
++  event: Pick<KeyboardEvent, 'key' | 'preventDefault' | 'stopPropagation'>,
++  lastStep: number,
++  select: (step: number) => void,
++): void
+diff --git a/shared/reasoning-drag.js b/shared/reasoning-drag.js
+new file mode 100644
+index 0000000..d180539
+--- /dev/null
++++ b/shared/reasoning-drag.js
+@@ -0,0 +1,106 @@
++export function startReasoningDrag({ control, event, steps, select }) {
++  event.stopPropagation()
++  if (
++    !event.isPrimary ||
++    event.button !== 0 ||
++    !select ||
++    control.hasAttribute('data-pressed')
++  )
++    return
++
++  const track = control.querySelector('.wisp-reasoning-track')
++  const view = control.ownerDocument.defaultView
++  if (!track || !view) return
++
++  event.preventDefault()
++  const { pointerId, pointerType } = event
++  const rtl = getComputedStyle(track).direction === 'rtl'
++  const position = (clientX) => {
++    const { left, width } = track.getBoundingClientRect()
++    const fraction = width ? (clientX - left) / width : 0
++    return Math.min(1, Math.max(0, rtl ? 1 - fraction : fraction))
++  }
++  const startX = event.clientX
++  let dragging = false
++  const move = (pointer) => {
++    if (pointer.pointerId !== pointerId) return
++    dragging ||= Math.abs(pointer.clientX - startX) >= 4
++    if (dragging) {
++      control.dataset.dragging = ''
++      control.style.setProperty(
++        '--wisp-reasoning-drag-position',
++        `${position(pointer.clientX) * 100}%`,
++      )
++    }
++  }
++  const controller = new AbortController()
++  const options = { signal: controller.signal, capture: true }
++  const finish = (clientX) => {
++    controller.abort()
++    if (control.hasPointerCapture(pointerId)) {
++      control.releasePointerCapture(pointerId)
++    }
++    if (clientX !== undefined && control.isConnected) {
++      select(Math.round(position(clientX) * steps))
++    }
++    control.style.removeProperty('--wisp-reasoning-drag-position')
++    delete control.dataset.dragging
++    delete control.dataset.pressed
++  }
++
++  control.setPointerCapture(pointerId)
++  control.dataset.pressed = ''
++  control.querySelector('[role="slider"], input[type="range"]')?.focus({
++    preventScroll: true,
++  })
++  view.addEventListener('pointermove', move, options)
++  view.addEventListener(
++    'pointerup',
++    (pointer) => {
++      if (pointer.pointerId === pointerId) finish(pointer.clientX)
++    },
++    options,
++  )
++  view.addEventListener(
++    'pointercancel',
++    (pointer) => {
++      if (pointer.pointerId === pointerId) finish()
++    },
++    options,
++  )
++  if (pointerType === 'mouse') {
++    view.addEventListener(
++      'mouseup',
++      (mouse) => {
++        if (mouse.button === 0) finish(mouse.clientX)
++      },
++      options,
++    )
++  }
++  view.addEventListener(
++    'blur',
++    (blur) => {
++      if (blur.target === view) finish()
++    },
++    options,
++  )
++}
++
++export function chooseInitialReasoningStep(event, lastStep, select) {
++  if (
++    ![
++      'ArrowRight',
++      'ArrowLeft',
++      'ArrowUp',
++      'ArrowDown',
++      'Home',
++      'End',
++      'PageUp',
++      'PageDown',
++    ].includes(event.key)
++  )
++    return
++  event.preventDefault()
++  event.stopPropagation()
++  select(event.key === 'End' ? lastStep : 0)
++}
+diff --git a/shared/style.css b/shared/style.css
+index 9f4400d..8cd8f44 100644
+--- a/shared/style.css
++++ b/shared/style.css
+@@ -39,14 +39,12 @@
+ }
+ 
+ .wisp-conversation-title,
+-.wisp-conversation-chevron,
+-.wisp-model-trigger {
++.wisp-conversation-chevron {
+   transition: opacity 140ms ease;
+ }
+ 
+ .wisp-conversation-trigger:hover .wisp-conversation-title,
+-.wisp-conversation-trigger:hover .wisp-conversation-chevron,
+-.wisp-model-trigger:hover {
++.wisp-conversation-trigger:hover .wisp-conversation-chevron {
+   opacity: 0.72;
+ }
+ 
+@@ -79,34 +77,306 @@
+   background: var(--wisp-menu-bg);
+ }
+ 
+-.wisp-reasoning-trigger {
+-  @apply wisp-flex wisp-shrink-0 wisp-items-center wisp-gap-1 wisp-rounded-full wisp-px-2 wisp-py-2 wisp-text-xs wisp-text-on-surface-variant wisp-transition-colors hover:wisp-text-on-surface focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-primary disabled:wisp-opacity-50;
++.wisp-model-picker-trigger {
++  @apply wisp-flex wisp-min-w-0 wisp-max-w-[13.5rem] wisp-items-center wisp-gap-1.5 wisp-rounded-full wisp-px-2.5 wisp-py-2 wisp-text-xs wisp-text-on-surface wisp-transition-colors focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-primary disabled:wisp-opacity-50;
+ }
+ 
+-.wisp-reasoning-popover {
+-  @apply wisp-w-56 wisp-max-w-[calc(100vw-2rem)] wisp-rounded-2xl wisp-border wisp-border-outline-variant wisp-bg-surface-container-high wisp-p-3 wisp-text-on-surface wisp-shadow-xl;
++.wisp-model-picker-name {
++  @apply wisp-min-w-0 wisp-truncate;
++}
++
++.wisp-model-picker-value {
++  @apply wisp-shrink-0 wisp-text-on-surface-variant;
++}
++
++.wisp-model-picker-popup {
++  --wisp-model-ease: cubic-bezier(0.16, 1, 0.3, 1);
++  --wisp-model-drift: -4px;
++  --wisp-model-available-height: var(
++    --reka-popover-content-available-height,
++    var(--available-height, 70dvh)
++  );
++  @apply wisp-w-[19.5rem] wisp-max-w-[calc(100vw-1.5rem)] wisp-rounded-2xl wisp-border wisp-border-outline-variant wisp-text-on-surface wisp-shadow-xl;
++  transform-origin: var(
++    --reka-popover-content-transform-origin,
++    var(--transform-origin, bottom right)
++  );
++  animation: wisp-model-popup-in 165ms var(--wisp-model-ease);
++}
++
++.wisp-model-picker-popup[data-side='top'] {
++  --wisp-model-drift: 4px;
++}
++
++.wisp-model-picker-popup[data-state='closed'],
++.wisp-model-picker-popup[data-ending-style] {
++  animation: wisp-model-popup-out 125ms var(--wisp-model-ease) forwards;
++}
++
++.wisp-model-picker-viewport {
++  position: relative;
++  overflow: clip;
++  border-radius: inherit;
++  transition: height 200ms var(--wisp-model-ease);
++}
++
++.wisp-model-picker-panel {
++  @apply wisp-p-3;
++  opacity: 1;
++  visibility: visible;
++  translate: 0;
++  transition:
++    opacity 135ms var(--wisp-model-ease),
++    translate 195ms var(--wisp-model-ease),
++    visibility 0ms;
++}
++
++.wisp-model-picker-panel[data-active='false'] {
++  position: absolute;
++  inset: 0 0 auto;
++  opacity: 0;
++  visibility: hidden;
++  pointer-events: none;
++  transition-delay: 0ms, 0ms, 195ms;
++}
++
++.wisp-model-picker-panel[data-panel='effort'][data-active='false'] {
++  translate: -10px;
++}
++
++.wisp-model-picker-panel[data-panel='models'][data-active='false'] {
++  translate: 10px;
++}
++
++.wisp-model-picker-effort {
++  @apply wisp-px-4 wisp-pb-4 wisp-pt-3.5;
++}
++
++.wisp-model-picker-header {
++  @apply wisp-flex wisp-min-h-8 wisp-items-start wisp-justify-between wisp-gap-2;
++}
++
++.wisp-model-picker-heading {
++  @apply wisp-flex wisp-items-center wisp-gap-2 wisp-py-1 wisp-text-sm wisp-font-semibold;
++}
++
++.wisp-model-picker-icon-button,
++.wisp-model-picker-model-button {
++  @apply wisp-flex wisp-min-h-8 wisp-rounded-lg wisp-text-on-surface-variant wisp-transition-colors hover:wisp-text-on-surface focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-primary disabled:wisp-opacity-40;
++}
++
++.wisp-model-picker-icon-button:enabled:hover,
++.wisp-model-picker-model-button:hover {
++  @apply wisp-bg-on-surface/10;
++}
++
++.wisp-model-picker-icon-button {
++  @apply wisp-w-8 wisp-shrink-0 wisp-items-center wisp-justify-center;
++}
++
++.wisp-model-picker-icon-button[aria-pressed]:disabled {
++  opacity: 1;
++}
++
++.wisp-model-picker-icon-button[aria-pressed]:disabled > svg {
++  opacity: 0.4;
++}
++
++.wisp-model-picker-model-button {
++  @apply wisp-min-w-0 wisp-flex-col wisp-items-start wisp-gap-0.5 wisp-px-2 wisp-py-1.5 wisp-text-left;
++  margin-inline-start: -0.5rem;
++}
++
++.wisp-model-picker-effort-value {
++  @apply wisp-text-sm wisp-font-semibold wisp-text-on-surface;
++}
++
++.wisp-model-picker-model-label {
++  @apply wisp-flex wisp-max-w-full wisp-items-center wisp-gap-1 wisp-text-xs;
++}
++
++.wisp-model-picker-model-label > span {
++  @apply wisp-truncate;
++}
++
++.wisp-model-picker-model-label > svg {
++  @apply wisp-shrink-0;
++}
++
++.wisp-model-picker-back-icon {
++  rotate: 180deg;
++}
++
++.wisp-model-picker-list {
++  @apply wisp-mt-1 wisp-space-y-0.5 wisp-overflow-y-auto wisp-p-0.5;
++  max-height: min(
++    15rem,
++    max(2.5rem, calc(var(--wisp-model-available-height) - 3.75rem))
++  );
++  overscroll-behavior: contain;
++}
++
++.wisp-model-picker-option {
++  @apply wisp-flex wisp-min-h-10 wisp-w-full wisp-items-center wisp-justify-between wisp-gap-2 wisp-rounded-lg wisp-px-2.5 wisp-py-1.5 wisp-text-left wisp-text-sm wisp-transition-colors hover:wisp-bg-on-surface/10 focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-inset focus-visible:wisp-ring-primary;
++}
++
++.wisp-model-picker-option > span {
++  overflow-wrap: anywhere;
++}
++
++.wisp-model-picker-option[aria-selected='true'] {
++  @apply wisp-bg-primary/10 wisp-text-primary;
++}
++
++.wisp-reasoning-drag {
++  --wisp-reasoning-pressed-scale: 1.12;
++  --wisp-reasoning-end-inset: 0.875rem;
++  @apply wisp-mt-3 wisp-touch-none wisp-select-none wisp-px-4;
+ }
+ 
+ .wisp-reasoning-slider {
+-  @apply wisp-relative wisp-mt-2 wisp-flex wisp-h-6 wisp-w-full wisp-touch-none wisp-select-none wisp-items-center;
++  --wisp-reasoning-position: var(
++    --wisp-reasoning-drag-position,
++    var(--wisp-reasoning-step-position)
++  );
++  @apply wisp-relative wisp-flex wisp-h-11 wisp-w-full wisp-items-center;
+ }
+ 
+ .wisp-reasoning-track {
+-  @apply wisp-relative wisp-h-1 wisp-w-full wisp-grow wisp-overflow-hidden wisp-rounded-full wisp-bg-outline-variant;
++  @apply wisp-relative wisp-h-6 wisp-w-full;
++}
++
++.wisp-reasoning-track::before {
++  content: '';
++  position: absolute;
++  inset-block: 0;
++  inset-inline: calc(-1 * var(--wisp-reasoning-end-inset));
++  border-radius: 9999px;
++  background: color-mix(in srgb, var(--wisp-fg) 14%, transparent);
+ }
+ 
+ .wisp-reasoning-range {
+   @apply wisp-absolute wisp-h-full wisp-rounded-full wisp-bg-primary;
++  inset-inline-start: calc(-1 * var(--wisp-reasoning-end-inset));
++  width: calc(var(--wisp-reasoning-end-inset) + var(--wisp-reasoning-position));
++  transition: width 175ms var(--wisp-model-ease);
++}
++
++.wisp-reasoning-marks {
++  @apply wisp-pointer-events-none wisp-absolute -wisp-inset-x-0.5 wisp-flex wisp-items-center wisp-justify-between;
++}
++
++.wisp-reasoning-marks > span {
++  @apply wisp-h-1 wisp-w-1 wisp-rounded-full;
++  background: color-mix(in srgb, var(--wisp-fg) 36%, transparent);
+ }
+ 
+ .wisp-reasoning-thumb {
+-  @apply wisp-block wisp-h-4 wisp-w-4 wisp-rounded-full wisp-bg-primary focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-primary focus-visible:wisp-ring-offset-2 focus-visible:wisp-ring-offset-surface-container-high;
++  @apply wisp-relative wisp-block wisp-h-8 wisp-w-8 wisp-cursor-grab wisp-rounded-full wisp-bg-primary wisp-shadow-sm focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-primary focus-visible:wisp-ring-offset-2 focus-visible:wisp-ring-offset-surface-container-high active:wisp-cursor-grabbing;
++  inset-inline-start: var(--wisp-reasoning-position) !important;
++  box-shadow: inset 0 0 0 1px
++    color-mix(in srgb, var(--wisp-primary-fg) 45%, transparent);
++  transition:
++    inset-inline-start 175ms var(--wisp-model-ease),
++    scale 155ms var(--wisp-model-ease);
++}
++
++.wisp-reasoning-drag[data-dragging] .wisp-reasoning-thumb {
++  scale: var(--wisp-reasoning-pressed-scale);
++  cursor: grabbing;
++  transition-property: scale;
++}
++
++.wisp-reasoning-drag[data-dragging] .wisp-reasoning-range {
++  transition: none;
+ }
+ 
+ .wisp-reasoning-thumb:focus-within {
+   @apply wisp-ring-2 wisp-ring-primary wisp-ring-offset-2 wisp-ring-offset-surface-container-high;
+ }
+ 
++.wisp-reasoning-choices {
++  @apply wisp-mt-3 wisp-flex wisp-gap-1.5;
++}
++
++@keyframes wisp-model-popup-in {
++  from {
++    opacity: 0;
++    transform: translateY(var(--wisp-model-drift)) scale(0.965);
++  }
++  to {
++    opacity: 1;
++    transform: none;
++  }
++}
++
++@keyframes wisp-model-popup-out {
++  from {
++    opacity: 1;
++    transform: none;
++  }
++  to {
++    opacity: 0;
++    transform: translateY(var(--wisp-model-drift)) scale(0.965);
++  }
++}
++
++@keyframes wisp-model-fade-in {
++  from {
++    opacity: 0;
++  }
++  to {
++    opacity: 1;
++  }
++}
++
++@keyframes wisp-model-fade-out {
++  from {
++    opacity: 1;
++  }
++  to {
++    opacity: 0;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .wisp-model-picker-popup {
++    animation-name: wisp-model-fade-in;
++    animation-duration: 85ms;
++  }
++
++  .wisp-model-picker-popup[data-state='closed'],
++  .wisp-model-picker-popup[data-ending-style] {
++    animation-name: wisp-model-fade-out;
++    animation-duration: 85ms;
++  }
++
++  .wisp-model-picker-viewport {
++    transition: none;
++  }
++
++  .wisp-model-picker-panel[data-panel][data-active] {
++    translate: none;
++    transition: opacity 85ms ease;
++  }
++
++  .wisp-model-picker-panel[data-panel][data-active='false'] {
++    transition:
++      opacity 85ms ease,
++      visibility 0ms 85ms;
++  }
++
++  .wisp-reasoning-drag {
++    --wisp-reasoning-pressed-scale: 1;
++  }
++
++  .wisp-reasoning-range,
++  .wisp-reasoning-thumb,
++  .wisp-reasoning-drag[data-dragging] .wisp-reasoning-thumb {
++    transition: none;
++  }
++}
++
+ .wisp-reasoning-choice {
+   @apply wisp-rounded-lg wisp-px-2 wisp-py-1 wisp-text-xs hover:wisp-bg-on-surface/10 focus-visible:wisp-outline-none focus-visible:wisp-ring-2 focus-visible:wisp-ring-primary;
+ }
+@@ -114,3 +384,14 @@
+ .wisp-reasoning-choice[aria-pressed='true'] {
+   @apply wisp-bg-primary/10 wisp-text-primary;
+ }
++
++.wisp-reasoning-drag[data-unset]:not([data-dragging]) .wisp-reasoning-thumb,
++.wisp-reasoning-drag[data-unset]:not([data-dragging]) .wisp-reasoning-range {
++  opacity: 0;
++  pointer-events: none;
++}
++
++.wisp-reasoning-drag[data-unset]:has(:focus-visible)
++  .wisp-reasoning-track::before {
++  @apply wisp-ring-2 wisp-ring-primary;
++}
+diff --git a/tests/browser/approval-mode.spec.ts b/tests/browser/approval-mode.spec.ts
+index 4be972a..d0fc534 100644
+--- a/tests/browser/approval-mode.spec.ts
++++ b/tests/browser/approval-mode.spec.ts
+@@ -7,7 +7,7 @@ test('the Vue composer sends Full Access once and restores Ask for Approval', as
+   await page.getByRole('button', { name: 'Open chat', exact: true }).click()
+   const model = page.getByRole('button', { name: 'Model', exact: true })
+   const selector = page.getByRole('button', { name: 'Approval mode' })
+-  await expect(model).toHaveAttribute('aria-haspopup', 'menu')
++  await expect(model).toHaveAttribute('aria-haspopup', 'dialog')
+   await expect(selector).toHaveAttribute('aria-haspopup', 'menu')
+   await expect(selector).toHaveText('Ask for Approval')
+ 
+diff --git a/tests/browser/parity.spec.ts b/tests/browser/parity.spec.ts
+index af7eacd..e8d570f 100644
+--- a/tests/browser/parity.spec.ts
++++ b/tests/browser/parity.spec.ts
+@@ -79,7 +79,7 @@ test('React menus preserve the panel, apply opaque theme colors, and keep create
+   await page.keyboard.press('Escape')
+   await page.keyboard.press('Escape')
+   await page.getByRole('button', { name: 'Model', exact: true }).click()
+-  await page.getByRole('menuitem', { name: 'Model Two' }).click()
++  await page.getByRole('option', { name: 'Model Two' }).click()
+   await expect(
+     page.getByRole('button', { name: 'Model', exact: true }),
+   ).toContainText('Model Two')
+diff --git a/tests/browser/reasoning.spec.ts b/tests/browser/reasoning.spec.ts
+index 09749bd..8924963 100644
+--- a/tests/browser/reasoning.spec.ts
++++ b/tests/browser/reasoning.spec.ts
+@@ -6,20 +6,27 @@ for (const framework of ['vue', 'react']) {
+   }) => {
+     await page.goto(`/?framework=${framework}&reasoning`)
+     await page.getByRole('button', { name: 'Open chat', exact: true }).click()
+-    const reasoning = page.getByRole('button', { name: 'Reasoning effort' })
+     const model = page.getByRole('button', { name: 'Model', exact: true })
++    const picker = page.getByRole('dialog', { name: 'Model' })
++    const models = picker.getByRole('listbox', { name: 'Select model' })
++    const editModel = picker.getByRole('button', { name: /^Select model:/ })
+     const composer = page.locator('[data-wisp-input]')
+     const send = page.getByRole('button', { name: 'Send message' })
+     const body = page.locator('body')
+ 
+     const selectModel = async (name: string) => {
++      await expect(model).toHaveAttribute('aria-expanded', 'false')
+       await model.click()
+-      await page.getByRole('menuitem', { name }).click()
++      if (await editModel.isVisible()) await editModel.click()
++      await models.getByRole('option', { name, exact: true }).click()
+     }
+ 
+     await page.evaluate(() => {
+       window.addEventListener('wisp-fixture-send', (event) => {
+         if (event instanceof CustomEvent) {
++          document.body.dataset.hasReasoning = String(
++            Object.hasOwn(event.detail, 'reasoning'),
++          )
+           document.body.dataset.reasoning = JSON.stringify(
+             event.detail.reasoning ?? null,
+           )
+@@ -27,41 +34,75 @@ for (const framework of ['vue', 'react']) {
+       })
+     })
+ 
+-    await expect(reasoning).toHaveText('Default')
+-    await reasoning.click()
+-    const slider = page.getByRole('slider', { name: 'Reasoning effort' })
++    await model.click()
++    await expect(editModel).toBeVisible()
++    await expect(models).toHaveCount(0)
++    const slider = picker.getByRole('slider', { name: 'Reasoning effort' })
++    const useDefault = picker.getByRole('button', { name: 'Use default' })
+     await expect(slider).toHaveAttribute('aria-valuetext', 'Default')
+     await slider.press('ArrowRight')
+     await expect(slider).toHaveAttribute('aria-valuetext', 'Low')
+     await slider.press('ArrowRight')
+     await expect(slider).toHaveAttribute('aria-valuetext', 'High')
++    await picker.evaluate((element) => {
++      element.dataset.pickerIdentity = 'original'
++    })
++    await editModel.getByText('High', { exact: true }).click()
++    await expect(models).toBeVisible()
++    await expect(picker).toHaveAttribute('data-picker-identity', 'original')
++    await expect(
++      page.getByRole('slider', { name: 'Reasoning effort' }),
++    ).toHaveCount(0)
++    const current = models.getByRole('option', { name: 'Model One' })
++    await expect(current).toBeFocused()
++    await current.press('ArrowDown')
++    const next = models.getByRole('option', { name: 'Model Two' })
++    await expect(next).toBeFocused()
++    await next.press('Escape')
++    await expect(editModel).toBeVisible()
++    await expect(picker).toHaveAttribute('data-picker-identity', 'original')
++    await expect(editModel).toBeFocused()
++    await expect(slider).toHaveAttribute('aria-valuetext', 'High')
++    await useDefault.click()
++    await expect(useDefault).toHaveAttribute('aria-pressed', 'true')
++    await expect(slider).toHaveAttribute('aria-valuetext', 'Default')
++    await expect(useDefault).toBeDisabled()
++    await editModel.press('Escape')
++    await composer.fill('Use the model default')
++    await send.click()
++    await expect(body).toHaveAttribute('data-has-reasoning', 'false')
++    await model.click()
++    await slider.press('End')
+     await slider.press('Escape')
+-    await expect(reasoning).toHaveText('High')
++    await expect(model).toContainText('High')
+     await composer.fill('High effort')
+     await send.click()
+     await expect(body).toHaveAttribute(
+       'data-reasoning',
+       '{"kind":"level","level":"high"}',
+     )
+-    await expect(reasoning).toHaveText('High')
++    await expect(model).toContainText('High')
+ 
+     await page.evaluate(() => {
+       window.dispatchEvent(new Event('wisp-fixture-model-refresh'))
+     })
+-    await expect(reasoning).toHaveText('Default')
++    await expect(model).not.toContainText('High')
+     await composer.fill('Same model after refresh')
+     await send.click()
+     await expect(body).toHaveAttribute('data-reasoning', 'null')
+ 
+     await selectModel('Model Two')
+-    await expect(reasoning).toHaveCount(0)
++    await model.click()
++    await expect(models).toBeVisible()
++    await expect(editModel).toHaveCount(0)
++    await models.getByRole('option', { name: 'Model Two' }).press('Escape')
+     await composer.fill('Legacy model')
+     await send.click()
+     await expect(body).toHaveAttribute('data-reasoning', 'null')
+ 
+     await selectModel('Toggle model')
+-    await reasoning.click()
+-    const off = page.getByRole('button', { name: 'Off', exact: true })
++    await expect(editModel).toBeVisible()
++    const off = picker.getByRole('button', { name: 'Off', exact: true })
+     await off.click()
+     await expect(off).toHaveAttribute('aria-pressed', 'true')
+     await off.press('Escape')
+@@ -73,6 +114,162 @@ for (const framework of ['vue', 'react']) {
+     )
+ 
+     await selectModel('Model One')
+-    await expect(reasoning).toHaveText('Default')
++    await expect(useDefault).toHaveAttribute('aria-pressed', 'true')
++    await expect(slider).toHaveCount(0)
++    const low = picker.getByRole('button', { name: 'Low', exact: true })
++    await low.click()
++    await expect(low).toHaveAttribute('aria-pressed', 'true')
++    await expect(useDefault).toHaveAttribute('aria-pressed', 'false')
++  })
++
++  test(`${framework} follows the pointer between levels and snaps on release`, async ({
++    page,
++  }) => {
++    await page.emulateMedia({ reducedMotion: 'no-preference' })
++    await page.goto(`/?framework=${framework}&reasoning`)
++    await page.getByRole('button', { name: 'Open chat', exact: true }).click()
++    await page.getByRole('button', { name: 'Model', exact: true }).click()
++    const picker = page.getByRole('dialog', { name: 'Model' })
++    const slider = picker.getByRole('slider', { name: 'Reasoning effort' })
++    const useDefault = picker.getByRole('button', { name: 'Use default' })
++    const thumb = picker.locator('.wisp-reasoning-thumb')
++    const track = picker.locator('.wisp-reasoning-track')
++    const range = picker.locator('.wisp-reasoning-range')
++    const thumbCenter = async () =>
++      thumb.evaluate((element) => {
++        const { left, width } = element.getBoundingClientRect()
++        return left + width / 2
++      })
++
++    await track.scrollIntoViewIfNeeded()
++    const bounds = await track.boundingBox()
++    if (!bounds) throw new Error('Expected visible slider track')
++    const y = bounds.y + bounds.height / 2
++    const dots = await picker
++      .locator('.wisp-reasoning-marks > span')
++      .evaluateAll((elements) =>
++        elements.map((element) => {
++          const { left, width } = element.getBoundingClientRect()
++          return left + width / 2
++        }),
++      )
++    expect(dots).toHaveLength(2)
++    await expect(useDefault).toHaveAttribute('aria-pressed', 'true')
++    await expect(thumb).toHaveCSS('opacity', '0')
++    dots.forEach((center, index) => {
++      expect(Math.abs(center - (bounds.x + bounds.width * index))).toBeLessThan(
++        1,
++      )
++    })
++
++    await page.mouse.move(bounds.x + bounds.width * 0.69, y)
++    await page.mouse.down()
++    expect(Math.abs((await thumbCenter()) - bounds.x)).toBeLessThan(2)
++    await thumb.evaluate((element) => {
++      element.addEventListener('transitionrun', (event) => {
++        if (
++          ['left', 'right', 'inset-inline-start'].includes(event.propertyName)
++        ) {
++          element.setAttribute('data-click-transition', '')
++        }
++      })
++    })
++    await page.mouse.up()
++    await expect(thumb).toHaveAttribute('data-click-transition', '')
++    await expect(slider).toHaveAttribute('aria-valuetext', 'High')
++    await expect(useDefault).toHaveAttribute('aria-pressed', 'false')
++    await slider.press('Home')
++    await expect(slider).toHaveAttribute('aria-valuetext', 'Low')
++    await thumb.hover()
++    expect(Math.abs((await thumbCenter()) - bounds.x)).toBeLessThan(2)
++
++    await page.mouse.move(await thumbCenter(), y)
++    await page.mouse.down()
++
++    for (const fraction of [0.64, 0.81]) {
++      const x = bounds.x + bounds.width * fraction
++      await page.mouse.move(x, y)
++      await expect
++        .poll(async () => Math.abs((await thumbCenter()) - x))
++        .toBeLessThan(2)
++      await expect
++        .poll(async () => {
++          const fill = await range.boundingBox()
++          return Math.abs((fill ? fill.x + fill.width : 0) - x)
++        })
++        .toBeLessThan(2)
++      await expect(slider).toHaveAttribute('aria-valuetext', 'Low')
++    }
++    await page.mouse.up()
++
++    await expect(slider).toHaveAttribute('aria-valuetext', 'High')
++    await expect
++      .poll(async () =>
++        Math.abs((await thumbCenter()) - (bounds.x + bounds.width)),
++      )
++      .toBeLessThan(2)
++
++    // A quick release can arrive without a final pointermove.
++    const drag = picker.locator('.wisp-reasoning-drag')
++    const capturePointerId = () =>
++      drag.evaluate((element) => {
++        window.addEventListener(
++          'pointerdown',
++          (event) =>
++            element.setAttribute(
++              'data-test-pointer-id',
++              String(event.pointerId),
++            ),
++          { capture: true, once: true },
++        )
++      })
++    await capturePointerId()
++    await thumb.hover()
++    await page.mouse.down()
++    const pointerId = Number(await drag.getAttribute('data-test-pointer-id'))
++    expect(pointerId).toBeGreaterThan(0)
++    await page.locator('body').dispatchEvent('pointerup', {
++      pointerId,
++      clientX: bounds.x + bounds.width * 0.4,
++      clientY: y,
++    })
++    await page.mouse.up()
++    await expect(slider).toHaveAttribute('aria-valuetext', 'Low')
++
++    // Grabbing the side of the thumb should not shift the snap boundary.
++    await thumb.hover()
++    await page.mouse.move(bounds.x + 8, y)
++    await page.mouse.down()
++    await page.mouse.move(bounds.x + bounds.width * 0.5 + 3, y)
++    await page.mouse.up()
++    await expect(slider).toHaveAttribute('aria-valuetext', 'High')
++
++    // Losing capture can happen before the mouse button is released.
++    await slider.press('Home')
++    await capturePointerId()
++    await thumb.hover()
++    await page.mouse.down()
++    await page.mouse.move(bounds.x + bounds.width * 0.8, y)
++    await drag.evaluate((element) => {
++      element.releasePointerCapture(
++        Number(element.getAttribute('data-test-pointer-id')),
++      )
++    })
++    await page.mouse.move(bounds.x + bounds.width * 0.86, y)
++    await page.mouse.up()
++    await expect(slider).toHaveAttribute('aria-valuetext', 'High')
++
++    // A mouse release can arrive without a corresponding pointerup.
++    await slider.press('Home')
++    await thumb.hover()
++    await page.mouse.down()
++    await page.mouse.move(bounds.x + bounds.width * 0.6, y)
++    await page.locator('body').dispatchEvent('mouseup', {
++      button: 0,
++      clientX: bounds.x + bounds.width * 0.86,
++      clientY: y,
++    })
++    await page.mouse.up()
++    await expect(slider).toHaveAttribute('aria-valuetext', 'High')
+   })
+ }
+diff --git a/tests/chat-menus.test.ts b/tests/chat-menus.test.ts
+index 584c4f3..2e06289 100644
+--- a/tests/chat-menus.test.ts
++++ b/tests/chat-menus.test.ts
+@@ -66,11 +66,11 @@ async function openMenu(
+     .trigger('click', { button: 0, ctrlKey: false })
+   await flushPromises()
+ }
+-function item(text: string) {
++function item(text: string, role: 'menuitem' | 'option' = 'menuitem') {
+   const node = [
+-    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
++    ...document.querySelectorAll<HTMLElement>(`[role="${role}"]`),
+   ].find((el) => el.textContent?.trim() === text)
+-  if (!node) throw new Error(`Missing menu item: ${text}`)
++  if (!node) throw new Error(`Missing ${role}: ${text}`)
+   return node
+ }
+ async function clickItem(node: HTMLElement) {
+@@ -92,12 +92,12 @@ describe('standalone floating menus', () => {
+     )
+     expect(f.wrapper.find('[role="status"]').exists()).toBe(true)
+   })
+-  it('changes models from a portaled menu without closing the chat and carries its theme', async () => {
++  it('changes models from a portaled picker without closing the chat and carries its theme', async () => {
+     const f = await setup()
+     await openMenu(f.wrapper, 'Model')
+     const menu = document.querySelector<HTMLElement>('.wisp-menu-content')
+     expect(menu?.style.getPropertyValue('--wisp-menu-bg')).toBe('#abcdef')
+-    await clickItem(item('Model Two'))
++    await clickItem(item('Model Two', 'option'))
+     expect(f.selectModel).toHaveBeenCalledWith('two')
+     expect(f.wrapper.get('.wisp-floating').attributes('aria-hidden')).toBe(
+       'false',
+diff --git a/tests/react/ui.test.tsx b/tests/react/ui.test.tsx
+index b6d2646..2174772 100644
+--- a/tests/react/ui.test.tsx
++++ b/tests/react/ui.test.tsx
+@@ -85,7 +85,7 @@ describe('React UI', () => {
+     await open(f.chat)
+     await userEvent.click(screen.getByRole('button', { name: 'Model' }))
+     await userEvent.click(
+-      await screen.findByRole('menuitem', { name: 'Model Two' }),
++      await screen.findByRole('option', { name: 'Model Two' }),
+     )
+     expect(select).toHaveBeenCalledWith('two')
+     expect(screen.getByRole('button', { name: 'Close chat' })).toBeTruthy()

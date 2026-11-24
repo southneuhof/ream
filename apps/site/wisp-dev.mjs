@@ -10,10 +10,17 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const require = createRequire(import.meta.url)
 const wispRepository = 'https://github.com/southneuhof/wisp.git'
 const wispRevision = '81c14cfadd743a9c151ff9fb40d1eadfa7b6b83b'
+const wispPatches = [
+  'wisp-approval-mode.patch',
+  'wisp-reasoning-effort.patch',
+  'wisp-model-picker.patch',
+]
 
 export function prepareWispSource() {
-  const patch = resolve(root, 'patches/wisp-approval-mode.patch')
-  const patchHash = createHash('sha256').update(readFileSync(patch)).digest('hex').slice(0, 16)
+  const patches = wispPatches.map(name => resolve(root, 'patches', name))
+  const hash = createHash('sha256')
+  for (const patch of patches) hash.update(createHash('sha256').update(readFileSync(patch)).digest())
+  const patchHash = hash.digest('hex').slice(0, 16)
   const cache = resolve(root, '.local/wisp-patched')
   const checkout = resolve(cache, `${wispRevision}-${patchHash}`)
   if (existsSync(checkout)) return checkout
@@ -26,7 +33,7 @@ export function prepareWispSource() {
     run('git', ['init', '--quiet'])
     run('git', ['fetch', '--quiet', '--depth=1', wispRepository, wispRevision])
     run('git', ['checkout', '--quiet', '--detach', 'FETCH_HEAD'])
-    run('git', ['apply', patch])
+    for (const patch of patches) run('git', ['apply', patch])
     run('pnpm', ['install', '--frozen-lockfile', '--filter', '@southneuhof/wisp-vue-ui...'])
 
     try {

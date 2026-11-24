@@ -21,7 +21,7 @@ Set `CLOUDFLARE_OS_URL` to the HTTPS origin of your CloudflareOS instance. Set `
 
 Sign in to the Admin Panel as an administrator and select **Open chat**. Wisp signs in through Apostrophe and shows the workspaces and conversations available to the shared CloudflareOS account. Signing out of Ream clears Wisp's session in that tab.
 
-`pnpm dev` uses the [Wisp approval mode patch](patches/wisp-approval-mode.patch). On the first run it fetches the pinned Wisp source from GitHub, applies the patch, and installs Wisp's locked dependencies under `.local/wisp-patched`. Later starts reuse that checkout.
+`pnpm dev` fetches the pinned Wisp source on the first run. It applies the [approval mode](patches/wisp-approval-mode.patch), [reasoning effort](patches/wisp-reasoning-effort.patch), and [model picker](patches/wisp-model-picker.patch) patches in order, then installs Wisp's locked dependencies under `.local/wisp-patched`. Later starts reuse that checkout.
 
 ### Develop Wisp in Ream
 
