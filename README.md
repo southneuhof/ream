@@ -92,7 +92,29 @@ For integrations, `client.locales()` returns the configured storage keys, labels
 
 Set `CARTA_ANALYTICS_ORIGIN` to the exact public HTTPS origin, without a trailing slash, and `CARTA_GA4_MEASUREMENT_ID` to the web stream's measurement ID in the Astro runtime environment. Disable Enhanced Measurement in the Google Analytics web stream. Ream sends one page view after a visitor allows analytics. It omits query strings and referrers from that event. Visitors can change their choice through **Analytics preferences**.
 
-The prompt and tag appear only on anonymous published pages at the configured origin. They are disabled for local traffic, errors, editing sessions, and preview requests. This setup does not measure form submissions or contact clicks. Run `node scripts/verify-analytics.mjs` to check eligibility and the browser consent flow with a simulated Google tag. Set `CARTA_GA4_MEASUREMENT_ID` and run `node scripts/verify-analytics-google.mjs` to check the real Google tag. That check blocks collection requests before they leave the browser.
+The prompt and tag appear only on anonymous published pages at the configured origin. They are disabled for local traffic, errors, editing sessions, and preview requests. With consent, HKR also sends one completion for each saved contact form, project inquiry, or document request, and records email, phone, and WhatsApp link clicks separately. Saved submission totals come from Apostrophe and include visitors who decline analytics. Run `node scripts/verify-analytics.mjs` to check eligibility and the browser consent flow with a simulated Google tag. Set `CARTA_GA4_MEASUREMENT_ID` and run `node scripts/verify-analytics-google.mjs` to check the real Google tag. That check blocks collection requests before they leave the browser.
+
+## Read the analytics dashboards
+
+Open **Analytics → Search Performance** to compare search clicks, impressions, click-through rate, and average position across periods. Select a page to see its disclosed queries. In **Pages**, **View analytics** opens the report for that published page and language.
+
+Open **Analytics → Acquisition & Conversions** to compare GA4 sessions and observed outcomes by session channel and landing page. Saved submissions use the form submission page and requested project when known. A visitor can land on a promotion and submit a form on a property page. The channel filter applies to GA4. The saved totals cover all channels.
+
+Administrators and publishers can read both dashboards. Authors can read Search Performance. The viewer role has no analytics permission. Change role defaults in `apps/apostrophe/lib/policy.js`. The CMS enforces the same permissions on the reporting endpoints.
+
+The CMS needs `CARTA_GA4_PROPERTY_ID`, `CARTA_SEARCH_CONSOLE_PROPERTY`, and `GOOGLE_APPLICATION_CREDENTIALS` for report imports. The last setting is the server-side path to the service account credential. The account needs **Viewer** on the GA4 property and **Restricted** on the Search Console property. Set `CARTA_GA4_REPORT_ORIGIN` when reporting on a different site. `CARTA_ANALYTICS_SUBMISSIONS_TIMEZONE` defaults to `Asia/Jakarta` for HKR. Configure a numeric `CARTA_GA4_STREAM_ID` when using a property shared by multiple web streams. If the property has a registered event-scoped custom dimension for `project_id`, set `CARTA_GA4_PROJECT_DIMENSION=customEvent:project_id` to import that breakdown.
+
+Run the connection check and first import from the workspace root with the CMS environment loaded.
+
+```sh
+cd apps/apostrophe
+node app.js carta-analytics:check
+node app.js carta-analytics:import
+```
+
+The import fills missing days and revisits recent dates. To refresh a range for one source, pass `--source=ga4` or `--source=search` with `--start-date=YYYY-MM-DD --end-date=YYYY-MM-DD`. Dashboard requests read the database. Each report shows the source status and dates available after an import.
+
+The [systemd user timer](ops/systemd/ream-analytics.timer) and [service](ops/systemd/ream-analytics.service) use the hosted release at `~/app/ream/current` and its shared `ream.env`. At deployment, install both files under `~/.config/systemd/user/`, run `systemctl --user daemon-reload`, then `systemctl --user enable --now ream-analytics.timer`. Use `systemctl --user start ream-analytics.service` for an immediate import and `journalctl --user -u ream-analytics.service` to inspect the result.
 
 ## Verify a local build
 

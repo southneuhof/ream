@@ -261,6 +261,7 @@ async function main() {
     await signIn(author, 'author')
     await signIn(viewer, 'viewer')
     await api(anonymous, '/carta/session')
+    await verifyAnalyticsAccess(editor, { admin, publisher, author, viewer, anonymous })
     await api(anonymous, '/carta/pages', { status: 401 })
     await api(anonymous, '/carta/pages/tree', { status: 401 })
     await api(anonymous, '/carta/masters/projects', { status: 401 })
@@ -466,6 +467,16 @@ async function main() {
       const { verifyHkrPages } = await import('./verify-hkr-pages.mjs')
       await verifyHkrPages({ browser, origin, output, backend })
       await verifyHkr({ browser, origin, adminUrl, output, publisher, backend })
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
+      const range = new URLSearchParams({ startDate: today, endDate: today, form: 'project-inquiry' })
+      const path = '/carta-analytics/acquisition?' + range
+      const acquisition = await api(publisher, path)
+      assert(acquisition.totals.current.submissions >= 1, 'The observed project form save must reach the dashboard.')
+      assert(acquisition.submissions.every(row => row.form === 'project-inquiry'))
+      assert(acquisition.submissions.some(row => row.page?.id && row.project))
+      const organic = await api(publisher, path + '&channel=Organic%20Search')
+      assert.equal(organic.totals.current.submissions, acquisition.totals.current.submissions)
+      assert.equal(organic.totals.current.completions, 0)
     }
     await api(admin, '/carta/accounts/' + authorAccount.id, {
       method: 'PUT', data: { title: 'Carta author', role: 'viewer', active: true },
@@ -527,6 +538,26 @@ async function verifyAccountForms(tab, admin) {
   return account
 }
 
+async function verifyAnalyticsAccess(tab, { admin, publisher, author, viewer, anonymous }) {
+  const sidebar = tab.getByRole('navigation', { name: 'Main navigation' })
+  for (const [report, title] of [
+    ['search', 'Search Performance'],
+    ['acquisition', 'Acquisition & Conversions'],
+  ]) {
+    const path = '/carta-analytics/' + report
+    await api(anonymous, path, { status: 401 })
+    await api(viewer, path, { status: 403 })
+    await api(author, path, { status: report === 'search' ? 200 : 403 })
+    await api(publisher, path)
+    await api(admin, path)
+    await sidebar.getByRole('link', { name: title, exact: true }).click()
+    await tab.waitForURL(adminUrl + '/analytics/' + report)
+    await tab.getByRole('heading', { name: title, exact: true }).waitFor()
+  }
+  await sidebar.getByRole('link', { name: 'Pages', exact: true }).click()
+  await tab.waitForURL(pagesUrl)
+}
+
 async function verifyPageDeletion(tab, admin, author, publisher) {
   const create = (title, parentId) => api(publisher, '/carta/pages', { method: 'POST', status: 201, data: { title, parentId } })
   const parent = await create('Deletion example')
@@ -545,7 +576,7 @@ async function verifyPageDeletion(tab, admin, author, publisher) {
   await row.waitFor()
   const actions = await row.locator('[aria-label="Row actions"] :is(a, button)').evaluateAll(elements =>
     elements.map(element => element.getAttribute('aria-label')))
-  assert.deepEqual(actions, ['Open Editor', 'Edit', 'Delete', 'Add child page'])
+  assert.deepEqual(actions, ['Open Editor', 'Edit', 'Delete', 'Add child page', 'View analytics'])
   assert.equal(await rowForPage(tab, '/').getByRole('button', { name: 'Delete', exact: true }).count(), 0)
   const button = row.getByRole('button', { name: 'Delete', exact: true })
   const dialog = tab.getByRole('dialog', { name: 'Delete record?' })
