@@ -96,9 +96,9 @@ The prompt and tag appear only on anonymous published pages at the configured or
 
 ## Read the analytics dashboards
 
-Open **Analytics → Search Performance** to compare search clicks, impressions, click-through rate, and average position across periods. Select a page to see its disclosed queries. In **Pages**, **View analytics** opens the report for that published page and language.
+Open **Dashboard → Search Performance** to compare search clicks, impressions, click-through rate, and average position across periods. Select a page to see its disclosed queries. In **Pages**, **View analytics** opens the report for that published page and language.
 
-Open **Analytics → Acquisition & Conversions** to compare GA4 sessions and observed outcomes by session channel and landing page. Saved submissions use the form submission page and requested project when known. A visitor can land on a promotion and submit a form on a property page. The channel filter applies to GA4. The saved totals cover all channels.
+Open **Dashboard → Acquisition & Conversions** to compare GA4 sessions and observed outcomes by session channel and landing page. Saved submissions use the form submission page and requested project when known. A visitor can land on a promotion and submit a form on a property page. The channel filter applies to GA4. The saved totals cover all channels.
 
 Administrators and publishers can read both dashboards. Authors can read Search Performance. The viewer role has no analytics permission. Change role defaults in `apps/apostrophe/lib/policy.js`. The CMS enforces the same permissions on the reporting endpoints.
 

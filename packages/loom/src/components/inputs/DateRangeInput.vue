@@ -11,6 +11,9 @@ import { datepickerPopupClass, datepickerPopupConfig, datepickerTeleportProp } f
 
 const props = defineProps({
   placeholder: String,
+  format: String,
+  autoApply: Boolean,
+  withTimePicker: { type: Boolean, default: true },
   locale: {
     type: String,
     default: 'id-ID',
@@ -107,14 +110,16 @@ function handleBlur() {
 <template>
   <BaseInput v-bind="props" v-slot="{ controlBindings }">
     <Datepicker
-      :range="unit === 'arbitrary'"
+      :range="unit === 'arbitrary' && (autoApply ? { partialRange: false } : true)"
       :week-picker="unit === 'week'"
       :inline="inline"
       v-model="internalValue"
       :disabled="controlBindings.disabled"
       :required="controlBindings.required"
       :placeholder="props.placeholder"
-      :format="displayFormatter"
+      :format="format || displayFormatter"
+      :auto-apply="autoApply"
+      :enable-time-picker="withTimePicker"
       :dark="useFrameworkUi().colorPreference().value === 'dark'"
       :teleport="teleport"
       :config="datepickerPopupConfig"

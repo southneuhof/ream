@@ -1,4 +1,4 @@
-export type NavigationIcon = 'home' | 'inbox' | 'folder' | 'settings' | 'bar-chart' | 'line-chart' | 'pie-chart'
+export type NavigationIcon = 'home' | 'inbox' | 'folder' | 'settings' | 'bar-chart' | 'line-chart' | 'pie-chart' | 'dashboard' | 'file-list-3'
 export type NavigationSeparator = { separator: string }
 type NavigationSearch = { aliases?: readonly string[] }
 export type NavigationAction = NavigationSearch & { action: { permission: string | null; to?: { name: string; params?: Record<string, string> } }; title: string; icon: NavigationIcon }

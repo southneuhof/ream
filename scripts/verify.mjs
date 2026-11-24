@@ -551,7 +551,7 @@ async function verifyAnalyticsAccess(tab, { admin, publisher, author, viewer, an
     await api(publisher, path)
     await api(admin, path)
     await sidebar.getByRole('link', { name: title, exact: true }).click()
-    await tab.waitForURL(adminUrl + '/analytics/' + report)
+    await tab.waitForURL(adminUrl + '/dashboard/' + report)
     await tab.getByRole('heading', { name: title, exact: true }).waitFor()
   }
   await sidebar.getByRole('link', { name: 'Pages', exact: true }).click()

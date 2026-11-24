@@ -24,6 +24,13 @@ const sourceAliases = {
 }
 
 const localEdits = {
+  'packages/loom/src/components/inputs/DateRangeInput.vue': [
+    ['  format: String,\n  autoApply: Boolean,\n  withTimePicker: { type: Boolean, default: true },\n', ''],
+    [`:range="unit === 'arbitrary' && (autoApply ? { partialRange: false } : true)"`, `:range="unit === 'arbitrary'"`],
+    [`      :format="format || displayFormatter"
+      :auto-apply="autoApply"
+      :enable-time-picker="withTimePicker"`, '      :format="displayFormatter"'],
+  ],
   'index.html': [
     ['    <title>Admin Panel</title>\n', ''],
     ['    <meta name="robots" content="noindex">\n', ''],
@@ -102,9 +109,11 @@ if (refreshing) {
   lock.stylesheets = stylesheetImports(webSource('src/main.ts').toString())
 }
 
-function fileDigest(path) {
+function fileDigest(path, sourcePath = path) {
   const filename = join(root, path)
-  return existsSync(filename) ? digest(readFileSync(filename)) : null
+  if (!existsSync(filename)) return null
+  const bytes = readFileSync(filename)
+  return digest(localEdits[sourcePath] ? upstreamSource(sourcePath, bytes.toString()) : bytes)
 }
 
 for (const [directory, expected] of Object.entries(lock.packages)) {
@@ -117,11 +126,7 @@ for (const [directory, expected] of Object.entries(lock.packages)) {
 
 for (const [file, expected] of Object.entries(lock.copies)) {
   const path = localWebPath(file)
-  const filename = join(root, path)
-  const actual = localEdits[file] && existsSync(filename)
-    ? digest(upstreamSource(file, readFileSync(filename, 'utf8')))
-    : fileDigest(path)
-  if (actual !== expected) mismatches.push(path)
+  if (fileDigest(path, file) !== expected) mismatches.push(path)
 }
 
 for (const [file, expected] of Object.entries(lock.presentation)) {

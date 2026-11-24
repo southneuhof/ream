@@ -5,19 +5,27 @@ import EditorLink from '../../components/EditorLink.vue'
 import { allows } from '../../session'
 
 defineProps<{ page: AnalyticsPage; drilldown?: RouteLocationRaw; language?: string; allowEditor?: boolean }>()
+
+function displayPath(url: string) {
+  const location = URL.parse(url)
+  return location?.origin === window.location.origin ? location.pathname : url
+}
 </script>
 
 <template>
-  <div class="flex min-w-36 max-w-96 items-center justify-between gap-2">
+  <div class="flex min-w-36 max-w-80 items-center justify-between gap-2">
     <div class="min-w-0 break-words">
       <RouterLink
         v-if="drilldown"
         :to="drilldown"
-        class="font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-primary"
+        class="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-primary"
       >{{ page.title || page.url }}</RouterLink>
-      <span v-else class="font-semibold">{{ page.title || (page.url === '(not set)' ? 'Unattributed' : page.url) }}</span>
-      <p v-if="page.title" class="mt-0.5 break-all text-xs text-on-surface-variant">{{ page.url }}</p>
-      <p v-if="language" class="mt-0.5 text-xs text-on-surface-variant">{{ language }}</p>
+      <span v-else class="font-medium">{{ page.title || (page.url === '(not set)' ? 'Unattributed' : page.url) }}</span>
+      <p v-if="page.title || language" class="mt-0.5 break-words text-xs text-on-surface-variant">
+        <template v-if="page.title">{{ displayPath(page.url) }}</template>
+        <template v-if="page.title && language"> · </template>
+        {{ language }}
+      </p>
     </div>
     <EditorLink v-if="allowEditor && page.editorPath && allows('pages.edit')" :path="page.editorPath" class="shrink-0" />
   </div>

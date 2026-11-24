@@ -7,6 +7,7 @@ import AuthenticatedLayout from './layouts/AuthenticatedLayout.vue'
 import PublicLayout from './layouts/PublicLayout.vue'
 import { allows, refreshSession, session, sessionError } from './session'
 import { masterEntries, masterPermission } from './master-data'
+import { dashboardReports } from './manifest/navigation'
 
 export const router = createRouter({
   history: createWebHistory(adminPath),
@@ -24,8 +25,11 @@ export const router = createRouter({
         { path: 'editor', name: 'editor', component: () => import('./views/Editor.vue'), meta: { permission: 'pages.edit' } },
         { path: 'pages', name: 'pages', component: Pages, meta: { permission: 'pages.read' } },
         { path: 'pages/:id/edit', name: 'page-edit', component: Record, props: true, meta: { permission: 'pages.manage' } },
-        { path: 'analytics/search', name: 'analytics-search', component: () => import('./views/analytics/SearchPerformance.vue'), meta: { permission: 'analytics.search.read' } },
-        { path: 'analytics/acquisition', name: 'analytics-acquisition', component: () => import('./views/analytics/Acquisition.vue'), meta: { permission: 'analytics.acquisition.read' } },
+        { path: 'dashboard', redirect: dashboardReports.search.to },
+        { path: 'dashboard/search', name: dashboardReports.search.to.name, component: () => import('./views/analytics/SearchPerformance.vue'), meta: { permission: dashboardReports.search.permission } },
+        { path: 'dashboard/acquisition', name: dashboardReports.acquisition.to.name, component: () => import('./views/analytics/Acquisition.vue'), meta: { permission: dashboardReports.acquisition.permission } },
+        { path: 'analytics/search', redirect: dashboardReports.search.to },
+        { path: 'analytics/acquisition', redirect: dashboardReports.acquisition.to },
         ...masterEntries.flatMap(({ kind }) => [
           { path: 'masters/' + kind, name: kind, component: () => import('./views/Masters.vue'), props: { kind }, meta: { permission: masterPermission } },
           { path: 'masters/' + kind + '/new', name: kind + '-new', component: () => import('./views/MasterForm.vue'), props: { kind }, meta: { permission: masterPermission } },

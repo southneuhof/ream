@@ -11,8 +11,9 @@ const router = useRouter()
 type SidebarNavigationModule = VisibleNavigationModule & { directRoute: VisibleNavigationRoute | undefined }
 
 function getDirectRoute(module: VisibleNavigationModule) {
+  if (module.kind !== 'standalone') return undefined
   const [entry] = module.routes
-  return module.routes.length === 1 && entry && !('separator' in entry) ? entry : undefined
+  return entry && !('separator' in entry) ? entry : undefined
 }
 
 const navigation = computed<SidebarNavigationModule[]>(() => visibleNavigation(allowsPermission).map((module) => ({ ...module, directRoute: getDirectRoute(module) })))

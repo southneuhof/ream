@@ -61,9 +61,9 @@ export function pageFilters(query: SearchReportQuery, page: AnalyticsPage): Sear
   }
 }
 
-export function sharedFilters(query: AcquisitionReportQuery, period?: Period): SearchReportQuery {
+export function sharedFilters(query: AcquisitionReportQuery): SearchReportQuery {
   const { startDate, endDate, locale, pageId, pageUrl } = query
-  return { startDate: startDate ?? period?.startDate, endDate: endDate ?? period?.endDate, locale, pageId, pageUrl }
+  return { startDate, endDate, locale, pageId, pageUrl }
 }
 
 export function useAnalyticsReport<T extends ReportDirectory>({
@@ -98,7 +98,7 @@ export function useAnalyticsReport<T extends ReportDirectory>({
 
   const invalidLink = computed(() => !parsed.value.success)
 
-  function applyFilters(input: AcquisitionReportQuery) {
+  function changeFilters(input: AcquisitionReportQuery) {
     const next = acquisitionReportQuery.safeParse(input)
     if (!next.success) return next.error.issues[0]?.message ?? 'Check the report filters.'
     void router.push({ query: next.data })
@@ -112,5 +112,5 @@ export function useAnalyticsReport<T extends ReportDirectory>({
     void refresh().catch(() => {})
   }
 
-  return { report, directory, filters, loading, error, invalidLink, applyFilters, resetFilters, retry }
+  return { report, directory, filters, loading, error, invalidLink, changeFilters, resetFilters, retry }
 }

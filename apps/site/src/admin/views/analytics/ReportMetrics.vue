@@ -1,9 +1,9 @@
 <script setup lang="ts">
 defineProps<{
-  cards: readonly {
+  metrics: readonly {
     label: string
     value: string
-    detail: string
+    detail?: string
     tone?: 'positive' | 'negative'
   }[]
 }>()
@@ -12,14 +12,23 @@ const tone = { positive: 'text-success', negative: 'text-error' }
 </script>
 
 <template>
-  <dl class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-    <div v-for="card in cards" :key="card.label" class="min-w-0 rounded-xl border border-outline-variant bg-surface-container-low px-4 py-3.5 sm:p-5">
-      <dt class="text-xs font-semibold text-on-surface-variant sm:text-sm">{{ card.label }}</dt>
-      <dd class="mt-1.5 break-words text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">{{ card.value }}</dd>
-      <dd
-        class="mt-1.5 text-xs"
-        :class="card.tone ? tone[card.tone] : 'text-on-surface-variant'"
-      >{{ card.detail }}</dd>
+  <dl class="metric-rail grid grid-cols-2 border-y border-outline-variant sm:grid-cols-4">
+    <div v-for="item in metrics" :key="item.label" class="min-w-0 border-outline-variant px-3 py-3 sm:px-4 sm:py-4">
+      <dt class="text-xs font-medium text-on-surface-variant sm:text-sm">{{ item.label }}</dt>
+      <dd class="mt-0.5 text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">{{ item.value }}</dd>
+      <dd v-if="item.detail" class="mt-0.5 text-xs tabular-nums" :class="item.tone ? tone[item.tone] : 'text-on-surface-variant'">{{ item.detail }}</dd>
     </div>
   </dl>
 </template>
+
+<style scoped>
+.metric-rail > div:nth-child(even) {
+  @apply border-l;
+}
+.metric-rail > div:nth-child(n+3) {
+  @apply border-t sm:border-t-0;
+}
+.metric-rail > div + div {
+  @apply sm:border-l;
+}
+</style>
