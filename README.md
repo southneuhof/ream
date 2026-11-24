@@ -21,6 +21,8 @@ Set `CLOUDFLARE_OS_URL` to the HTTPS origin of your CloudflareOS instance. Set `
 
 Sign in to the Admin Panel as an administrator and select **Open chat**. Wisp signs in through Apostrophe and shows the workspaces and conversations available to the shared CloudflareOS account. Signing out of Ream clears Wisp's session in that tab.
 
+`pnpm dev` uses the [Wisp approval mode patch](patches/wisp-approval-mode.patch). On the first run it fetches the pinned Wisp source from GitHub, applies the patch, and installs Wisp's locked dependencies under `.local/wisp-patched`. Later starts reuse that checkout.
+
 ### Develop Wisp in Ream
 
 Create a Wisp worktree from a sibling Wisp checkout if `.local/wisp` does not exist yet. Run these commands from the Ream root.
@@ -30,9 +32,9 @@ git -C ../wisp worktree add -b ream-wisp-dev "$PWD/.local/wisp" origin/main
 pnpm --dir .local/wisp install --frozen-lockfile
 ```
 
-Start Ream with `pnpm dev:wisp`. Edit Wisp under `.local/wisp/packages`. Vite serves the local core, Vue bindings, and Vue UI, and hot-reloads Vue templates and styles. If Apostrophe is already running, start just the frontend with `CARTA_WISP_SOURCE=.local/wisp pnpm --filter @carta/site dev`. Set `CARTA_WISP_SOURCE` to an absolute checkout path to use another worktree with either command.
+Start Ream with `CARTA_WISP_SOURCE=.local/wisp pnpm dev` to use that editable worktree. `pnpm dev:wisp` is a shortcut for this command. Vite serves the local core, Vue bindings, and Vue UI, and hot-reloads Vue templates and styles. If Apostrophe is already running, start just the frontend with `pnpm --filter @carta/site dev`. Set `CARTA_WISP_SOURCE` to an absolute checkout path to use another worktree.
 
-Commit Wisp changes on `ream-wisp-dev`. The worktree shares Wisp's Git repository, so you can open a PR from that branch or fast-forward Wisp's `main` locally with `git -C ../wisp merge --ff-only ream-wisp-dev` when `main` is checked out there. Run `pnpm release:prepare` from Wisp to check the release packages, then follow its version and tag workflow to publish. `pnpm dev` and production builds use Ream's pinned npm packages. [Publishing Wisp](https://github.com/southneuhof/wisp/blob/main/docs/publishing.md)
+Commit Wisp changes on `ream-wisp-dev`. The worktree shares Wisp's Git repository, so you can open a PR from that branch or fast-forward Wisp's `main` locally with `git -C ../wisp merge --ff-only ream-wisp-dev` when `main` is checked out there. Run `pnpm release:prepare` from Wisp to check the release packages, then follow its version and tag workflow to publish. Production builds use Ream's pinned npm packages unless `CARTA_WISP_SOURCE` is set. [Publishing Wisp](https://github.com/southneuhof/wisp/blob/main/docs/publishing.md)
 
 ## Connect the editorial MCP server
 

@@ -1,4 +1,6 @@
-import { existsSync, realpathSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,6 +8,39 @@ import postcss from 'postcss'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const require = createRequire(import.meta.url)
+const wispRepository = 'https://github.com/southneuhof/wisp.git'
+const wispRevision = '81c14cfadd743a9c151ff9fb40d1eadfa7b6b83b'
+
+export function prepareWispSource() {
+  const patch = resolve(root, 'patches/wisp-approval-mode.patch')
+  const patchHash = createHash('sha256').update(readFileSync(patch)).digest('hex').slice(0, 16)
+  const cache = resolve(root, '.local/wisp-patched')
+  const checkout = resolve(cache, `${wispRevision}-${patchHash}`)
+  if (existsSync(checkout)) return checkout
+
+  console.log('Preparing patched Wisp for local development.')
+  mkdirSync(cache, { recursive: true })
+  const staging = mkdtempSync(resolve(cache, '.prepare-'))
+  const run = (command, args) => execFileSync(command, args, { cwd: staging, stdio: 'inherit' })
+  try {
+    run('git', ['init', '--quiet'])
+    run('git', ['fetch', '--quiet', '--depth=1', wispRepository, wispRevision])
+    run('git', ['checkout', '--quiet', '--detach', 'FETCH_HEAD'])
+    run('git', ['apply', patch])
+    run('pnpm', ['install', '--frozen-lockfile', '--filter', '@southneuhof/wisp-vue-ui...'])
+
+    try {
+      // Publish only after the patch and dependency install have finished.
+      renameSync(staging, checkout)
+    } catch (error) {
+      // A second dev process may have finished preparing the same checkout first.
+      if (!['EEXIST', 'ENOTEMPTY'].includes(error.code) || !existsSync(checkout)) throw error
+    }
+    return checkout
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
+  }
+}
 
 export function wispDevConfig(source) {
   const checkout = resolve(root, source)
