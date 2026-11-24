@@ -15,6 +15,11 @@
   function track() {
     window.dataLayer = window.dataLayer || []
     function gtag() { window.dataLayer.push(arguments) }
+    gtag('set', {
+      send_page_view: false,
+      page_location: root.dataset.pageLocation,
+      page_referrer: '',
+    })
     gtag('js', new Date())
     gtag('config', root.dataset.measurementId, {
       send_page_view: false,
