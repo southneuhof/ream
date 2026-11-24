@@ -322,7 +322,7 @@ The MCP module shares native Apostrophe validation and permissions with the Admi
 
 The temporary **Ream MCP Demo** CloudflareOS workspace grants all 11 named tools. Its Quick Tunnel forwards only the MCP route into a separately seeded SQLite instance. Open the demo Admin Panel at `http://localhost:5321/admin` to inspect its drafts. The working Admin Panel at port `4321` reads the working database. Demo sign-in details are in the ignored `.local/wisp-mcp-demo/demo-sign-in.txt`. The live model found the published Cemara promotion and created an unpublished article category after approval. The installed Wisp client found the workspace and reopened the verified read conversation. That demo write was approved in the native CloudflareOS workspace. Demo process state and proof are under `.local/wisp-mcp-demo`. The tunnel depends on the local process staying up.
 
-**Ream MCP Demo** now uses the protected MCP route at `cms-ream.southneuhof.tech`. The earlier Mac-hosted demo used the named `ream-mcp` tunnel and the same dedicated Publisher. Its configuration and proof are in the ignored `.local/wisp-mcp-demo/permanent` directory.
+**Ream MCP Demo** now uses the protected MCP route at `cms-ream.southneuhof.tech`. The earlier Mac-hosted `ream-mcp` tunnel, its dedicated DNS record, and its local gateway and listener were retired after verifying the live binding and checking for pending approvals tied to the old tunnel. The earlier configuration and proof are in the ignored `.local/wisp-mcp-demo/permanent` directory.
 
 Previous approvals can reference earlier endpoints. The configured locale key `en` is Bahasa Indonesia in this deployment. Deployment verification only read content and existing action history.
 
