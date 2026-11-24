@@ -35,6 +35,7 @@ apostrophe({
     'hkr-article-page': {},
     hkr: {},
     carta: {},
+    'carta-analytics': {},
     'carta-mcp': {},
   },
 })

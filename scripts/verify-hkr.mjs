@@ -239,7 +239,8 @@ async function verifyAnnualReports(tab, origin) {
 }
 
 async function verifyContact(tab, origin, backend) {
-  const response = await tab.goto(origin.site + '/kontak/kontak-kami', { waitUntil: 'domcontentloaded' })
+  const path = '/kontak/kontak-kami'
+  const response = await tab.goto(origin.site + path, { waitUntil: 'domcontentloaded' })
   assert.equal(response.status(), 200)
   const form = tab.locator('[data-hkr-inquiry]')
   const values = {
@@ -249,17 +250,94 @@ async function verifyContact(tab, origin, backend) {
     subject: 'Local browser test',
     message: 'Verification of the contact form on the disposable CMS instance.',
   }
-  for (const [key, value] of Object.entries(values)) await form.locator(`[name="${key}"]`).fill(value)
-  const received = tab.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api/v1/hkr/inquiries'))
-  await form.getByRole('button', { name: 'Kirim', exact: true }).click()
-  const submission = await received
-  assert.equal(submission.status(), 201)
-  await form.locator('[data-inquiry-status][data-state="success"]').waitFor()
+  const fill = async () => {
+    for (const [key, value] of Object.entries(values)) await form.locator(`[name="${key}"]`).fill(value)
+  }
+  const submit = async (status, state) => {
+    const [submission] = await Promise.all([
+      tab.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api/v1/hkr/inquiries')),
+      form.getByRole('button', { name: 'Kirim', exact: true }).click(),
+    ])
+    assert.equal(submission.status(), status)
+    await form.locator(`[data-inquiry-status][data-state="${state}"]:visible`).waitFor()
+    return submission
+  }
+  await fill()
+  await form.locator('[name="phone"]').fill('invalid phone')
+  await submit(400, 'error')
+  await form.locator('[name="phone"]').fill(values.phone)
+  await form.locator('[name="website"]').evaluate(input => { input.value = 'spam trap' })
+  await submit(200, 'success')
+  await fill()
+  const saved = await submit(201, 'success')
+  const receipt = await saved.json()
+  assert.equal(receipt.received, true)
+  assert.equal(receipt.submission.form, 'contact')
+  assert.equal(receipt.submission.projectId, undefined)
   assert.equal(await form.locator('[name="message"]').inputValue(), '')
   const db = new DatabaseSync(join(backend, 'data', 'carta.sqlite'), { readOnly: true })
   try {
-    const stored = db.prepare("SELECT data FROM hkrInquiries WHERE json_extract(data, '$.email') = ?").get(values.email)
-    assert.equal(JSON.parse(stored.data).message, values.message)
+    const stored = db.prepare("SELECT _id, data FROM hkrInquiries WHERE json_extract(data, '$.email') = ?").all(values.email)
+    assert.equal(stored.length, 1)
+    const inquiry = JSON.parse(stored[0].data)
+    assert.equal(stored[0]._id, receipt.submission.id)
+    assert.equal(inquiry.message, values.message)
+    assert.deepEqual(inquiry.page, { id: await form.getAttribute('data-page-id'), locale: 'en', path })
+  } finally {
+    db.close()
+  }
+}
+
+async function verifyProjectInquiry(tab, origin, backend) {
+  const path = '/bisnis-kami/perumahan/h-city-sawangan'
+  await tab.goto(origin.site + '/media/promosi', { waitUntil: 'domcontentloaded' })
+  const response = await tab.goto(origin.site + path, { waitUntil: 'domcontentloaded' })
+  assert.equal(response.status(), 200)
+  await closePromotion(tab)
+  const form = tab.locator('[data-hkr-inquiry]')
+  const values = {
+    name: 'HKR Project Verification', email: 'hkr-project@example.test', phone: '081234567890',
+    message: 'Verify the H City Sawangan inquiry on the isolated local instance.',
+  }
+  for (const [key, value] of Object.entries(values)) await form.locator(`[name="${key}"]`).fill(value)
+  const [submission] = await Promise.all([
+    tab.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api/v1/hkr/inquiries')),
+    form.getByRole('button', { name: 'Kirim', exact: true }).click(),
+  ])
+  assert.equal(submission.status(), 201, await submission.text())
+  await form.locator('[data-inquiry-status][data-state="success"]:visible').waitFor()
+  const receipt = await submission.json()
+  const db = new DatabaseSync(join(backend, 'data', 'carta.sqlite'), { readOnly: true })
+  try {
+    const stored = db.prepare("SELECT _id, data FROM hkrInquiries WHERE json_extract(data, '$.email') = ?").get(values.email)
+    const inquiry = JSON.parse(stored.data)
+    const project = JSON.parse(db.prepare(`SELECT data FROM aposDocs
+      WHERE json_extract(data, '$.type') = 'hkr-project' AND json_extract(data, '$.aposLocale') = 'en:published'
+      AND json_extract(data, '$.sourcePath') = ?`).get(path).data)
+    assert.deepEqual(receipt.submission, { id: stored._id, form: 'project-inquiry', projectId: project.aposDocId })
+    assert.equal(inquiry.projectId, project.aposDocId)
+    assert.deepEqual(inquiry.page, { id: await form.getAttribute('data-page-id'), locale: 'en', path })
+    assert.equal(inquiry.attributionVersion, 1)
+    assert.equal(Object.hasOwn(inquiry, 'sourcePath'), false)
+    const otherPage = db.prepare(`SELECT json_extract(data, '$.aposDocId') AS id FROM aposDocs
+      WHERE json_extract(data, '$.slug') = '/kontak/kontak-kami' AND json_extract(data, '$.aposLocale') = 'en:published'`).get()
+    for (const [email, page] of [
+      ['hkr-mismatched-form@example.test', { id: otherPage.id, locale: 'en' }],
+      ['hkr-legacy-inquiry@example.test', undefined],
+    ]) {
+      const result = await tab.evaluate(async data => {
+        const response = await fetch('/api/v1/hkr/inquiries', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+        })
+        return { status: response.status, body: await response.json() }
+      }, { ...values, form: 'project-inquiry', sourcePath: path, email, page })
+      assert.equal(result.status, 201)
+      const stored = db.prepare('SELECT data FROM hkrInquiries WHERE _id = ?').get(result.body.submission.id)
+      assert.deepEqual(result.body.submission, { id: result.body.submission.id, form: 'project-inquiry' })
+      const resultRecord = JSON.parse(stored.data)
+      assert.equal(resultRecord.attributionVersion, 1)
+      for (const key of ['page', 'projectId', 'sourcePath']) assert.equal(Object.hasOwn(resultRecord, key), false, key)
+    }
   } finally {
     db.close()
   }
@@ -462,6 +540,7 @@ export async function verifyHkr({ browser, origin, adminUrl, output, publisher, 
     await verifyProjects(tab, origin)
     await verifyAnnualReports(tab, origin)
     await verifyContact(tab, origin, backend)
+    await verifyProjectInquiry(tab, origin, backend)
     console.log('HKR navigation, business directory, project, annual reports, and contact verified.')
     await verifyPromotions(tab, origin, snapshot.article)
     console.log('HKR promotions and categories verified.')

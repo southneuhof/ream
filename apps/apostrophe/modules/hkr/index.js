@@ -4,6 +4,28 @@ import { backfillSourcePaths, loadDestinations } from '../../hkr/destinations.js
 import { seedHkr } from '../../hkr/seed.js'
 import { migrateWidgetTypes } from '../widgets/migrate-widget-types.js'
 
+async function submissionPage(apos, req, reference, form) {
+  const locales = apos.i18n.filterPrivateLocales({}, apos.i18n.locales)
+  if (!reference || !Object.hasOwn(locales, reference.locale)) return null
+  const { id, locale } = reference
+  const reader = req.clone({ locale, mode: 'published', user: null, data: {}, query: {}, aposParentPageCache: {} })
+  const doc = await apos.page.find(reader, { aposDocId: id, type: 'hkr-page', visibility: 'public', navigationGroup: { $ne: true } })
+    .archived(false).areas(false).relationships(false).attachments(false).toObject()
+  const hasForm = doc?.main?.items?.some(widget => widget.type === 'form' && (widget.formId || 'contact') === form)
+  if (!doc?._url || !hasForm) return null
+  const url = new URL(doc._url, 'https://example.invalid')
+  return { page: { id: doc.aposDocId, locale, path: url.pathname }, sourcePath: doc.sourcePath || doc.slug, reader }
+}
+
+async function requestedProject(apos, { sourcePath, reader }) {
+  const manager = apos.modules['hkr-project']
+  const find = request => manager.find(request, { sourcePath, visibility: 'public' })
+    .archived(false).areas(false).relationships(false).attachments(false).project({ aposDocId: 1 }).toObject()
+  const project = await find(reader) ?? (reader.locale === apos.i18n.defaultLocale ? null :
+    await find(reader.clone({ locale: apos.i18n.defaultLocale })))
+  return project?.aposDocId
+}
+
 export default {
   async init(self) {
     self.inquiries = await self.apos.db.collection('hkrInquiries')
@@ -42,15 +64,21 @@ export default {
     return {
       post: {
         inquiries: endpoint(hkrInquiryReceipt, null, async req => {
-          const { website, ...inquiry } = parse(hkrInquiry, req.body)
+          const { website, page, sourcePath: _legacySourcePath, ...inquiry } = parse(hkrInquiry, req.body)
           if (website) return { received: true }
           const ip = req.ip
           const createdAt = new Date()
           const recent = await self.inquiries.countDocuments({ ip, createdAt: { $gte: new Date(createdAt.getTime() - 60_000) } })
           if (recent >= 5) throw new RequestError(429, 'too-many-requests', 'Please wait before submitting again.')
-          await self.inquiries.insertOne({ ...inquiry, ip, createdAt })
+          const source = await submissionPage(self.apos, req, page, inquiry.form)
+          const projectId = inquiry.form === 'project-inquiry' && source ? await requestedProject(self.apos, source) : undefined
+          const saved = await self.inquiries.insertOne({
+            ...inquiry, ip, createdAt, attributionVersion: 1,
+            ...(source && { page: source.page }),
+            ...(projectId && { projectId }),
+          })
           req.res.status(201)
-          return { received: true }
+          return { received: true, submission: { id: String(saved.insertedId), form: inquiry.form, projectId } }
         }),
       },
     }

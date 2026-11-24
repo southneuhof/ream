@@ -1,12 +1,13 @@
 import { adminPath, roles } from '@carta/contracts'
 
 const read = ['pages.read']
-const publish = [...read, 'pages.manage', 'pages.edit', 'pages.publish', 'masters.manage']
+const search = [...read, 'analytics.search.read']
+const publish = [...search, 'pages.manage', 'pages.edit', 'pages.publish', 'masters.manage', 'analytics.acquisition.read']
 
 export const policies = {
   administrator: { title: 'Administrator', cms: 'editor', permissions: [...publish, 'accounts.manage'] },
   publisher: { title: 'Publisher', cms: 'editor', permissions: publish },
-  author: { title: 'Author', cms: 'contributor', permissions: [...read, 'pages.edit'] },
+  author: { title: 'Author', cms: 'contributor', permissions: [...search, 'pages.edit'] },
   viewer: { title: 'Viewer', cms: 'guest', permissions: read },
 }
 

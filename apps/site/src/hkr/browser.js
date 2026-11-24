@@ -229,17 +229,25 @@ if (root) {
     event.preventDefault()
     const status = form.querySelector('[data-inquiry-status]')
     const submitter = form.querySelector('button[type="submit"]')
+    if (submitter.disabled) return
     submitter.disabled = true
     status.hidden = true
     try {
       const session = await fetch('/api/v1/carta/session', { cache: 'no-store' })
       if (!session.ok) throw new Error('The form could not establish a session.')
+      const body = Object.fromEntries(new FormData(form))
+      const { pageId, pageLocale } = form.dataset
+      if (pageId && pageLocale) body.page = { id: pageId, locale: pageLocale }
       const response = await fetch(form.action, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        body: JSON.stringify(body),
       })
       if (!response.ok) throw new Error('Form submission failed.')
+      if (response.status === 201) {
+        const receipt = await response.json().catch(() => null)
+        if (receipt?.submission) document.dispatchEvent(new CustomEvent('ream:hkr-submission', { detail: receipt.submission }))
+      }
       form.reset()
       status.textContent = form.dataset.confirmation
       status.dataset.state = 'success'

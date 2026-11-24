@@ -1,0 +1,44 @@
+---
+import { hkrContactLinkEvent, hkrSubmissionEvents } from '@carta/contracts'
+
+const { measurementId, pageLocation, language } = Astro.props
+const labels = language === 'en' ? {
+  title: 'Analytics cookies',
+  description: 'Allow Google Analytics to measure visits to this site?',
+  accept: 'Allow analytics',
+  reject: 'Reject analytics',
+  preferences: 'Analytics preferences',
+} : {
+  title: 'Cookie analitik',
+  description: 'Izinkan Google Analytics mengukur kunjungan ke situs ini?',
+  accept: 'Izinkan analitik',
+  reject: 'Tolak analitik',
+  preferences: 'Pengaturan analitik',
+}
+---
+
+<section class="ream-analytics" aria-label={labels.title} data-ream-analytics data-measurement-id={measurementId} data-page-location={pageLocation}
+  data-submission-events={JSON.stringify(hkrSubmissionEvents)} data-contact-link-event={hkrContactLinkEvent} hidden>
+  <div class="ream-analytics-prompt" data-analytics-prompt hidden>
+    <p><strong>{labels.title}</strong></p>
+    <p>{labels.description}</p>
+    <div>
+      <button type="button" data-analytics-accept>{labels.accept}</button>
+      <button type="button" data-analytics-reject>{labels.reject}</button>
+    </div>
+  </div>
+  <button type="button" class="ream-analytics-preferences" data-analytics-preferences hidden>{labels.preferences}</button>
+</section>
+
+<script src="/ream-analytics.js?v=3" is:inline defer></script>
+
+<style>
+  .ream-analytics { position: fixed; bottom: 1rem; left: 1rem; z-index: 10000; color: #1c2529; font: 14px/1.45 system-ui, sans-serif; }
+  .ream-analytics-prompt { max-width: min(24rem, calc(100vw - 2rem)); padding: 1rem; border: 1px solid #c6cdd0; border-radius: .5rem; background: #fff; box-shadow: 0 4px 18px #0003; }
+  .ream-analytics-prompt p { margin: 0 0 .75rem; }
+  .ream-analytics-prompt div { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .ream-analytics button { cursor: pointer; padding: .45rem .7rem; border: 1px solid #29404a; border-radius: .25rem; background: #fff; color: #1c2529; font: inherit; }
+  .ream-analytics button[data-analytics-accept] { background: #29404a; color: #fff; }
+  .ream-analytics-preferences { box-shadow: 0 2px 8px #0002; }
+  .ream-analytics [hidden], .ream-analytics[hidden] { display: none; }
+</style>

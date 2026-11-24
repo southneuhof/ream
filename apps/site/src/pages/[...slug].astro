@@ -5,6 +5,8 @@ import AposTemplate from '@apostrophecms/apostrophe-astro/components/AposTemplat
 import NotFound from '../templates/NotFound.astro'
 import LanguageChooser from '../templates/LanguageChooser.astro'
 import Shell from '../hkr/Shell.astro'
+import AnalyticsConsent from '../analytics/AnalyticsConsent.astro'
+import { analyticsConfig } from '../analytics/config.js'
 import { hkrLanguage } from '../hkr/links.js'
 import { languageLinks } from '../locale'
 import '../hkr/sections.css'
@@ -32,6 +34,9 @@ if (Astro.url.searchParams.get('cartaFrame') === '1' && (!aposData.user || !doc?
 }
 const isHkr = page?.type === 'hkr-page' || page?.type === 'hkr-article-page'
 const notFound = aposData.notFound || (page?.navigationGroup && !aposData.user)
+if (!notFound && !piece && page?.aposMode === 'published' && 'visibility' in page && page.visibility === 'public') {
+  Astro.locals.hkrSubmissionPageId = page.aposDocId
+}
 const layoutData = { ...aposData, locale: locale?.languageTag ?? aposData.locale }
 const pageTitle = notFound
   ? aposData.visitorLabels?.notFound ?? 'Page not found'
@@ -46,6 +51,14 @@ const entry = Astro.url.searchParams.get('cartaEdit') === '1' &&
   !Astro.url.searchParams.has('aposRefresh') &&
   doc?._edit && doc.aposMode === 'draft'
 const aposDocId = entry ? doc.aposDocId : ''
+const analytics = analyticsConfig({
+  origin: Astro.url.origin,
+  pathname: Astro.url.pathname,
+  search: Astro.url.searchParams,
+  published: doc?.aposMode === 'published',
+  authenticated: !!aposData.user,
+  error: !!notFound || !!aposData.errorFetchingPage,
+}, process.env)
 if (notFound) Astro.response.status = 404
 if (aposData.errorFetchingPage) Astro.response.status = 503
 if (aposData.user || entry) Astro.response.headers.set('Cache-Control', 'private, no-store')
@@ -84,6 +97,7 @@ if (aposData.user || entry) Astro.response.headers.set('Cache-Control', 'private
     )}
   </Fragment>
   <Fragment slot="endBody">
+    {analytics && <AnalyticsConsent {...analytics} language={hkrLanguage(locale?.languageTag)} />}
     <script>
       import '../hkr/browser.js'
     </script>

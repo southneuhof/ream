@@ -1,0 +1,11 @@
+[Unit]
+Description=Import Ream analytics reports
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=NODE_ENV=production
+EnvironmentFile=%h/app/ream/shared/ream.env
+WorkingDirectory=%h/app/ream/current/apps/apostrophe
+ExecStart=/usr/local/bin/node app.js carta-analytics:import
+TimeoutStartSec=2h
