@@ -9,7 +9,7 @@ const page = { origin: env.CARTA_ANALYTICS_ORIGIN, pathname: '/beranda', search:
 assert.deepEqual(analyticsConfig(page, env), { measurementId: 'G-TEST123', pageLocation: 'https://ream.example/beranda' })
 for (const change of [
   { origin: 'https://other.example' }, { published: false }, { authenticated: true }, { error: true },
-  ...['aposMode', 'aposRefresh', 'cartaFrame', 'cartaEdit'].map(key => ({ search: new URLSearchParams(`${key}=1`) })),
+  ...['aposMode', 'aposRefresh', 'aposEdit', 'aposShareId', 'aposShareKey', 'cartaFrame', 'cartaEdit'].map(key => ({ search: new URLSearchParams(`${key}=1`) })),
 ]) assert.equal(analyticsConfig({ ...page, ...change }, env), null)
 for (const change of [
   { CARTA_ANALYTICS_ORIGIN: 'http://localhost:4321' }, { CARTA_ANALYTICS_ORIGIN: 'https://ream.example/' },
@@ -17,9 +17,16 @@ for (const change of [
 ]) assert.equal(analyticsConfig(page, { ...env, ...change }), null)
 
 const script = await readFile(new URL('../apps/site/public/ream-analytics.js', import.meta.url), 'utf8')
-const html = `<!doctype html><section data-ream-analytics data-measurement-id="G-TEST123" data-page-location="https://ream.example/beranda" hidden>
+const html = `<!doctype html><section data-ream-analytics data-measurement-id="G-TEST123" data-page-location="https://ream.example/beranda"
+  data-submission-events='{"project-inquiry":"hkr_project_inquiry_submitted"}' data-contact-link-event="hkr_contact_link_clicked" hidden>
   <div data-analytics-prompt hidden><button data-analytics-accept>Allow analytics</button><button data-analytics-reject>Reject analytics</button></div>
-  <button data-analytics-preferences hidden>Analytics preferences</button></section><script src="/ream-analytics.js" defer></script>`
+  <button data-analytics-preferences hidden>Analytics preferences</button></section>
+  <div class="hkr-site"><a href="mailto:private@example.test?subject=private-url-value">Email us</a></div>
+  <script src="/ream-analytics.js" defer></script>`
+const receipt = { id: 'saved-receipt', form: 'project-inquiry', projectId: 'sample-project', name: 'private-name' }
+function dispatchSubmission(detail) {
+  document.dispatchEvent(new CustomEvent('ream:hkr-submission', { detail }))
+}
 const server = createServer((req, res) => {
   res.setHeader('Content-Type', req.url === '/ream-analytics.js' ? 'text/javascript' : 'text/html')
   res.end(req.url === '/ream-analytics.js' ? script : html)
@@ -36,6 +43,8 @@ try {
   const tab = await context.newPage()
   await tab.goto(`http://127.0.0.1:${server.address().port}/?email=private@example.com#private`)
   await tab.getByRole('button', { name: 'Reject analytics' }).click()
+  await tab.evaluate(dispatchSubmission, receipt)
+  await tab.getByRole('link', { name: 'Email us' }).click()
   assert.equal(requests.length, 0)
   await tab.reload()
   assert.equal(await tab.getByRole('button', { name: 'Allow analytics' }).isVisible(), false)
@@ -51,18 +60,28 @@ try {
   const view = events.find(entry => entry[0] === 'event' && entry[1] === 'page_view')
   assert.equal(view[2].page_location, 'https://ream.example/beranda')
   assert.equal(view[2].page_referrer, '')
+  await tab.evaluate(dispatchSubmission, receipt)
+  await tab.evaluate(dispatchSubmission, receipt)
+  await tab.evaluate(dispatchSubmission, { id: 'untrusted-form', form: 'private-name' })
+  await tab.getByRole('link', { name: 'Email us' }).click()
+  assert.deepEqual(await tab.evaluate(() => window.dataLayer.slice(-2).map(entry => Array.from(entry))), [
+    ['event', 'hkr_project_inquiry_submitted', { project_id: 'sample-project' }],
+    ['event', 'hkr_contact_link_clicked', { contact_method: 'email' }],
+  ])
   await Promise.all([
     tab.waitForRequest('https://www.googletagmanager.com/**'),
     tab.reload(),
   ])
   assert.equal(requests.length, 2)
+  await tab.evaluate(dispatchSubmission, receipt)
+  assert.equal(await tab.evaluate(() => window.dataLayer.some(entry => entry[1] === 'hkr_project_inquiry_submitted')), false)
   assert.equal(await tab.getByRole('button', { name: 'Allow analytics' }).isVisible(), false)
   await tab.getByRole('button', { name: 'Analytics preferences' }).click()
   await Promise.all([tab.waitForNavigation(), tab.getByRole('button', { name: 'Reject analytics' }).click()])
   await tab.reload()
   assert.equal(requests.length, 2)
   await context.close()
-  console.log('Verified eligible public pages, opt-in, sanitized page view, persistence, and withdrawal.')
+  console.log('Verified public page eligibility, consent, sanitized page views, submission deduplication, contact clicks, and withdrawal.')
 } finally {
   await browser.close()
   await new Promise(resolve => server.close(resolve))

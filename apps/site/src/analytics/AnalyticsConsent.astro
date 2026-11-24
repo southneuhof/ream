@@ -1,4 +1,6 @@
 ---
+import { hkrContactLinkEvent, hkrSubmissionEvents } from '@carta/contracts'
+
 const { measurementId, pageLocation, language } = Astro.props
 const labels = language === 'en' ? {
   title: 'Analytics cookies',
@@ -15,7 +17,8 @@ const labels = language === 'en' ? {
 }
 ---
 
-<section class="ream-analytics" aria-label={labels.title} data-ream-analytics data-measurement-id={measurementId} data-page-location={pageLocation} hidden>
+<section class="ream-analytics" aria-label={labels.title} data-ream-analytics data-measurement-id={measurementId} data-page-location={pageLocation}
+  data-submission-events={JSON.stringify(hkrSubmissionEvents)} data-contact-link-event={hkrContactLinkEvent} hidden>
   <div class="ream-analytics-prompt" data-analytics-prompt hidden>
     <p><strong>{labels.title}</strong></p>
     <p>{labels.description}</p>
@@ -27,7 +30,7 @@ const labels = language === 'en' ? {
   <button type="button" class="ream-analytics-preferences" data-analytics-preferences hidden>{labels.preferences}</button>
 </section>
 
-<script src="/ream-analytics.js?v=2" is:inline defer></script>
+<script src="/ream-analytics.js?v=3" is:inline defer></script>
 
 <style>
   .ream-analytics { position: fixed; bottom: 1rem; left: 1rem; z-index: 10000; color: #1c2529; font: 14px/1.45 system-ui, sans-serif; }

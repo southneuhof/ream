@@ -56,6 +56,8 @@ const blocks = (project ? ['lead', 'details', 'form'] : ['lead', 'form', 'detail
 const documentName = documentRequest ? Astro.url.searchParams.get('nama_dokumen') : null
 const prefill = documentName && documentName.length <= 250 ? documentName : undefined
 const reportingLinks: { title: string; link: string }[] = widget.reportingLinks ?? []
+const submissionPageId = Astro.locals.hkrSubmissionPageId
+const submissionPageLocale = Astro.locals.cartaLocale?.name
 ---
 <section id="contact-form" class="w-full max-w-screen-xl mx-auto py-6 lg:py-12 px-6 lg:px-12" data-hkr-section="form">
   {reporting ? (
@@ -83,10 +85,10 @@ const reportingLinks: { title: string; link: string }[] = widget.reportingLinks 
         </header>
       ) : block === 'form' ? (
         <form class="hkr-inquiry hkr-contact-form flex flex-col gap-4" action="/api/v1/hkr/inquiries" method="post" data-hkr-inquiry
+          data-page-id={submissionPageId} data-page-locale={submissionPageLocale}
           data-confirmation={widget.confirmation || defaultConfirmation}
           data-failure={english ? 'Your message could not be sent. Check your details and try again.' : 'Pesan belum terkirim. Periksa isian dan coba lagi.'}>
           <input type="hidden" name="form" value={formId} />
-          {project && <input type="hidden" name="sourcePath" value={Astro.url.pathname} />}
           <div class="hkr-honeypot" aria-hidden="true"><label>{english ? 'Website' : 'Situs web'} <input tabindex="-1" name="website" autocomplete="off" /></label></div>
           <div class="hkr-contact-field-grid">
             {fields.map(field => (

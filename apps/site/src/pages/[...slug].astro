@@ -34,6 +34,9 @@ if (Astro.url.searchParams.get('cartaFrame') === '1' && (!aposData.user || !doc?
 }
 const isHkr = page?.type === 'hkr-page' || page?.type === 'hkr-article-page'
 const notFound = aposData.notFound || (page?.navigationGroup && !aposData.user)
+if (!notFound && !piece && page?.aposMode === 'published' && 'visibility' in page && page.visibility === 'public') {
+  Astro.locals.hkrSubmissionPageId = page.aposDocId
+}
 const layoutData = { ...aposData, locale: locale?.languageTag ?? aposData.locale }
 const pageTitle = notFound
   ? aposData.visitorLabels?.notFound ?? 'Page not found'

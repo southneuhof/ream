@@ -116,11 +116,18 @@ async function checkDocumentForms(tab, origin, backend) {
   for (const [key, value] of Object.entries(values)) await form.locator(`[name="${key}"]`).fill(value)
   const submission = tab.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api/v1/hkr/inquiries'))
   await form.getByRole('button', { name: 'Kirim', exact: true }).click()
-  assert.equal((await submission).status(), 201)
+  const response = await submission
+  assert.equal(response.status(), 201, await response.text())
+  const receipt = await response.json()
+  assert.equal(receipt.received, true)
+  assert.equal(receipt.submission.form, 'document-request')
   await form.locator('[data-inquiry-status][data-state="success"]').waitFor()
   const db = new DatabaseSync(join(backend, 'data', 'carta.sqlite'), { readOnly: true })
   try {
-    const record = JSON.parse(db.prepare("SELECT data FROM hkrInquiries WHERE json_extract(data, '$.email') = ?").get(values.email).data)
+    const stored = db.prepare("SELECT _id, data FROM hkrInquiries WHERE json_extract(data, '$.email') = ?").get(values.email)
+    const record = JSON.parse(stored.data)
+    assert.equal(stored._id, receipt.submission.id)
+    assert.equal(record.page.path, '/kontak/permohonan-dokumen')
     assert.equal(record.nama_dokumen, name)
     assert.equal(record.institution, values.institution)
   } finally {
