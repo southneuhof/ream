@@ -18,7 +18,7 @@ export default defineConfig({
   adapter: node({ mode: 'standalone' }),
   server: { host: site.hostname, port: Number(site.port || 4321) },
   security: {
-    allowedDomains: [{ protocol: site.protocol.slice(0, -1), hostname: site.hostname, port: site.port }],
+    allowedDomains: [{ protocol: site.protocol.slice(0, -1), hostname: site.hostname, port: site.port || (site.protocol === 'https:' ? '443' : '80') }],
   },
   integrations: [
     vue({ compiler, appEntrypoint: '/src/admin/vue-entry.ts' }),

@@ -88,6 +88,12 @@ Visitors can switch between published versions of the same document even if thei
 
 For integrations, `client.locales()` returns the configured storage keys, labels, and URL prefixes. Pass the selected `aposLocale` to content reads and writes. A Carta record ID identifies a family of translations. The native document’s language and draft/published mode identify the version. Use a record’s returned `urlPath` to open it. In the [Apostrophe locale configuration](apps/apostrophe/modules/@apostrophecms/i18n/index.js), HKR retains its historical storage key `en` for Indonesian records and `en-US` for English. `intlMapping` supplies the public language tags `id` and `en`. New sites can choose matching keys and language tags before importing content.
 
+## Configure public analytics
+
+Set `CARTA_ANALYTICS_ORIGIN` to the exact public HTTPS origin, without a trailing slash, and `CARTA_GA4_MEASUREMENT_ID` to the web stream's measurement ID in the Astro runtime environment. Disable Enhanced Measurement in the Google Analytics web stream. Ream sends one page view after a visitor allows analytics. It omits query strings and referrers from that event. Visitors can change their choice through **Analytics preferences**.
+
+The prompt and tag appear only on anonymous published pages at the configured origin. They are disabled for local traffic, errors, editing sessions, and preview requests. This setup does not measure form submissions or contact clicks. Run `node scripts/verify-analytics.mjs` to check eligibility and the browser consent flow with a simulated Google tag. Set `CARTA_GA4_MEASUREMENT_ID` and run `node scripts/verify-analytics-google.mjs` to check the real Google tag. That check blocks collection requests before they leave the browser.
+
 ## Verify a local build
 
 Run the checks from the workspace root. Stop both development servers before running the browser verification.
