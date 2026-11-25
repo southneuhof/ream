@@ -16,6 +16,6 @@ overrides:
   vitest: 4.1.10
 minimumReleaseAgeExclude:
   - '@pierre/diffs@1.7.1'
-  - '@southneuhof/wisp-core@0.4.0'
-  - '@southneuhof/wisp-vue-ui@0.4.0'
-  - '@southneuhof/wisp-vue@0.4.0'
+  - '@southneuhof/wisp-core@0.4.3'
+  - '@southneuhof/wisp-vue-ui@0.4.3'
+  - '@southneuhof/wisp-vue@0.4.3'

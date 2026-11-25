@@ -19,7 +19,7 @@ Select **Create** for a top-level page or the **+** icon on a parent row for a c
 
 Set `CLOUDFLARE_OS_URL` to the HTTPS origin of your CloudflareOS instance. Set `CLOUDFLARE_OS_USERNAME` and `CLOUDFLARE_OS_PASSWORD` to the shared account in the server's `.env`, then restart Apostrophe. The instance must accept WebSocket connections from the Admin Panel's browser origin.
 
-Sign in to the Admin Panel as an administrator and select **Open chat**. Wisp signs in through Apostrophe and shows the workspaces and conversations available to the shared CloudflareOS account. Signing out of Ream clears Wisp's session in that tab.
+Sign in to the Admin Panel as an administrator and select **Wisp**. Wisp signs in through Apostrophe and shows the workspaces and conversations available to the shared CloudflareOS account. Signing out of Ream clears Wisp's session in that tab.
 
 `pnpm dev` fetches the pinned Wisp source on the first run. It applies the [approval mode](patches/wisp-approval-mode.patch), [reasoning effort](patches/wisp-reasoning-effort.patch), and [model picker](patches/wisp-model-picker.patch) patches in order, then installs Wisp's locked dependencies under `.local/wisp-patched`. Later starts reuse that checkout.
 
@@ -34,7 +34,15 @@ pnpm --dir .local/wisp install --frozen-lockfile
 
 Start Ream with `CARTA_WISP_SOURCE=.local/wisp pnpm dev` to use that editable worktree. `pnpm dev:wisp` is a shortcut for this command. Vite serves the local core, Vue bindings, and Vue UI, and hot-reloads Vue templates and styles. If Apostrophe is already running, start just the frontend with `pnpm --filter @carta/site dev`. Set `CARTA_WISP_SOURCE` to an absolute checkout path to use another worktree.
 
-Commit Wisp changes on `ream-wisp-dev`. The worktree shares Wisp's Git repository, so you can open a PR from that branch or fast-forward Wisp's `main` locally with `git -C ../wisp merge --ff-only ream-wisp-dev` when `main` is checked out there. Run `pnpm release:prepare` from Wisp to check the release packages, then follow its version and tag workflow to publish. Production builds use Ream's pinned npm packages unless `CARTA_WISP_SOURCE` is set. [Publishing Wisp](https://github.com/southneuhof/wisp/blob/main/docs/publishing.md)
+Commit Wisp changes on `ream-wisp-dev`. The worktree shares Wisp's Git repository, so you can open a PR from that branch or fast-forward Wisp's `main` locally with `git -C ../wisp merge --ff-only ream-wisp-dev` when `main` is checked out there. Run `pnpm release:prepare` from Wisp to check the release packages, then follow its version and tag workflow to publish. The production workflow sets `CARTA_WISP_PATCHED=1` and builds the pinned source with all three patches. [Publishing Wisp](https://github.com/southneuhof/wisp/blob/main/docs/publishing.md)
+
+## Deploy Ream
+
+The [deployment workflow](.github/workflows/deploy.yml) runs on pushes to `main` and supports manual runs from `main`. It uses the repository-scoped `ream-production` runner on `kknkalongan_muslik`, managed by the [runner service](ops/systemd/ream-deploy-runner.service).
+
+The [deployment script](ops/deploy.sh) builds the revision in a new release directory, switches `~/app/ream/current`, and verifies the live Admin Panel and editor asset. A failed check restores the previous release. The runtime reads `~/app/ream/shared/ream.env` and keeps the existing `carta_hkr` database and shared uploads. The production tunnel serves [cms-ream.southneuhof.tech](https://cms-ream.southneuhof.tech).
+
+The Vue UI dependency pins the Wisp 0.4.3 GitHub release tarball because npm's tarball URL returned HTTP 404 after publication. Its integrity matches the npm release metadata.
 
 ## Connect the editorial MCP server
 

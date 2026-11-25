@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/client.ts b/packages/core/src/client.ts
-index 8bea617..320198e 100644
+index 8bea61778b07ebb54f1537ee8f253f21b0704ebb..320198eacefb06eefed00fb92a5ae01c8ce3c3c3 100644
 --- a/packages/core/src/client.ts
 +++ b/packages/core/src/client.ts
 @@ -11,12 +11,14 @@ import type {
@@ -83,7 +83,7 @@ index 8bea617..320198e 100644
        })
      },
 diff --git a/packages/core/src/index.ts b/packages/core/src/index.ts
-index 332e8f8..0a69fd5 100644
+index 332e8f8ef78951575042b5fbdb9526b5c88cc1c8..0a69fd53a832d2771d31e7d7656ed825e8070a96 100644
 --- a/packages/core/src/index.ts
 +++ b/packages/core/src/index.ts
 @@ -1,4 +1,5 @@
@@ -103,7 +103,7 @@ index 332e8f8..0a69fd5 100644
    Workspace,
    WorkspaceState,
 diff --git a/packages/core/src/internal/protocol.ts b/packages/core/src/internal/protocol.ts
-index 00c419d..9b3a978 100644
+index 00c419d64138e17040c370ab315963f4930312b6..9b3a978fe5ca118e56f8d458a8efb0acd31de753 100644
 --- a/packages/core/src/internal/protocol.ts
 +++ b/packages/core/src/internal/protocol.ts
 @@ -1,7 +1,29 @@
@@ -168,7 +168,7 @@ index 00c419d..9b3a978 100644
    uploadBlob(bytes: Uint8Array): Promise<string>
 diff --git a/packages/core/src/reasoning.ts b/packages/core/src/reasoning.ts
 new file mode 100644
-index 0000000..c5302d6
+index 0000000000000000000000000000000000000000..c5302d62f8c9d33fe61dbeb7470497fcf1e733f9
 --- /dev/null
 +++ b/packages/core/src/reasoning.ts
 @@ -0,0 +1,15 @@
@@ -188,7 +188,7 @@ index 0000000..c5302d6
 +    return selection
 +}
 diff --git a/packages/core/src/types.ts b/packages/core/src/types.ts
-index df25d46..0b74e55 100644
+index df25d46729b8c997986aa68d1c1496fffca8abc4..0b74e553b516817cd97aa347eca5ea05ad4c800e 100644
 --- a/packages/core/src/types.ts
 +++ b/packages/core/src/types.ts
 @@ -8,7 +8,15 @@ export interface Workspace {
@@ -225,7 +225,7 @@ index df25d46..0b74e55 100644
    readonly attachments: { download(attachment: Attachment): Promise<Blob> }
  }
 diff --git a/packages/react-ui/src/ChatIcon.tsx b/packages/react-ui/src/ChatIcon.tsx
-index 75ecc3b..7d591cd 100644
+index 75ecc3b16cca048d7e0097a8e0cf07e0efb9c439..7d591cd39a6d7caa14b4a8df8cac79f6ccdd1eb0 100644
 --- a/packages/react-ui/src/ChatIcon.tsx
 +++ b/packages/react-ui/src/ChatIcon.tsx
 @@ -8,6 +8,8 @@ const paths: Record<string, string> = {
@@ -239,7 +239,7 @@ index 75ecc3b..7d591cd 100644
    send: 'm3 3 19 9-19 9 4-9-4-9Zm4 9h15',
 diff --git a/packages/react-ui/src/ChatReasoningPicker.tsx b/packages/react-ui/src/ChatReasoningPicker.tsx
 new file mode 100644
-index 0000000..ee5c95f
+index 0000000000000000000000000000000000000000..ee5c95fbd80c4875ae047ab7669cf8d22a1c6c9d
 --- /dev/null
 +++ b/packages/react-ui/src/ChatReasoningPicker.tsx
 @@ -0,0 +1,126 @@
@@ -370,10 +370,10 @@ index 0000000..ee5c95f
 +  )
 +}
 diff --git a/packages/react-ui/src/WispChat.tsx b/packages/react-ui/src/WispChat.tsx
-index 0eaa256..35ebe4a 100644
+index 5d1cc03adb920e14d09730821c7e0b54e45ea5dc..b525378a88d4d5ab6e3fb728f5469c19b80335f4 100644
 --- a/packages/react-ui/src/WispChat.tsx
 +++ b/packages/react-ui/src/WispChat.tsx
-@@ -13,7 +13,13 @@ import type {
+@@ -20,7 +20,13 @@ import type {
    CompleteAttachment,
    PendingAttachment,
  } from '@assistant-ui/react'
@@ -386,9 +386,9 @@ index 0eaa256..35ebe4a 100644
 +  WorkspaceState,
 +} from '@southneuhof/wisp-core'
  import type { WispChatBinding } from '@southneuhof/wisp-react'
+ import { createChatMorph } from '../../../shared/chat-morph.js'
  import {
-   ChatConversationPicker,
-@@ -118,7 +124,8 @@ export function WispChat(p: WispChatProps) {
+@@ -126,7 +132,8 @@ export function WispChat(p: WispChatProps) {
      [listError, setListError] = useState(''),
      [loadingId, setLoadingId] = useState<number | null>(null),
      [scrolled, setScrolled] = useState(false),
@@ -398,7 +398,7 @@ index 0eaa256..35ebe4a 100644
    const floating = useRef<HTMLDivElement>(null),
      launcher = useRef<HTMLButtonElement>(null),
      draftFiles = useRef(new Map<string, File>()),
-@@ -142,6 +149,11 @@ export function WispChat(p: WispChatProps) {
+@@ -151,6 +158,11 @@ export function WispChat(p: WispChatProps) {
        ? null
        : (workspace?.conversation.id ?? null)
    const selectedModel = workspace?.modelId ?? ''
@@ -410,7 +410,7 @@ index 0eaa256..35ebe4a 100644
    const title =
      selectedId === null
        ? t.newConversation
-@@ -151,6 +163,9 @@ export function WispChat(p: WispChatProps) {
+@@ -160,6 +172,9 @@ export function WispChat(p: WispChatProps) {
      account && workspace
        ? `os-chat:model:${chat.url}:${account.id}:${workspace.workspace.id}`
        : ''
@@ -420,7 +420,7 @@ index 0eaa256..35ebe4a 100644
    const showThinking =
      !!workspace?.running &&
      (!workspace.conversation.messages.length ||
-@@ -289,11 +304,18 @@ export function WispChat(p: WispChatProps) {
+@@ -298,11 +313,18 @@ export function WispChat(p: WispChatProps) {
        setError(invalid)
        return
      }
@@ -441,7 +441,7 @@ index 0eaa256..35ebe4a 100644
        setRetry(undefined)
      } catch {
        setError(
-@@ -467,6 +489,10 @@ export function WispChat(p: WispChatProps) {
+@@ -487,6 +509,10 @@ export function WispChat(p: WispChatProps) {
        if (busy) return
        try {
          client.models.select(id)
@@ -452,40 +452,23 @@ index 0eaa256..35ebe4a 100644
          if (modelKey) localStorage.setItem(modelKey, id)
        } catch {
          setError('Select an available chat model.')
-@@ -745,7 +771,13 @@ export function WispChat(p: WispChatProps) {
-                               setSending(true)
-                               setError('')
-                               void client.conversations
--                                .send(retry)
-+                                .send({
+@@ -768,7 +794,13 @@ export function WispChat(p: WispChatProps) {
+                                 setSending(true)
+                                 setError('')
+                                 void client.conversations
+-                                  .send(retry)
++                                  .send({
 +                                  ...retry,
 +                                  reasoning: resolveReasoningSelection(
 +                                    model?.reasoning,
 +                                    retry.reasoning,
 +                                  ),
 +                                })
-                                 .then(() => setRetry(undefined))
-                                 .catch(() =>
-                                   setError(
-@@ -784,13 +816,11 @@ export function WispChat(p: WispChatProps) {
-                         <ChatModelPicker
-                           models={workspace?.models ?? []}
-                           selectedId={selectedModel}
--                          name={
--                            workspace?.models.find(
--                              (m) => m.id === selectedModel,
--                            )?.name ?? 'Select model'
--                          }
-+                          name={model?.name ?? 'Select model'}
-                           busy={busy}
-                           themeStyle={themeStyle}
-+                          reasoning={effectiveReasoning}
-+                          onReasoning={setReasoning}
-                           onSelect={actions.selectModel}
-                         />
-                         {p.composerActions?.(chat)}
+                                   .then(() => setRetry(undefined))
+                                   .catch(() =>
+                                     setError(
 diff --git a/packages/react-ui/src/menus.tsx b/packages/react-ui/src/menus.tsx
-index 91db1dd..374d59d 100644
+index 91db1dde2f7e8c4d3e0c74c180d6603869335853..374d59d0173339504e0ec900cdc4d9ad515a7149 100644
 --- a/packages/react-ui/src/menus.tsx
 +++ b/packages/react-ui/src/menus.tsx
 @@ -5,9 +5,11 @@ import type {
@@ -584,7 +567,7 @@ index 91db1dd..374d59d 100644
  }
  export function ChatOptionsMenu(p: {
 diff --git a/packages/react-ui/src/messages.ts b/packages/react-ui/src/messages.ts
-index 6683db6..7ff1f8c 100644
+index 6683db67dd69431a08dc6acb4bba16096efbe9a9..7ff1f8c3290b166d73f391269025e239abb00cc6 100644
 --- a/packages/react-ui/src/messages.ts
 +++ b/packages/react-ui/src/messages.ts
 @@ -20,6 +20,19 @@ export const defaultMessages = {
@@ -608,7 +591,7 @@ index 6683db6..7ff1f8c 100644
    empty: 'Start a conversation.',
    message: 'Message',
 diff --git a/packages/vue-ui/src/ChatModelPicker.vue b/packages/vue-ui/src/ChatModelPicker.vue
-index d89dd4a..175783a 100644
+index d89dd4ac2566e770cd1ec6004e62aa8c7ec91def..175783a71faadb89b9a2be20d4959b1c3c410705 100644
 --- a/packages/vue-ui/src/ChatModelPicker.vue
 +++ b/packages/vue-ui/src/ChatModelPicker.vue
 @@ -1,27 +1,45 @@
@@ -673,7 +656,7 @@ index d89dd4a..175783a 100644
  </template>
 diff --git a/packages/vue-ui/src/ChatReasoningPicker.vue b/packages/vue-ui/src/ChatReasoningPicker.vue
 new file mode 100644
-index 0000000..588c1fb
+index 0000000000000000000000000000000000000000..588c1fb162ff20626b1323039f5ab66bf125d7ff
 --- /dev/null
 +++ b/packages/vue-ui/src/ChatReasoningPicker.vue
 @@ -0,0 +1,144 @@
@@ -822,10 +805,10 @@ index 0000000..588c1fb
 +  </PopoverRoot>
 +</template>
 diff --git a/packages/vue-ui/src/WispChat.vue b/packages/vue-ui/src/WispChat.vue
-index 97dcd59..63e9112 100644
+index f5614acb37d302aa2d34c3a96b05c05e93d3e826..6ce6eba7f57a27950df887b4c452482f2f17c2b4 100644
 --- a/packages/vue-ui/src/WispChat.vue
 +++ b/packages/vue-ui/src/WispChat.vue
-@@ -36,6 +36,7 @@ import {
+@@ -37,6 +37,7 @@ import {
    ThreadPrimitiveMessages,
    ThreadPrimitiveViewport,
  } from '@assistant-ui/vue'
@@ -833,7 +816,7 @@ index 97dcd59..63e9112 100644
  import type { WispChatBinding } from '@southneuhof/wisp-vue'
  import type { ChatMessages, ChatErrorMessages } from './messages.js'
  import type { WispChatTheme } from './theme.js'
-@@ -44,6 +45,7 @@ import type {
+@@ -45,6 +46,7 @@ import type {
    ApprovalMode,
    ChatActivity,
    Conversation,
@@ -841,7 +824,7 @@ index 97dcd59..63e9112 100644
    SendOptions,
    WorkspaceState,
  } from '@southneuhof/wisp-core'
-@@ -88,10 +90,11 @@ const workspace = computed(() =>
+@@ -89,10 +91,11 @@ const workspace = computed(() =>
    workspaceState.value?.status === 'ready' ? workspaceState.value : null,
  )
  const selectedModelId = ref('')
@@ -856,7 +839,7 @@ index 97dcd59..63e9112 100644
  )
  const modelPreferenceKey = computed(() =>
    account.value && workspace.value
-@@ -142,6 +145,17 @@ const conversationsLoading = ref(false)
+@@ -144,6 +147,17 @@ const conversationsLoading = ref(false)
  const conversationsError = ref('')
  const loadingConversationId = ref<number | null>(null)
  const approvalMode = ref<ApprovalMode>('ask')
@@ -874,7 +857,7 @@ index 97dcd59..63e9112 100644
  const approvalOptions = computed(
    () =>
      [
-@@ -637,7 +651,13 @@ async function handleNewMessage(message: AppendMessage): Promise<void> {
+@@ -639,7 +653,13 @@ async function handleNewMessage(message: AppendMessage): Promise<void> {
      composerError.value = validationError
      return
    }
@@ -889,7 +872,7 @@ index 97dcd59..63e9112 100644
    retryRequest.value = request
    approvalMode.value = 'ask'
    composerError.value = ''
-@@ -665,13 +685,28 @@ async function stopGeneration(): Promise<void> {
+@@ -667,13 +687,28 @@ async function stopGeneration(): Promise<void> {
      composerError.value = 'Assistant could not be stopped. Try again.'
    }
  }
@@ -919,7 +902,7 @@ index 97dcd59..63e9112 100644
      retryRequest.value = undefined
    } catch {
      composerError.value =
-@@ -852,6 +887,7 @@ function selectModel(id: string): void {
+@@ -859,6 +894,7 @@ function selectModel(id: string): void {
    if (!id || !workspace.value || isBusy.value) return
    try {
      chat.client.models.select(id)
@@ -927,7 +910,7 @@ index 97dcd59..63e9112 100644
      selectedModelId.value = id
      if (modelPreferenceKey.value) {
        try {
-@@ -1095,7 +1131,7 @@ onBeforeUnmount(() => {
+@@ -1101,7 +1137,7 @@ onBeforeUnmount(() => {
                      :entries="threadActivity.before"
                      :native-url="nativeChatUrl"
                      :decide="chat.client.activity?.decide"
@@ -936,7 +919,7 @@ index 97dcd59..63e9112 100644
                    />
                    <ThreadPrimitiveMessages>
                      <template #default>
-@@ -1112,7 +1148,7 @@ onBeforeUnmount(() => {
+@@ -1118,7 +1154,7 @@ onBeforeUnmount(() => {
                              :entries="threadActivity.after.get(messageId) ?? []"
                              :native-url="nativeChatUrl"
                              :decide="chat.client.activity?.decide"
@@ -945,7 +928,7 @@ index 97dcd59..63e9112 100644
                            />
                          </template>
                        </ChatMessage>
-@@ -1124,7 +1160,7 @@ onBeforeUnmount(() => {
+@@ -1130,7 +1166,7 @@ onBeforeUnmount(() => {
                      :entries="threadActivity.latest"
                      :native-url="nativeChatUrl"
                      :decide="chat.client.activity?.decide"
@@ -954,7 +937,7 @@ index 97dcd59..63e9112 100644
                    />
                    <ChatDraftCard
                      v-if="draftChanges"
-@@ -1255,6 +1291,8 @@ onBeforeUnmount(() => {
+@@ -1261,6 +1297,8 @@ onBeforeUnmount(() => {
                        :name="selectedModelName"
                        :busy="isBusy"
                        :theme-style="themeStyle"
@@ -964,7 +947,7 @@ index 97dcd59..63e9112 100644
                      />
                      <ComposerPrimitiveCancel
 diff --git a/packages/vue-ui/src/messages.ts b/packages/vue-ui/src/messages.ts
-index 7bbab15..10040ad 100644
+index 7bbab150434593faacdebdc8aada64af08f2a3be..10040ad83ace4b5b4399d31b89c7be5a3ce1be8b 100644
 --- a/packages/vue-ui/src/messages.ts
 +++ b/packages/vue-ui/src/messages.ts
 @@ -22,6 +22,19 @@ export const defaultMessages = {
@@ -988,7 +971,7 @@ index 7bbab15..10040ad 100644
    askForApproval: 'Ask for Approval',
    askForApprovalDescription: 'Review actions that need your permission.',
 diff --git a/shared/style.css b/shared/style.css
-index 1f8f105..9f4400d 100644
+index 1f8f105461218f2b2de5041c8d58757cc696ad36..9f4400d828236237855e35d0fec7451f76e2b996 100644
 --- a/shared/style.css
 +++ b/shared/style.css
 @@ -78,3 +78,39 @@
@@ -1032,7 +1015,7 @@ index 1f8f105..9f4400d 100644
 +  @apply wisp-bg-primary/10 wisp-text-primary;
 +}
 diff --git a/tests/browser/approval-mode.spec.ts b/tests/browser/approval-mode.spec.ts
-index 8977805..4be972a 100644
+index 8977805b98159b8774f6688f46886d5c4dd8be4f..4be972ab4683b25e3101c00071992d15b5dbf0f7 100644
 --- a/tests/browser/approval-mode.spec.ts
 +++ b/tests/browser/approval-mode.spec.ts
 @@ -1,4 +1,4 @@
@@ -1062,7 +1045,7 @@ index 8977805..4be972a 100644
    expect(approvalX).toBeLessThan(modelX)
    expect(modelX).toBeLessThan(sendX)
 diff --git a/tests/browser/client.ts b/tests/browser/client.ts
-index d5f8a35..0119fd1 100644
+index d5f8a3584ed8d7cf6a0233cddbb86d06c692561f..0119fd199d3f08c05196773d8749741b3eca009f 100644
 --- a/tests/browser/client.ts
 +++ b/tests/browser/client.ts
 @@ -3,6 +3,7 @@ import type {
@@ -1132,7 +1115,7 @@ index d5f8a35..0119fd1 100644
        conversation: Extract<ConversationView, { id: number }>,
 diff --git a/tests/browser/reasoning.spec.ts b/tests/browser/reasoning.spec.ts
 new file mode 100644
-index 0000000..09749bd
+index 0000000000000000000000000000000000000000..09749bd4a59c1332bdaa39f07eb70204b5dc2063
 --- /dev/null
 +++ b/tests/browser/reasoning.spec.ts
 @@ -0,0 +1,78 @@
@@ -1215,7 +1198,7 @@ index 0000000..09749bd
 +  })
 +}
 diff --git a/tests/client.test.ts b/tests/client.test.ts
-index 4188be3..2c76b4a 100644
+index 4188be38117436b00347d332f035e7df8c1813e1..2c76b4aa92775adbaf90c935bc3a911cdc98eb7f 100644
 --- a/tests/client.test.ts
 +++ b/tests/client.test.ts
 @@ -306,6 +306,55 @@ describe('conversation lifecycle', () => {

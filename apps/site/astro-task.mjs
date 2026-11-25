@@ -15,10 +15,12 @@ async function waitForApostrophe() {
 
 const task = process.argv[2]
 const source = process.env.CARTA_WISP_SOURCE
+const patched = process.env.CARTA_WISP_PATCHED === '1'
 let options = {}
-if (task === 'dev' || source) {
+if (task === 'dev' || source || patched) {
   const { prepareWispSource, wispDevConfig } = await import('./wisp-dev.mjs')
-  options = { vite: wispDevConfig(source || prepareWispSource()) }
+  const checkout = patched ? prepareWispSource({ useCorepack: true }) : source || prepareWispSource()
+  options = { vite: wispDevConfig(checkout) }
 }
 if (task === 'build') {
   await build(options)

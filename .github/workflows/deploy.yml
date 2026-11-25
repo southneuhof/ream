@@ -1,0 +1,28 @@
+name: Deploy Ream
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ream-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, ream-production]
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: https://cms-ream.southneuhof.tech
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Deploy the checked-out revision
+        run: bash ops/deploy.sh

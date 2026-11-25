@@ -251,11 +251,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/utilities
       '@southneuhof/wisp-core':
-        specifier: 0.4.0
-        version: 0.4.0
+        specifier: 0.4.3
+        version: 0.4.3
       '@southneuhof/wisp-vue-ui':
-        specifier: 0.4.0
-        version: 0.4.0(@assistant-ui/store@0.3.24(@assistant-ui/tap@0.9.24(@types/react@19.3.0))(@types/react@19.3.0))(@opentelemetry/api@1.10.0)(@shikijs/themes@4.6.0)(@types/react@19.3.0)(vue@3.5.45(typescript@6.0.2))
+        specifier: https://github.com/southneuhof/wisp/releases/download/v0.4.3/southneuhof-wisp-vue-ui-0.4.3.tgz
+        version: https://github.com/southneuhof/wisp/releases/download/v0.4.3/southneuhof-wisp-vue-ui-0.4.3.tgz(@assistant-ui/store@0.3.24(@assistant-ui/tap@0.9.24(@types/react@19.3.0))(@types/react@19.3.0))(@opentelemetry/api@1.10.0)(@shikijs/themes@4.6.0)(@types/react@19.3.0)(vue@3.5.45(typescript@6.0.2))
       '@vuepic/vue-datepicker':
         specifier: ^11.0.3
         version: 11.0.3(vue@3.5.45(typescript@6.0.2))
@@ -2232,18 +2232,19 @@ packages:
     resolution: {integrity: sha512-lCA6QG22dPk9ecHbv91jDQZsmtPUjdS1aE2Il6NNPqe7DrYc0dZQi6DhcESk2KYXH2sp5xbAcGdYMZDFnuzA2A==}
     engines: {node: '>=18.0.0'}
 
-  '@southneuhof/wisp-core@0.4.0':
-    resolution: {integrity: sha512-Mp+WBfr73320QYu2MF9ntsvCWPj5Rtf76buVX9Ug4qNcyHHaJ0e2VlB+PY8Vcp53btn4b0DU+MHSkTrMZ/JhEA==}
+  '@southneuhof/wisp-core@0.4.3':
+    resolution: {integrity: sha512-wW443BRx/ExNC6+2567tGlttG8OXQh8mF2GQu70ZSdA7dFXIqk7s2/svZ6sNEOLe0Nxdy/nr++OexdnYoJeyTw==}
     engines: {node: '>=22.14.0'}
 
-  '@southneuhof/wisp-vue-ui@0.4.0':
-    resolution: {integrity: sha512-hDPSJfpZZm4UZSowM0XABq8DCgAK36Pm5FJCDNJzQXr+6r3A0e0fjt862oyocMc0xznRE1fRMZ4ze0LDGB3qVw==}
+  '@southneuhof/wisp-vue-ui@https://github.com/southneuhof/wisp/releases/download/v0.4.3/southneuhof-wisp-vue-ui-0.4.3.tgz':
+    resolution: {integrity: sha512-/iqwrUaemewOCrlZqFtroctAPF4Yq9GGM1Ues0vpEQ5TGqBf7V/IrYudXyBvxopYn1+fLk6FTxl0J39ZmgNLiA==, tarball: https://github.com/southneuhof/wisp/releases/download/v0.4.3/southneuhof-wisp-vue-ui-0.4.3.tgz}
+    version: 0.4.3
     engines: {node: '>=22.14.0'}
     peerDependencies:
       vue: ^3.5.0
 
-  '@southneuhof/wisp-vue@0.4.0':
-    resolution: {integrity: sha512-XlzH3kFY9BpX0lZuDfgYQ8FDbkcGTx6HTOg0jAN/caa51B4Bu54mgq3+pMpzqYv9a8J4FxQUpV/R9//cm4Lzhw==}
+  '@southneuhof/wisp-vue@0.4.3':
+    resolution: {integrity: sha512-drRDSMjlWEL4Xq3jmG2pj8cO9QopkQKZo54N1mhbEBqd9bf+rkM6yExn5XPoT6eRxdCPhDvM0oopCvDUGiv79w==}
     engines: {node: '>=22.14.0'}
     peerDependencies:
       vue: ^3.5.0
@@ -9347,20 +9348,20 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@southneuhof/wisp-core@0.4.0':
+  '@southneuhof/wisp-core@0.4.3':
     dependencies:
       capnweb: 0.12.0
       hash-wasm: 4.12.0
       zod: 3.25.76
 
-  '@southneuhof/wisp-vue-ui@0.4.0(@assistant-ui/store@0.3.24(@assistant-ui/tap@0.9.24(@types/react@19.3.0))(@types/react@19.3.0))(@opentelemetry/api@1.10.0)(@shikijs/themes@4.6.0)(@types/react@19.3.0)(vue@3.5.45(typescript@6.0.2))':
+  '@southneuhof/wisp-vue-ui@https://github.com/southneuhof/wisp/releases/download/v0.4.3/southneuhof-wisp-vue-ui-0.4.3.tgz(@assistant-ui/store@0.3.24(@assistant-ui/tap@0.9.24(@types/react@19.3.0))(@types/react@19.3.0))(@opentelemetry/api@1.10.0)(@shikijs/themes@4.6.0)(@types/react@19.3.0)(vue@3.5.45(typescript@6.0.2))':
     dependencies:
       '@assistant-ui/core': 0.3.32(@assistant-ui/store@0.3.24(@assistant-ui/tap@0.9.24(@types/react@19.3.0))(@types/react@19.3.0))(@assistant-ui/tap@0.9.24(@types/react@19.3.0))(@opentelemetry/api@1.10.0)(@types/react@19.3.0)
       '@assistant-ui/tap': 0.9.24(@types/react@19.3.0)
       '@assistant-ui/vue': 0.0.7(@opentelemetry/api@1.10.0)(@types/react@19.3.0)(vue@3.5.45(typescript@6.0.2))
       '@pierre/diffs': 1.7.1(@shikijs/themes@4.6.0)
-      '@southneuhof/wisp-core': 0.4.0
-      '@southneuhof/wisp-vue': 0.4.0(vue@3.5.45(typescript@6.0.2))
+      '@southneuhof/wisp-core': 0.4.3
+      '@southneuhof/wisp-vue': 0.4.3(vue@3.5.45(typescript@6.0.2))
       marked: 17.0.6
       reka-ui: 2.11.0(vue@3.5.45(typescript@6.0.2))
       vue: 3.5.45(typescript@6.0.2)
@@ -9377,9 +9378,9 @@ snapshots:
       - react-dom
       - redis
 
-  '@southneuhof/wisp-vue@0.4.0(vue@3.5.45(typescript@6.0.2))':
+  '@southneuhof/wisp-vue@0.4.3(vue@3.5.45(typescript@6.0.2))':
     dependencies:
-      '@southneuhof/wisp-core': 0.4.0
+      '@southneuhof/wisp-core': 0.4.3
       vue: 3.5.45(typescript@6.0.2)
 
   '@standard-schema/spec@1.1.0': {}

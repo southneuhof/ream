@@ -1,5 +1,5 @@
 diff --git a/packages/react-ui/src/ChatIcon.tsx b/packages/react-ui/src/ChatIcon.tsx
-index 7d591cd..bdd9bfb 100644
+index 7d591cd39a6d7caa14b4a8df8cac79f6ccdd1eb0..bdd9bfb9608e40279b08e1d37326f8c12eec6033 100644
 --- a/packages/react-ui/src/ChatIcon.tsx
 +++ b/packages/react-ui/src/ChatIcon.tsx
 @@ -7,6 +7,7 @@ const paths: Record<string, string> = {
@@ -12,7 +12,7 @@ index 7d591cd..bdd9bfb 100644
      'M9 18h6M10 22h4M9 15c0-1.5-.8-2.3-1.6-3.1a6 6 0 1 1 9.2 0c-.8.8-1.6 1.6-1.6 3.1',
 diff --git a/packages/react-ui/src/ChatModelPicker.tsx b/packages/react-ui/src/ChatModelPicker.tsx
 new file mode 100644
-index 0000000..d464b11
+index 0000000000000000000000000000000000000000..d464b119d9a439d0a5723fc4a2e7ea01ca315b6a
 --- /dev/null
 +++ b/packages/react-ui/src/ChatModelPicker.tsx
 @@ -0,0 +1,400 @@
@@ -418,7 +418,7 @@ index 0000000..d464b11
 +}
 diff --git a/packages/react-ui/src/ChatReasoningPicker.tsx b/packages/react-ui/src/ChatReasoningPicker.tsx
 deleted file mode 100644
-index ee5c95f..0000000
+index ee5c95fbd80c4875ae047ab7669cf8d22a1c6c9d..0000000000000000000000000000000000000000
 --- a/packages/react-ui/src/ChatReasoningPicker.tsx
 +++ /dev/null
 @@ -1,126 +0,0 @@
@@ -549,29 +549,37 @@ index ee5c95f..0000000
 -  )
 -}
 diff --git a/packages/react-ui/src/WispChat.tsx b/packages/react-ui/src/WispChat.tsx
-index 35ebe4a..00ef7f6 100644
+index b525378a88d4d5ab6e3fb728f5469c19b80335f4..52bb5d76118b6312046263afc487dc3b2ad29f99 100644
 --- a/packages/react-ui/src/WispChat.tsx
 +++ b/packages/react-ui/src/WispChat.tsx
-@@ -813,6 +813,8 @@ export function WispChat(p: WispChatProps) {
-                         >
-                           <ChatIcon size={20} name="attach_file" />
-                         </ComposerPrimitive.AddAttachment>
-+                        {p.composerActions?.(chat)}
-+                        <div className="wisp-flex-1" />
-                         <ChatModelPicker
-                           models={workspace?.models ?? []}
-                           selectedId={selectedModel}
-@@ -823,8 +825,6 @@ export function WispChat(p: WispChatProps) {
-                           onReasoning={setReasoning}
-                           onSelect={actions.selectModel}
-                         />
--                        {p.composerActions?.(chat)}
--                        <div className="wisp-flex-1" />
-                         {workspace?.uploading || workspace?.running ? (
-                           <ComposerPrimitive.Cancel
-                             aria-label="Stop Assistant"
+@@ -836,20 +836,18 @@ export function WispChat(p: WispChatProps) {
+                           >
+                             <ChatIcon size={20} name="attach_file" />
+                           </ComposerPrimitive.AddAttachment>
++                          {p.composerActions?.(chat)}
++                          <div className="wisp-flex-1" />
+                           <ChatModelPicker
+                             models={workspace?.models ?? []}
+                             selectedId={selectedModel}
+-                            name={
+-                              workspace?.models.find(
+-                                (m) => m.id === selectedModel,
+-                              )?.name ?? 'Select model'
+-                            }
++                            name={model?.name ?? 'Select model'}
+                             busy={busy}
+                             themeStyle={themeStyle}
++                            reasoning={effectiveReasoning}
++                            onReasoning={setReasoning}
+                             onSelect={actions.selectModel}
+                           />
+-                          {p.composerActions?.(chat)}
+-                          <div className="wisp-flex-1" />
+                           {workspace?.uploading || workspace?.running ? (
+                             <ComposerPrimitive.Cancel
+                               aria-label="Stop Assistant"
 diff --git a/packages/react-ui/src/menus.tsx b/packages/react-ui/src/menus.tsx
-index 374d59d..dd1ffe7 100644
+index 374d59d0173339504e0ec900cdc4d9ad515a7149..dd1ffe746cdf5ee2b99911176da2fba783d29362 100644
 --- a/packages/react-ui/src/menus.tsx
 +++ b/packages/react-ui/src/menus.tsx
 @@ -1,16 +1,10 @@
@@ -657,7 +665,7 @@ index 374d59d..dd1ffe7 100644
    account: Account | null
    workspaces: readonly Workspace[]
 diff --git a/packages/react-ui/src/messages.ts b/packages/react-ui/src/messages.ts
-index 7ff1f8c..2ebddb7 100644
+index 7ff1f8c3290b166d73f391269025e239abb00cc6..2ebddb71384220d1435867e2c58d1ed31f4bc94e 100644
 --- a/packages/react-ui/src/messages.ts
 +++ b/packages/react-ui/src/messages.ts
 @@ -20,6 +20,9 @@ export const defaultMessages = {
@@ -671,7 +679,7 @@ index 7ff1f8c..2ebddb7 100644
    reasoningDefault: 'Default',
    reasoningOn: 'On',
 diff --git a/packages/vue-ui/src/ChatIcon.vue b/packages/vue-ui/src/ChatIcon.vue
-index 4b91325..3f26aef 100644
+index 4b913259ba8fb6509dffa4ffd3a9a34bd8444b59..3f26aef2f4b580786181d302028a9abc50846570 100644
 --- a/packages/vue-ui/src/ChatIcon.vue
 +++ b/packages/vue-ui/src/ChatIcon.vue
 @@ -9,6 +9,7 @@ const paths: Record<string, string> = {
@@ -683,7 +691,7 @@ index 4b91325..3f26aef 100644
    hand: 'M9 13V6a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v3a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.4-2.5L4.2 14a1.6 1.6 0 0 1 2.3-2.2L9 14m3-8v5m3-6v6m3-3v4',
    lightbulb:
 diff --git a/packages/vue-ui/src/ChatModelPicker.vue b/packages/vue-ui/src/ChatModelPicker.vue
-index 175783a..8afba60 100644
+index 175783a71faadb89b9a2be20d4959b1c3c410705..8afba6068948c23ec555d3cc93becce87b50ceb1 100644
 --- a/packages/vue-ui/src/ChatModelPicker.vue
 +++ b/packages/vue-ui/src/ChatModelPicker.vue
 @@ -1,8 +1,23 @@
@@ -1129,7 +1137,7 @@ index 175783a..8afba60 100644
  </template>
 diff --git a/packages/vue-ui/src/ChatReasoningPicker.vue b/packages/vue-ui/src/ChatReasoningPicker.vue
 deleted file mode 100644
-index 588c1fb..0000000
+index 588c1fb162ff20626b1323039f5ab66bf125d7ff..0000000000000000000000000000000000000000
 --- a/packages/vue-ui/src/ChatReasoningPicker.vue
 +++ /dev/null
 @@ -1,144 +0,0 @@
@@ -1278,7 +1286,7 @@ index 588c1fb..0000000
 -  </PopoverRoot>
 -</template>
 diff --git a/packages/vue-ui/src/messages.ts b/packages/vue-ui/src/messages.ts
-index 10040ad..f8c1a98 100644
+index 10040ad83ace4b5b4399d31b89c7be5a3ce1be8b..f8c1a9808958252338e7400aadbe60853722bd26 100644
 --- a/packages/vue-ui/src/messages.ts
 +++ b/packages/vue-ui/src/messages.ts
 @@ -22,6 +22,9 @@ export const defaultMessages = {
@@ -1293,7 +1301,7 @@ index 10040ad..f8c1a98 100644
    reasoningOn: 'On',
 diff --git a/shared/reasoning-drag.d.ts b/shared/reasoning-drag.d.ts
 new file mode 100644
-index 0000000..407b0e9
+index 0000000000000000000000000000000000000000..407b0e927b47aaff9035cf50f244ac1715bd528f
 --- /dev/null
 +++ b/shared/reasoning-drag.d.ts
 @@ -0,0 +1,22 @@
@@ -1321,7 +1329,7 @@ index 0000000..407b0e9
 +): void
 diff --git a/shared/reasoning-drag.js b/shared/reasoning-drag.js
 new file mode 100644
-index 0000000..d180539
+index 0000000000000000000000000000000000000000..d180539e65cd07465cf5bc2eec3a4019cd65b162
 --- /dev/null
 +++ b/shared/reasoning-drag.js
 @@ -0,0 +1,106 @@
@@ -1432,7 +1440,7 @@ index 0000000..d180539
 +  select(event.key === 'End' ? lastStep : 0)
 +}
 diff --git a/shared/style.css b/shared/style.css
-index 9f4400d..8cd8f44 100644
+index 9f4400d828236237855e35d0fec7451f76e2b996..8cd8f446177603907416b825375b51c46b8c2b37 100644
 --- a/shared/style.css
 +++ b/shared/style.css
 @@ -39,14 +39,12 @@
@@ -1782,7 +1790,7 @@ index 9f4400d..8cd8f44 100644
 +  @apply wisp-ring-2 wisp-ring-primary;
 +}
 diff --git a/tests/browser/approval-mode.spec.ts b/tests/browser/approval-mode.spec.ts
-index 4be972a..d0fc534 100644
+index 4be972ab4683b25e3101c00071992d15b5dbf0f7..d0fc53421e21b430f9e4d1dfab50238a02c62055 100644
 --- a/tests/browser/approval-mode.spec.ts
 +++ b/tests/browser/approval-mode.spec.ts
 @@ -7,7 +7,7 @@ test('the Vue composer sends Full Access once and restores Ask for Approval', as
@@ -1795,7 +1803,7 @@ index 4be972a..d0fc534 100644
    await expect(selector).toHaveText('Ask for Approval')
  
 diff --git a/tests/browser/parity.spec.ts b/tests/browser/parity.spec.ts
-index af7eacd..e8d570f 100644
+index a40d53327914cece633d766f46798fefc5c1d84d..19b9c7769467fba535b422d54cda6670ddd3f864 100644
 --- a/tests/browser/parity.spec.ts
 +++ b/tests/browser/parity.spec.ts
 @@ -79,7 +79,7 @@ test('React menus preserve the panel, apply opaque theme colors, and keep create
@@ -1808,7 +1816,7 @@ index af7eacd..e8d570f 100644
      page.getByRole('button', { name: 'Model', exact: true }),
    ).toContainText('Model Two')
 diff --git a/tests/browser/reasoning.spec.ts b/tests/browser/reasoning.spec.ts
-index 09749bd..8924963 100644
+index 09749bd4a59c1332bdaa39f07eb70204b5dc2063..96b2a076946d542b8e9f22716dab1f4d84c5a84b 100644
 --- a/tests/browser/reasoning.spec.ts
 +++ b/tests/browser/reasoning.spec.ts
 @@ -6,20 +6,27 @@ for (const framework of ['vue', 'react']) {
@@ -1926,7 +1934,7 @@ index 09749bd..8924963 100644
      await off.click()
      await expect(off).toHaveAttribute('aria-pressed', 'true')
      await off.press('Escape')
-@@ -73,6 +114,162 @@ for (const framework of ['vue', 'react']) {
+@@ -73,6 +114,163 @@ for (const framework of ['vue', 'react']) {
      )
  
      await selectModel('Model One')
@@ -1985,6 +1993,7 @@ index 09749bd..8924963 100644
 +    await thumb.evaluate((element) => {
 +      element.addEventListener('transitionrun', (event) => {
 +        if (
++          event instanceof TransitionEvent &&
 +          ['left', 'right', 'inset-inline-start'].includes(event.propertyName)
 +        ) {
 +          element.setAttribute('data-click-transition', '')
@@ -2091,7 +2100,7 @@ index 09749bd..8924963 100644
    })
  }
 diff --git a/tests/chat-menus.test.ts b/tests/chat-menus.test.ts
-index 584c4f3..2e06289 100644
+index 584c4f36b7fc925f5f3dd50530f7a1dddf039ce5..2e06289e73ae5c0718206a1f2c6e805c061c874f 100644
 --- a/tests/chat-menus.test.ts
 +++ b/tests/chat-menus.test.ts
 @@ -66,11 +66,11 @@ async function openMenu(
@@ -2125,7 +2134,7 @@ index 584c4f3..2e06289 100644
      expect(f.wrapper.get('.wisp-floating').attributes('aria-hidden')).toBe(
        'false',
 diff --git a/tests/react/ui.test.tsx b/tests/react/ui.test.tsx
-index b6d2646..2174772 100644
+index b6d2646fbd9e0f8ddf8602d5ed56644936075883..21747725845d96285cedf1d73ad1dfc4bfa1d974 100644
 --- a/tests/react/ui.test.tsx
 +++ b/tests/react/ui.test.tsx
 @@ -85,7 +85,7 @@ describe('React UI', () => {

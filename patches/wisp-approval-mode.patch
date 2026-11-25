@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/client.ts b/packages/core/src/client.ts
-index 1e68ab8..8bea617 100644
+index 1e68ab8fc776c601035ac888e0aa0aab4e6f9ca4..8bea61778b07ebb54f1537ee8f253f21b0704ebb 100644
 --- a/packages/core/src/client.ts
 +++ b/packages/core/src/client.ts
 @@ -954,6 +954,8 @@ class Client implements WispChatClient {
@@ -35,7 +35,7 @@ index 1e68ab8..8bea617 100644
          if (!this.#current(s)) return
          turn.settled = true
 diff --git a/packages/core/src/index.ts b/packages/core/src/index.ts
-index 308ad36..332e8f8 100644
+index 308ad36155e50dd6f273afc1d21aa72154de6a41..332e8f8ef78951575042b5fbdb9526b5c88cc1c8 100644
 --- a/packages/core/src/index.ts
 +++ b/packages/core/src/index.ts
 @@ -1,6 +1,7 @@
@@ -47,7 +47,7 @@ index 308ad36..332e8f8 100644
    Attachment,
    ChatActivity,
 diff --git a/packages/core/src/internal/protocol.ts b/packages/core/src/internal/protocol.ts
-index 09264d5..00c419d 100644
+index 09264d5ae07276d8a90a67638ef7aa43cf4e8508..00c419d64138e17040c370ab315963f4930312b6 100644
 --- a/packages/core/src/internal/protocol.ts
 +++ b/packages/core/src/internal/protocol.ts
 @@ -1,5 +1,6 @@
@@ -76,7 +76,7 @@ index 09264d5..00c419d 100644
    stopAgent(id: number): Promise<void>
    uploadBlob(bytes: Uint8Array): Promise<string>
 diff --git a/packages/core/src/types.ts b/packages/core/src/types.ts
-index e82d167..df25d46 100644
+index e82d1673df632b86958c2646dfb428f2b49bac70..df25d46729b8c997986aa68d1c1496fffca8abc4 100644
 --- a/packages/core/src/types.ts
 +++ b/packages/core/src/types.ts
 @@ -158,9 +158,12 @@ export interface ChatOptions {
@@ -94,7 +94,7 @@ index e82d167..df25d46 100644
    start(): Promise<void>
 diff --git a/packages/vue-ui/src/ChatChoiceMenu.vue b/packages/vue-ui/src/ChatChoiceMenu.vue
 new file mode 100644
-index 0000000..0386824
+index 0000000000000000000000000000000000000000..03868242270a936066659ee2ab3cc5cb31df89cd
 --- /dev/null
 +++ b/packages/vue-ui/src/ChatChoiceMenu.vue
 @@ -0,0 +1,81 @@
@@ -180,7 +180,7 @@ index 0000000..0386824
 +  </DropdownMenuRoot>
 +</template>
 diff --git a/packages/vue-ui/src/ChatIcon.vue b/packages/vue-ui/src/ChatIcon.vue
-index 54fb989..4b91325 100644
+index 54fb989505920ab96129e4a3381ab0045ec799dc..4b913259ba8fb6509dffa4ffd3a9a34bd8444b59 100644
 --- a/packages/vue-ui/src/ChatIcon.vue
 +++ b/packages/vue-ui/src/ChatIcon.vue
 @@ -10,12 +10,15 @@ const paths: Record<string, string> = {
@@ -200,7 +200,7 @@ index 54fb989..4b91325 100644
    download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
  }
 diff --git a/packages/vue-ui/src/ChatModelPicker.vue b/packages/vue-ui/src/ChatModelPicker.vue
-index 2808dd7..d89dd4a 100644
+index 2808dd726f494def33ff04ac3d0da4bab8650db3..d89dd4ac2566e770cd1ec6004e62aa8c7ec91def 100644
 --- a/packages/vue-ui/src/ChatModelPicker.vue
 +++ b/packages/vue-ui/src/ChatModelPicker.vue
 @@ -1,14 +1,8 @@
@@ -277,10 +277,10 @@ index 2808dd7..d89dd4a 100644
 +  />
  </template>
 diff --git a/packages/vue-ui/src/WispChat.vue b/packages/vue-ui/src/WispChat.vue
-index 160449f..97dcd59 100644
+index 4968a5b5d03875d8f6c1c589bb1989ea4c9f2cb4..f5614acb37d302aa2d34c3a96b05c05e93d3e826 100644
 --- a/packages/vue-ui/src/WispChat.vue
 +++ b/packages/vue-ui/src/WispChat.vue
-@@ -4,6 +4,7 @@ import { provideChatMessages } from './useChatMessages.js'
+@@ -5,6 +5,7 @@ import { provideChatMessages } from './useChatMessages.js'
  import type { WispChatActions } from './actions.js'
  import { defaultMessages } from './messages.js'
  import ChatConversationPicker from './ChatConversationPicker.vue'
@@ -288,7 +288,7 @@ index 160449f..97dcd59 100644
  import ChatModelPicker from './ChatModelPicker.vue'
  import ChatOptionsMenu from './ChatOptionsMenu.vue'
  import ChatIconButton from './ChatIconButton.vue'
-@@ -40,8 +41,10 @@ import type { ChatMessages, ChatErrorMessages } from './messages.js'
+@@ -41,8 +42,10 @@ import type { ChatMessages, ChatErrorMessages } from './messages.js'
  import type { WispChatTheme } from './theme.js'
  import { useChatTheme } from './useChatTheme.js'
  import type {
@@ -299,7 +299,7 @@ index 160449f..97dcd59 100644
    WorkspaceState,
  } from '@southneuhof/wisp-core'
  import type {
-@@ -138,7 +141,30 @@ const sending = ref(false)
+@@ -140,7 +143,30 @@ const sending = ref(false)
  const conversationsLoading = ref(false)
  const conversationsError = ref('')
  const loadingConversationId = ref<number | null>(null)
@@ -331,7 +331,7 @@ index 160449f..97dcd59 100644
  const focusPending = ref(false)
  let focusObserver: MutationObserver | undefined
  let threadRestoreRequest = 0
-@@ -484,9 +510,14 @@ watch(
+@@ -486,9 +512,14 @@ watch(
    { immediate: true, flush: 'post' },
  )
  watch(
@@ -348,7 +348,7 @@ index 160449f..97dcd59 100644
      draftFiles.clear()
      threadScrollTop.value = null
      threadWasAtBottom.value = true
-@@ -559,6 +590,7 @@ function handleConversationPickerOpen(isOpen: boolean): void {
+@@ -561,6 +592,7 @@ function handleConversationPickerOpen(isOpen: boolean): void {
  function clearConversation(): void {
    if (!workspace.value || isBusy.value) return
    chat.client.conversations.startNew()
@@ -356,7 +356,7 @@ index 160449f..97dcd59 100644
    retryRequest.value = undefined
    composerError.value = ''
    void runtime.thread.composer.reset()
-@@ -605,14 +637,16 @@ async function handleNewMessage(message: AppendMessage): Promise<void> {
+@@ -607,14 +639,16 @@ async function handleNewMessage(message: AppendMessage): Promise<void> {
      composerError.value = validationError
      return
    }
@@ -375,7 +375,7 @@ index 160449f..97dcd59 100644
      retryRequest.value = undefined
    } catch {
      composerError.value =
-@@ -1201,6 +1235,20 @@ onBeforeUnmount(() => {
+@@ -1207,6 +1241,20 @@ onBeforeUnmount(() => {
                      >
                        <ChatIcon :size="20" name="attach_file" />
                      </ComposerPrimitiveAddAttachment>
@@ -396,7 +396,7 @@ index 160449f..97dcd59 100644
                      <ChatModelPicker
                        :models="workspace.models"
                        :selected-id="selectedModelId"
-@@ -1209,8 +1257,6 @@ onBeforeUnmount(() => {
+@@ -1215,8 +1263,6 @@ onBeforeUnmount(() => {
                        :theme-style="themeStyle"
                        @select="selectModel"
                      />
@@ -406,7 +406,7 @@ index 160449f..97dcd59 100644
                        v-if="uploadCount > 0 || isSelectedTurnActive"
                        aria-label="Stop Assistant"
 diff --git a/packages/vue-ui/src/messages.ts b/packages/vue-ui/src/messages.ts
-index 0e1ce5d..7bbab15 100644
+index 0e1ce5d71c8eec82a79018bad6250c9d5af3819b..7bbab150434593faacdebdc8aada64af08f2a3be 100644
 --- a/packages/vue-ui/src/messages.ts
 +++ b/packages/vue-ui/src/messages.ts
 @@ -22,6 +22,12 @@ export const defaultMessages = {
@@ -424,7 +424,7 @@ index 0e1ce5d..7bbab15 100644
    message: 'Message',
 diff --git a/tests/browser/approval-mode.spec.ts b/tests/browser/approval-mode.spec.ts
 new file mode 100644
-index 0000000..8977805
+index 0000000000000000000000000000000000000000..8977805b98159b8774f6688f46886d5c4dd8be4f
 --- /dev/null
 +++ b/tests/browser/approval-mode.spec.ts
 @@ -0,0 +1,58 @@
@@ -487,7 +487,7 @@ index 0000000..8977805
 +  await expect(body).toHaveAttribute('data-last-approval-mode', 'ask')
 +})
 diff --git a/tests/browser/client.ts b/tests/browser/client.ts
-index c93ebb7..d5f8a35 100644
+index c93ebb7fd6811c2dbd00ace9aefd317f4f9b26bd..d5f8a3584ed8d7cf6a0233cddbb86d06c692561f 100644
 --- a/tests/browser/client.ts
 +++ b/tests/browser/client.ts
 @@ -247,7 +247,11 @@ export function createFixture(signedOut = false) {
@@ -504,7 +504,7 @@ index c93ebb7..d5f8a35 100644
        async loadEarlier() {},
      },
 diff --git a/tests/client.test.ts b/tests/client.test.ts
-index 0b155d9..4188be3 100644
+index 0b155d9696fd310d1e1ee45adaebddd08c5aa9ae..4188be38117436b00347d332f035e7df8c1813e1 100644
 --- a/tests/client.test.ts
 +++ b/tests/client.test.ts
 @@ -306,6 +306,35 @@ describe('conversation lifecycle', () => {
