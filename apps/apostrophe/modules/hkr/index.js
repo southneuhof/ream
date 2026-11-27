@@ -2,6 +2,7 @@ import { hkrInquiry, hkrInquiryReceipt } from '@carta/contracts'
 import { endpoint, parse, RequestError } from '../../lib/http.js'
 import { backfillSourcePaths, loadDestinations, localeForLanguage } from '../../hkr/destinations.js'
 import { backfillImportedArticleBodies } from '../../hkr/seed-articles.js'
+import { importHkrFixtureMedia } from '../../hkr/fixture-media.js'
 import { seedHkr } from '../../hkr/seed.js'
 import { migrateWidgetTypes } from '../widgets/migrate-widget-types.js'
 
@@ -57,6 +58,18 @@ export default {
         usage: 'Seed the public HK Realtindo website.',
         async task() {
           await seedHkr(self.apos)
+          console.log(JSON.stringify(await importHkrFixtureMedia(self.apos)))
+        },
+      },
+      'seed-media-demo': {
+        usage: 'Seed a small HK Realtindo demo and import its media to MinIO.',
+        async task(argv) {
+          const demoIds = await seedHkr(self.apos, { mediaDemo: true })
+          const result = await importHkrFixtureMedia(self.apos, {
+            demoIds,
+            manifestFile: typeof argv.manifest === 'string' ? argv.manifest : undefined,
+          })
+          console.log(JSON.stringify(result))
         },
       },
       'backfill-article-bodies': {

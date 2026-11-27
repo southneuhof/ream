@@ -123,6 +123,13 @@ export default {
   },
   tasks(self) {
     return {
+      'reconcile-media': {
+        usage: 'Reapply MinIO archive tags to existing attachments. Pause media writes first.',
+        async task() {
+          const count = await self.apos.modules['@apostrophecms/uploadfs'].reconcileMedia()
+          self.apos.util.log(`Reconciled MinIO tags for ${count} attachments.`)
+        },
+      },
       bootstrap: {
         usage: 'Provision the initial administrator.',
         async task() {

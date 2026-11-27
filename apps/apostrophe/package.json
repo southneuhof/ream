@@ -6,10 +6,12 @@
     "dev": "node --env-file-if-exists=../../.env app.js",
     "start": "NODE_ENV=production node --env-file-if-exists=../../.env app.js",
     "seed:hkr": "node --env-file-if-exists=../../.env app.js hkr:seed",
+    "seed:hkr:media": "node --env-file-if-exists=../../.env app.js hkr:seed-media-demo",
     "build": "NODE_ENV=production node --env-file-if-exists=../../.env app.js @apostrophecms/asset:build"
   },
   "dependencies": {
     "@apostrophecms/vite": "1.2.0",
+    "@aws-sdk/client-s3": "3.1169.0",
     "@carta/contracts": "workspace:*",
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.4.0",

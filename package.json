@@ -12,10 +12,12 @@
     "type-check": "turbo run type-check --filter='./apps/*'",
     "setup:local": "node scripts/setup-local.mjs",
     "seed:hkr": "pnpm --filter @carta/sdk... build && pnpm --filter @carta/apostrophe seed:hkr",
+    "seed:hkr:media": "pnpm --filter @carta/sdk... build && pnpm --filter @carta/apostrophe seed:hkr:media",
     "verify:frontend": "node scripts/verify-carta-frontend.mjs",
     "verify:loom": "node scripts/verify-loom.mjs",
     "verify": "pnpm verify:frontend && node --env-file-if-exists=.env scripts/verify.mjs",
     "verify:hkr": "pnpm verify --hkr",
+    "verify:media": "pnpm verify --hkr-media --mcp",
     "verify:mcp": "pnpm verify --mcp"
   },
   "devDependencies": {

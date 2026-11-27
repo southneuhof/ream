@@ -156,7 +156,7 @@ export function pagePathFromTitle(title: string, parentPath = '/') {
 export const attachment = z.object({
   _id: id,
   _url: z.string().min(1).optional(),
-  _urls: z.object({ original: z.string().min(1), 'one-half': z.string().optional() }).optional(),
+  _urls: z.object({ original: z.string().min(1).optional(), 'one-half': z.string().optional() }).optional(),
   title: z.string().optional(),
   name: z.string().optional(),
   extension: z.string().optional(),

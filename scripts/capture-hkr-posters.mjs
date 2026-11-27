@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 
 const { pages } = JSON.parse(await readFile(new URL('../apps/apostrophe/hkr/content.json', import.meta.url), 'utf8'));
 const { id, en } = JSON.parse(await readFile(new URL('../apps/apostrophe/hkr/website-pages.json', import.meta.url), 'utf8'));
-const mediaFolder = fileURLToPath(new URL('../apps/site/public/hkr/media/', import.meta.url));
+const mediaFolder = fileURLToPath(new URL('../apps/site/fixtures/hkr/media/', import.meta.url));
 const files = new Set();
 for (const page of [...Object.values(pages), ...Object.values(id.pages), ...Object.values(en.pages)]) {
   for (const section of page.sections) {

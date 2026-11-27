@@ -2,18 +2,19 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { cp, mkdir, mkdtemp, symlink } from 'node:fs/promises'
+import { cp, lstat, mkdir, mkdtemp, readFile, symlink } from 'node:fs/promises'
 import { createServer } from 'node:net'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium, request } from 'playwright'
-import { createAssetAdapter } from '../apps/site/src/admin/framework/apostrophe/assets.ts'
-import { createClient } from '../packages/sdk/dist/index.js'
+import { startDisposableMedia } from './disposable-media.mjs'
 import { editorFrame, editorFrameSelector, localizeInEditor, openEditorInAdmin } from './localize-in-editor.mjs'
+import { verifyMedia } from './verify-media.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const withHkr = process.argv.includes('--hkr')
+const withHkrMedia = process.argv.includes('--hkr-media')
 const anonymousMcp = process.argv.includes('--mcp-anonymous')
 const withMcp = anonymousMcp || process.argv.includes('--mcp')
 const origin = {
@@ -63,6 +64,9 @@ process.stdout.write(`Verification logs and browser captures are in ${output}\n`
 
 const source = join(root, 'apps/apostrophe')
 const backend = join(output, 'apostrophe')
+const siteEntry = process.env.CARTA_VERIFY_SITE_ENTRY
+  ? resolve(process.env.CARTA_VERIFY_SITE_ENTRY)
+  : join(root, 'apps/site/dist/server/entry.mjs')
 await mkdir(join(backend, 'public'), { recursive: true })
 for (const entry of ['app.js', 'package.json', 'modules', 'lib', 'hkr', 'public/apos-frontend']) {
   await cp(join(source, entry), join(backend, entry), { recursive: true })
@@ -156,27 +160,71 @@ function readBodyPresentation(tab) {
   })
 }
 
-async function main() {
+async function main(media) {
   const bootstrap = start('bootstrap', ['app.js', 'carta:bootstrap'], backend)
   assert.equal((await bootstrap.done).code, 0, 'The isolated bootstrap failed.')
-  if (withHkr) {
+  if (withHkr || withHkrMedia) {
+    const task = withHkr ? 'hkr:seed' : 'hkr:seed-media-demo'
     for (const name of ['seed-hkr', 'repeat-seed-hkr']) {
-      const seed = start(name, ['app.js', 'hkr:seed'], backend)
+      const manifest = withHkr ? [] : ['--manifest=' + join(output, name + '.json')]
+      const seed = start(name, ['app.js', task, ...manifest], backend, {
+        CARTA_HKR_MEDIA_SOURCE: join(root, 'apps/site/fixtures/hkr/media'),
+      })
       assert.equal((await seed.done).code, 0, 'The HKR fixture seed failed. See ' + name + '.log.')
+    }
+    if (!withHkr) {
+      assert.deepEqual(await readFile(join(output, 'seed-hkr.json')), await readFile(join(output, 'repeat-seed-hkr.json')))
+      const repeated = await readFile(join(output, 'repeat-seed-hkr.log'), 'utf8')
+      assert.match(repeated, /"uploaded":0,"matched":[1-9][0-9]*/)
     }
   }
   // Simulate a shared .env carrying the base URL of another local instance.
   const cms = start('apostrophe', ['app.js'], backend, { APOS_BASE_URL: origin.cms })
   await waitForHttp(cms, origin.cms + '/api/v1/carta/session')
-  const site = start('astro', ['dist/server/entry.mjs'], join(root, 'apps/site'), { HOST: 'localhost', PORT: new URL(origin.site).port })
+  const site = start('astro', [siteEntry], join(root, 'apps/site'), { HOST: 'localhost', PORT: new URL(origin.site).port })
   await waitForHttp(site, origin.site)
+  await assert.rejects(lstat(join(backend, 'public/uploads')), { code: 'ENOENT' })
+  await assert.rejects(lstat(resolve(dirname(siteEntry), '../client/hkr/media')), { code: 'ENOENT' })
 
   const browser = await chromium.launch()
   const author = await request.newContext()
   const viewer = await request.newContext()
   const publisher = await request.newContext()
   const anonymous = await request.newContext()
+  async function verifyStorage(admin) {
+    let reconciliationRun = 0
+    await verifyMedia({
+      browser, admin, author, viewer, origin, output, media, api, draftPath, createPage, enterEditor,
+      reconcile: () => start('reconcile-media-' + ++reconciliationRun, ['app.js', 'carta:reconcile-media'], backend).done,
+    })
+  }
+  async function verifyEditorialMcp(admin) {
+    const { verifyMcp } = await import('./verify-mcp.mjs')
+    const account = await api(admin, '/carta/accounts', {
+      method: 'POST', status: 201, data: { username: 'ream-mcp', title: 'Editorial MCP', role: 'publisher', password },
+    })
+    await verifyMcp({ origin, token: mcpToken, api: (path, options) => api(admin, path, options), account, withHkr })
+  }
   try {
+    if (withHkrMedia && !withHkr) {
+      const admin = await request.newContext()
+      try {
+        await signIn(admin, 'admin')
+        for (const [role, context] of [['author', author], ['viewer', viewer], ['publisher', publisher]]) {
+          await api(admin, '/carta/accounts', {
+            method: 'POST', status: 201, data: { username: role, title: role, role, password },
+          })
+          await signIn(context, role)
+        }
+        await verifyStorage(admin)
+        if (withMcp) await verifyEditorialMcp(admin)
+        const { verifyHkrMedia } = await import('./verify-hkr-media.mjs')
+        await verifyHkrMedia({ browser, origin, publisher })
+      } finally {
+        await admin.dispose()
+      }
+      return
+    }
     const staff = await browser.newContext({
       storageState: { cookies: [], origins: [{
         origin: origin.site,
@@ -453,15 +501,13 @@ async function main() {
     await verifyPageRouteReservation(publisher)
     await verifyLocaleTrees(publisher, child)
     await verifyLocalization({ browser, author, publisher, content })
-    await verifyMedia({ browser, admin, author })
+    await verifyStorage(admin)
     await verifyViewer({ browser, viewer, content })
     await verifyPageDeletion(editor, admin, author, publisher)
-    if (withMcp) {
-      const { verifyMcp } = await import('./verify-mcp.mjs')
-      const account = await api(admin, '/carta/accounts', {
-        method: 'POST', status: 201, data: { username: 'ream-mcp', title: 'Editorial MCP', role: 'publisher', password },
-      })
-      await verifyMcp({ origin, token: mcpToken, api: (path, options) => api(admin, path, options), account, withHkr })
+    if (withMcp) await verifyEditorialMcp(admin)
+    if (withHkrMedia) {
+      const { verifyHkrMedia } = await import('./verify-hkr-media.mjs')
+      await verifyHkrMedia({ browser, origin, publisher })
     }
     if (withHkr) {
       const { verifyHkr } = await import('./verify-hkr.mjs')
@@ -977,52 +1023,6 @@ async function verifyLocalization({ browser, author, publisher, content }) {
   }
 }
 
-async function verifyMedia({ browser, admin, author }) {
-  const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWNQcinHihiGlgQAgcM3QWDdZTIAAAAASUVORK5CYII=', 'base64')
-  const { cookies } = await admin.storageState()
-  const cookie = cookies.map(({ name, value }) => `${name}=${value}`).join('; ')
-  const client = createClient({
-    base: origin.cms + '/api/v1',
-    fetcher: (url, options) => fetch(url, { ...options, headers: { ...options.headers, cookie } }),
-  })
-  const assets = createAssetAdapter(client.assets)
-  const title = 'Media verification image'
-  const name = title + '.png'
-  const asset = await assets.upload(new File([picture], name, { type: 'image/png' }), {})
-  assert.equal(asset.name, name)
-  assert.equal(asset.mimeType, 'image/png')
-  assert.deepEqual(assets.read(asset), asset)
-  const metadata = await client.assets.read(asset.id)
-  assert.equal((await fetch(metadata._urls.original)).status, 200)
-  const image = await api(admin, draftPath('@apostrophecms/image'), {
-    method: 'POST', data: { title, alt: title, attachment: { _id: asset.id } },
-  })
-  await api(admin, draftPath('@apostrophecms/image', image.aposDocId, '/publish'), { method: 'POST', data: {} })
-
-  const page = await createPage(admin, 'Picker verification')
-  const context = await browser.newContext({ storageState: await author.storageState() })
-  const tab = await context.newPage()
-  try {
-    const frame = await enterEditor(tab, page)
-    await frame.getByRole('button', { name: 'Add Content' }).first().click()
-    await frame.getByText('Image', { exact: true }).click()
-    await frame.getByText('media library', { exact: true }).click()
-    const thumbnail = frame.getByRole('button', { name: image.title, exact: true })
-    await thumbnail.waitFor()
-    await tab.screenshot({ path: join(output, 'image-chooser.png'), fullPage: true })
-    await thumbnail.click()
-    await frame.getByRole('button', { name: 'Select Image', exact: true }).click()
-    const placed = frame.getByRole('main').getByRole('img', { name: image.title, exact: true })
-    await placed.waitFor()
-    await placed.evaluate(element => element.decode())
-  } catch (error) {
-    await tab.screenshot({ path: join(output, 'chooser-failure.png'), fullPage: true })
-    throw error
-  } finally {
-    await context.close()
-  }
-}
-
 async function verifyViewer({ browser, viewer, content }) {
   const context = await browser.newContext({ storageState: await viewer.storageState() })
   try {
@@ -1060,9 +1060,12 @@ async function verifyViewer({ browser, viewer, content }) {
   }
 }
 
+const media = await startDisposableMedia(output)
+Object.assign(env, media.env)
 try {
-  await main()
+  await main(media)
 } finally {
   for (const { child } of children) if (child.exitCode === null && child.signalCode === null) child.kill()
   await Promise.all(children.map(({ done }) => done))
+  await media.dispose()
 }

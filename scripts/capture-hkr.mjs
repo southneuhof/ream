@@ -21,7 +21,7 @@ const permittedHosts = new Set(['hkrealtindo.com', 'www.hkrealtindo.com', 'hcity
 const mediaExtensions = /\.(?:gif|jpe?g|png|webp|avif|svg|pdf|mp4|webm)$/i;
 const embeddedUrls = /(?:https?:\/\/|\/(?:assets|storage)\/)[^\s"'<>]+/g;
 const htmlContent = /<[a-z][^>]*>/i;
-const mediaFolder = fileURLToPath(new URL('../apps/site/public/hkr/media/', import.meta.url));
+const mediaFolder = fileURLToPath(new URL('../apps/site/fixtures/hkr/media/', import.meta.url));
 const mediaCache = fileURLToPath(new URL('../.local/hkr/media-originals/', import.meta.url));
 const website = process.argv.includes('--website');
 

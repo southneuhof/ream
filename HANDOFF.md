@@ -29,7 +29,7 @@ The user requested poteto-mode during architecture and implementation. Its local
 | Editor entry | **Open Editor** opens the Vue route `/admin/editor`. Its same-origin iframe loads the Astro draft inside the Admin Panel's content pane. The page seeds Apostrophe's edit context when the backend grants edit access. The stock editor owns its advisory lock, media and relationship pickers, and compact toolbar. The Vue route asks the editor to release the lock before removing the iframe and blocks navigation during an active edit or save. |
 | Page list | The Loom list renders Apostrophe's hierarchy as an expandable tree in native sibling order. Search keeps visible ancestors and title sorting applies within each level. The visual editor link uses the same eye icon as Loom's detail action. **Create** and the plus icon on a parent row open Loom `DialogForm` on the tree. The dialog shows the generated full URL in a read-only field. Apostrophe computes the path from the title and current parent under its page tree lock. |
 | Management defaults | Accounts and Roles use Loom resource lists. Pages shows Open Editor, Edit, Delete, and Add child in that order. Delete uses Loom's confirmation and Apostrophe's archive tree operation. Confirming it removes the page and its descendants from the list and the public site. Home and parked pages are protected. |
-| Media | Apostrophe's local media library serves ordinary site uploads from `apps/apostrophe/public/uploads`. The Astro frontend proxies those URLs. |
+| Media | The MinIO branch uses Apostrophe's native media library and Uploadfs S3 storage. Astro streams `/uploads/attachments/` and `/hkr/media/` from MinIO under stable site URLs. The deployed release still uses the earlier filesystem configuration. |
 | Contracts | Custom Carta endpoints validate their wire inputs and outputs with `@carta/contracts`. The SDK validates its responses and custom write inputs. Native CMS calls use the endpoint shapes verified in the application. |
 | Build | Apostrophe module entry points use ESM JavaScript. The SDK and contracts compile from TypeScript to ESM with declaration files. |
 | Content | Standard pages use Apostrophe areas with text and the native image widget. Astro renders both. |
@@ -225,7 +225,9 @@ The example ranks products by descending rank, then by title and ID. The tabs ex
 
 ## Assets and SEO
 
-Use Apostrophe's built-in media library for ordinary website images and files. Configure its storage backend, including bucket-backed storage where required. Local media uses Apostrophe's filesystem storage. A production bucket provider is open.
+Use Apostrophe's built-in media library for ordinary website images and files. The MinIO branch keeps Apostrophe's attachment IDs, image processing, and archive thumbnails. A scoped read policy hides archived objects by tag. `carta:reconcile-media` reapplies those tags if a storage outage interrupts an archive or restore. The existing Loom adapter uses the same attachment API. FileManager and AssetPicker integration are deferred.
+
+The scoped HKR seed copies only media used by the two homepages, one article, and the company presentation page. Original HKR files are offline fixtures under `apps/site/fixtures/hkr/media`. The runtime serves both uploads and imported HKR files from MinIO. See [the MinIO setup guide](README.md#configure-minio-media) and [the cutover plan](docs/minio-media-plan.md).
 
 Confidential operational uploads need private storage and checked delivery. Do not treat ordinary CMS media URLs as private evidence storage. A project can use the same storage provider with separate private access behavior.
 
@@ -266,7 +268,7 @@ These are custom application capabilities that Apostrophe can host. They are not
 ## Open decisions
 
 - Production hosting, HTTPS, and session and database configuration for Astro and the private Apostrophe backend.
-- The production media provider and private evidence storage for any operational project that needs it.
+- Production activation of MinIO for the intended published pages and private evidence storage for any operational project that needs it.
 - OpenAPI generation once the native CMS endpoint set grows enough to need it. The current SDK uses a small set of parsed native responses and explicit schemas for custom routes.
 - Sitemaps, structured data, and the custom SEO agent.
 - Project-specific role policy, content types, and workflows.
@@ -302,7 +304,15 @@ The proof script is [scripts/verify.mjs](scripts/verify.mjs). Local results are 
 
 The source check in [scripts/verify-carta-frontend.mjs](scripts/verify-carta-frontend.mjs) runs at build and verification time. It checks the source fingerprint, entry styles, and required stylesheet packages without needing a separate Carta checkout. In a disposable copy, it rejected a removed spinner rule, a missing font, an omitted tooltip stylesheet import, and an undeclared date-picker dependency. `pnpm verify:loom` passed 455 unit tests and 58 Chromium tests. Its standalone rich-text fixture emits a TinyMCE evaluation-mode warning.
 
-The Vite build reports a size warning for the generated Loom rich-text chunk. Production hosting and external storage remain outside local verification.
+The Vite build reports a size warning for the generated Loom rich-text chunk. These foundation checks used the local filesystem for media.
+
+### MinIO media cutover
+
+The scoped verifier passed against built Astro and Apostrophe, disposable SQLite, and disposable MinIO. Chromium uploaded and reopened a PNG and PDF through real Loom components and checked viewer denial. The native Editor placed and cropped an uploaded image and published it for anonymous rendering. The verifier checked archive thumbnails, restore at the original URL, permanent removal, MinIO restart, and tag reconciliation after an injected policy failure. Editorial MCP resolved the media to the same bytes.
+
+The HKR seed imported 62 objects with matching checksums on repeat. Chromium exercised landing images, hero video posters and seeking, article media and revision restore, and bilingual PDF preview and download. The built demo served these paths with neither legacy media directory present. The MinIO service account on the existing development server also passed scope, archive, and restore checks. The production cutover has yet to run.
+
+Both application builds passed directly. In this checkout, the full workspace build and type check stop at the existing `aria-hidden` typing errors in Loom's `TableInput.vue`. The same errors reproduced against the previous release.
 
 ### Astro-hosted Admin Panel
 

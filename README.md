@@ -4,16 +4,36 @@
 
 1. Install Node.js 22.23.4 or later and pnpm 12.5.1.
 2. Run `pnpm install --frozen-lockfile`.
-3. Run `pnpm setup:local`. The command generates `.env` and runs `carta:bootstrap` to provision the initial administrator.
+3. Run `pnpm setup:local --env-only` to generate `.env`. Configure MinIO as described below, then run `pnpm setup:local` to provision the initial administrator.
 4. Run `pnpm dev` and wait for Astro and Apostrophe to report their listening addresses.
 5. Open the [Admin Panel](http://localhost:4321/admin). Enter `CARTA_BOOTSTRAP_USERNAME` from `.env` in the Email field and use `CARTA_BOOTSTRAP_PASSWORD` as the password. The generated username is `admin`, which can also sign in as `admin@carta.test`.
 6. Select the **Open Editor** eye icon next to **Home**, or create a draft page first. Edit and publish from Apostrophe's toolbar inside the Admin Panel. Select the toolbar's **Back to Admin Panel** arrow to return to the page tree.
 
 Select **Create** for a top-level page or the **+** icon on a parent row for a child page. Both forms open in a dialog on the page tree. Enter a title to see the generated read-only URL.
 
-[Astro](http://localhost:4321) serves the public site, Editor, and Vue Admin Panel on one origin. Astro handles direct requests to `/admin` and its subpaths, and Vue Router handles navigation inside the panel. `/admin` is reserved for the panel. The Apostrophe integration forwards CMS API, upload, and Editor asset requests to the [Apostrophe backend](http://localhost:3000).
+[Astro](http://localhost:4321) serves the public site, Editor, and Vue Admin Panel on one origin. Astro handles direct requests to `/admin` and its subpaths, and Vue Router handles navigation inside the panel. `/admin` is reserved for the panel. The Apostrophe integration forwards CMS API and Editor bundle requests to the [Apostrophe backend](http://localhost:3000). Astro streams media from MinIO.
 
-`carta:bootstrap` reads the username and initial password from `.env`. It creates a missing account and keeps an existing account's password. Older `.env` files without a username default to `admin`. Fresh checkouts use SQLite under `apps/apostrophe/data` by default. Local media lives under `apps/apostrophe/public/uploads`.
+`carta:bootstrap` reads the username and initial password from `.env`. It creates a missing account and keeps an existing account's password. Older `.env` files without a username default to `admin`. Fresh checkouts use SQLite under `apps/apostrophe/data` by default.
+
+## Configure MinIO media
+
+Create a Ream bucket or reserve a Ream namespace in an existing bucket. Set `CARTA_MEDIA_ENDPOINT` to the S3 API origin and fill in `CARTA_MEDIA_BUCKET` and `CARTA_MEDIA_PREFIX`. The default region is `us-east-1`.
+
+Run the following from the repository root to generate policies for the configured namespace.
+
+```sh
+node --env-file=.env scripts/minio-media-policy.mjs read > ream-media-read.json
+node --env-file=.env scripts/minio-media-policy.mjs write > ream-media-write.json
+```
+
+Apply the read policy to a dedicated bucket. For a shared bucket, merge its two statements with the existing bucket policy and check for any broader grants. The read policy scopes object access to the media prefixes and denies access to archived attachments. Create a MinIO service account limited to the write policy and put its credentials in `CARTA_MEDIA_ACCESS_KEY` and `CARTA_MEDIA_SECRET_KEY`. Keep the MinIO API reachable from the Ream processes. Browsers use Ream's own media URLs. [MinIO access policies](https://docs.min.io/aistor/administration/iam/access/)
+
+Apostrophe manages uploads, image derivatives, archive, and restore. If a storage outage interrupted an archive or restore, pause media edits and run the following from the repository root. The task reapplies tags using Apostrophe's current attachment records.
+
+```sh
+cd apps/apostrophe
+node --env-file=../../.env app.js carta:reconcile-media
+```
 
 ## Enable Wisp chat
 
@@ -40,7 +60,7 @@ Commit Wisp changes on `ream-wisp-dev`. The worktree shares Wisp's Git repositor
 
 The [deployment workflow](.github/workflows/deploy.yml) runs on pushes to `main` and supports manual runs from `main`. It uses the repository-scoped `ream-production` runner on `kknkalongan_muslik`, managed by the [runner service](ops/systemd/ream-deploy-runner.service).
 
-The [deployment script](ops/deploy.sh) builds the revision in a new release directory, switches `~/app/ream/current`, and verifies the live Admin Panel and editor asset. A failed check restores the previous release. The runtime reads `~/app/ream/shared/ream.env` and keeps the existing `carta_hkr` database and shared uploads. The production tunnel serves [cms-ream.southneuhof.tech](https://cms-ream.southneuhof.tech).
+The [deployment script](ops/deploy.sh) builds the revision in a new release directory, switches `~/app/ream/current`, and verifies the live Admin Panel and editor asset. A failed check restores the previous release. Add the MinIO variables to `~/app/ream/shared/ream.env` before deploying the bucket-backed release. Verify that the bucket contains the intended pages' media and any existing Apostrophe attachments, including their derivatives and archive state. The runtime uses the existing `carta_hkr` database. The production tunnel serves [cms-ream.southneuhof.tech](https://cms-ream.southneuhof.tech).
 
 The Vue UI dependency pins the Wisp 0.4.3 GitHub release tarball because npm's tarball URL returned HTTP 404 after publication. Its integrity matches the npm release metadata.
 
@@ -75,7 +95,9 @@ The original SQLite database and pre-cutover environment are available locally. 
 
 ## HK Realtindo website
 
-After local setup, run `pnpm seed:hkr` and start `pnpm dev`. Open [Beranda](http://localhost:4321/beranda), or use **Open Editor** in the Admin Panel page tree. The seed supplies 60 Indonesian pages, 31 English translations under `/en`, and the article, project, and category records from the original proof of concept. Rerunning it adds missing records and preserves existing drafts and published content.
+On a fresh demo database and MinIO namespace, run `pnpm seed:hkr:media` and start `pnpm dev`. The scoped seed loads the Indonesian and English homepages, one article, and the company presentation page. It imports the referenced files from the repository's offline HKR fixture into MinIO. Rerunning it checks the stored checksums and copies missing files. Open [Beranda](http://localhost:4321/beranda), or use **Open Editor** in the Admin Panel page tree.
+
+Use `pnpm seed:hkr` on a fresh fixture environment to load the original proof of concept. This seed supplies 60 Indonesian pages, 31 English translations under `/en`, and the associated records and fixture media. Rerunning it adds missing records and preserves existing drafts and published content.
 
 Manage **Articles** and **Article Categories** under **Editorial**. Manage **Projects** and **Business Categories** under **Masters**. The Articles index is in **Pages**. Project and category changes publish on save. Select an article card to open the visual Editor. Use **Draft** in the Editor to edit the article and **Published** to read the live version. Change languages and publish from the Editor toolbar.
 
@@ -85,7 +107,9 @@ Run `node scripts/capture-hkr.mjs --article-bodies` to refresh the original arti
 
 For an existing site, run `node app.js hkr:backfill-article-bodies` from `apps/apostrophe` with the CMS environment loaded. It counts empty versions of known imports with a captured body. Pass `--apply` to restore those versions without reseeding the site.
 
-Run `pnpm build` followed by `pnpm verify:hkr` with the development servers stopped. The verifier seeds a disposable database and exercises the public pages and Editor. Use `node scripts/capture-hkr-references.mjs --website` to refresh the live desktop and mobile comparison images under `.local/hkr/full/reference`.
+Install the `minio` server executable locally, then run `pnpm build` and `pnpm verify:media` on free local ports. If you set `CARTA_SITE_ORIGIN` and `CARTA_CMS_ORIGIN` for the verifier, use the same values when building Astro. The verifier starts disposable MinIO and SQLite instances. It checks native Editor and Loom uploads, archive repair, public media, and editorial MCP on the scoped demo.
+
+Use `pnpm verify:hkr` for the full HKR fixture suite. Use `node scripts/capture-hkr-references.mjs --website` to refresh the live desktop and mobile comparison images under `.local/hkr/full/reference`.
 
 ## Localize content
 

@@ -54,6 +54,14 @@ export async function verifyMcp({ origin, token, api, account, withHkr }) {
     const media = await call('search_content', { locale: 'en', type: '@apostrophecms/image', query: 'Media verification image' })
     const image = await document(media.results.find(result => result.title === 'Media verification image').id, 'published')
     assert(image.fields.attachment._id)
+    const attachment = await api('/carta/assets/' + image.fields.attachment._id)
+    const originalMedia = new URL(attachment._urls.original, origin.site)
+    assert.equal(originalMedia.origin, origin.site)
+    assert.match(originalMedia.pathname, /^\/uploads\/attachments\//)
+    const bytes = await fetch(originalMedia)
+    assert.equal(bytes.status, 200)
+    assert.equal(bytes.headers.get('content-type'), 'image/png')
+    assert.equal(Buffer.from(await bytes.arrayBuffer()).subarray(1, 4).toString(), 'PNG')
 
     if (withHkr) {
       const { results } = await call('search_content', { locale: 'en', type: 'hkr-article', query: 'Cemara' })

@@ -16,10 +16,11 @@ exec 9>"$root/.deploy.lock"
 flock -n 9
 previous=$(readlink "$root/current")
 test -d "$previous"
-test -d "$shared/uploads"
 
 node --env-file="$env_file" --input-type=module - "$site_origin" <<'NODE'
 import assert from 'node:assert/strict'
+import { readMediaConfig } from './apps/apostrophe/lib/media-config.js'
+readMediaConfig()
 assert.equal(process.env.CARTA_SITE_ORIGIN, process.argv[2], 'Unexpected production site origin')
 assert(URL.canParse(process.env.APOS_DB_URI), 'Missing production database configuration')
 const database = new URL(process.env.APOS_DB_URI)
@@ -43,8 +44,6 @@ build_release() (
     cd apps/apostrophe
     APOS_DB_URI="sqlite://$stage/.asset-build.sqlite" APOS_DEFAULT_DB_ADAPTER=sqlite NODE_ENV=production \
       node --env-file="$env_file" app.js @apostrophecms/asset:build
-    if test -d public/uploads; then rmdir public/uploads; fi
-    ln -s "$shared/uploads" public/uploads
   )
   (
     cd apps/site

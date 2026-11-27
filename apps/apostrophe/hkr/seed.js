@@ -54,10 +54,10 @@ async function ensurePiece(manager, req, criteria, fields) {
   return doc
 }
 
-async function seedProjects(apos, req, snapshot, localRoutes) {
+async function seedProjects(apos, req, pages, localRoutes) {
   const categories = new Map()
   const projects = new Map()
-  const sources = Object.values(snapshot.pages).flatMap(page => page.sections)
+  const sources = Object.values(pages).flatMap(page => page.sections)
   for (const section of sources) {
     for (const category of section.data?.filter?.category ?? []) {
       if (categories.has(category.code)) continue
@@ -374,17 +374,26 @@ async function seedEnglish(apos, source, pages, menu, context) {
   for (const path of Object.keys(pages)) await ensure(path)
 }
 
-export async function seedHkr(apos) {
+export async function seedHkr(apos, { mediaDemo = false } = {}) {
   const [snapshot, site] = await Promise.all(['content.json', 'website-pages.json'].map(async name =>
     JSON.parse(await readFile(new URL(name, import.meta.url), 'utf8'))))
+  const allPages = { ...snapshot.pages, ...site.id.pages }
+  const pages = mediaDemo ? Object.fromEntries(['/beranda', '/hubungan-investor/presentasi-perusahaan']
+    .map(path => [path, allPages[path]])) : allPages
+  const english = mediaDemo ? { '/beranda': site.en.pages['/beranda'] } :
+    Object.fromEntries(Object.entries(site.en.pages).filter(([, page]) => page.sections.length))
+  const article = mediaDemo ? pages['/beranda'].sections.find(section => section.type === 'article-highlights')
+    .data.article.find(item => item.slug === 'manajemen-walkthrough') : snapshot.article
+  const articlePath = '/article/' + article.slug
+
   const req = apos.task.getReq({ locale: localeForLanguage(apos, 'id'), mode: 'draft' })
   await backfillSourcePaths(apos)
-  const projectRoutes = new Set([...Object.keys(snapshot.pages), snapshot.article.path, '/'])
-  const pages = { ...snapshot.pages, ...site.id.pages }
-  const localRoutes = new Set([...Object.keys(pages), snapshot.article.path, '/'])
-  const { projects, projectCategories } = await seedProjects(apos, req, snapshot, projectRoutes)
+  const projectPages = mediaDemo ? pages : snapshot.pages
+  const projectRoutes = new Set([...Object.keys(projectPages), articlePath, '/'])
+  const localRoutes = new Set([...Object.keys(pages), articlePath, '/'])
+  const { projects, projectCategories } = await seedProjects(apos, req, projectPages, projectRoutes)
   const { seedArticles } = await import('./seed-articles.js')
-  await seedArticles(apos, req, snapshot.article, { pages: snapshot.pages, listing: snapshot.listing })
+  await seedArticles(apos, req, article, mediaDemo ? {} : { pages: snapshot.pages, listing: snapshot.listing })
   const articleCategories = new Map((await apos.modules['hkr-article-category'].find(req).toArray()).map(category => [category.title, category.aposDocId]))
   for (const entry of Object.values(pages)) {
     for (const section of entry.sections) {
@@ -399,10 +408,15 @@ export async function seedHkr(apos) {
   }
   const context = { projects, projectCategories, articleCategories, localRoutes, projectRoutes, shell: snapshot.shell, locale: 'id' }
   const titles = new Map(menuTitles(site.id.menu))
+  const pageIds = []
   for (const [slug, entry] of Object.entries(pages)) {
-    await ensurePage(apos, req, slug, entry.title, { main: mainArea(apos, slug, entry, context) }, titles)
+    const page = await ensurePage(apos, req, slug, entry.title, { main: mainArea(apos, slug, entry, context) }, titles)
+    pageIds.push(page.aposDocId)
   }
-  const english = Object.fromEntries(Object.entries(site.en.pages).filter(([, page]) => page.sections.length))
   await seedEnglish(apos, req, english, site.en.menu, { ...context, locale: 'en' })
   console.log(`HK Realtindo has ${Object.keys(pages).length} Indonesian pages and ${Object.keys(english).length} English pages.`)
+  if (mediaDemo) {
+    const piece = await apos.modules['hkr-article'].find(req, { sourceKey: article.slug }).toObject()
+    return [...pageIds, ...projects.values(), piece.aposDocId]
+  }
 }

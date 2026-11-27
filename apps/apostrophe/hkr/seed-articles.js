@@ -118,7 +118,7 @@ export async function seedArticles(apos, req, fixture, { pages, listing } = {}) 
     const originalUrl = originalArticleUrl(item.slug)
     const sources = [{ sourceKey: item.slug }, { slug: item.slug }]
     if (!isSample) sources.push({ externalUrl: originalUrl })
-    const content = articleContent(apos, isSample ? item.content : bodies[item.slug])
+    const content = articleContent(apos, isSample ? item.content ?? bodies[item.slug] : bodies[item.slug])
     const existing = await articles.find(req, { $or: sources }).toObject()
     if (existing) {
       if (content && existing.sourceKey === item.slug) {

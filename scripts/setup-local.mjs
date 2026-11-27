@@ -13,6 +13,11 @@ try {
   if (error.code !== 'EEXIST') throw error
 }
 
+if (process.argv.includes('--env-only')) {
+  console.log('Set the MinIO media values in .env, then run pnpm setup:local.')
+  process.exit(0)
+}
+
 for (const [command, args, cwd] of [
   ['pnpm', ['--filter', '@carta/contracts', 'build']],
   [process.execPath, ['--env-file=../../.env', 'app.js', 'carta:bootstrap'], new URL('../apps/apostrophe/', import.meta.url)],
