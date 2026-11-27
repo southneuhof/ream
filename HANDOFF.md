@@ -180,6 +180,10 @@ Apostrophe supports MongoDB, SQLite, and PostgreSQL. The HKR implementation uses
 
 ## Server deployment
 
+The development tunnel at `cms-ream-dev.southneuhof.tech` currently serves the MinIO demo from `.local/minio-media.NdYRJ1h2`. Runtime overrides in the `ream-dev-cms` and `ream-dev-site` user services select the isolated SQLite database, scoped MinIO credentials, and standalone Astro build. The existing tunnel forwards to Astro on port 15321.
+
+The Vite development setup for this hostname uses the checkout-local `.local/dev-site.mjs` wrapper. Leave Vite's dependency discovery enabled there. Disabling it with a short allowlist served Wisp's transitive CommonJS dependencies directly, which caused the shared Admin Panel to crash when it loaded Wisp after sign-in.
+
 Ream is hosted at `https://cms-ream.southneuhof.tech` on `kknkalongan_muslik`. The deployment directory is `~/app/ream`. Releases come from the pushed Ream source commit. The `current` symlink selects the release. Shared runtime settings and uploads live under `shared`. The service definitions are installed under the SSH account's user systemd manager.
 
 The `ream-cms`, `ream-site`, `ream-mcp-gateway`, and `ream-tunnel` services run Apostrophe, Astro, the editorial MCP gateway, and Cloudflare Tunnel. Apostrophe connects to `carta_hkr` on the server's PostgreSQL loopback listener. The same named tunnel routes the site and the authenticated MCP path. CloudflareOS's connector rejects loopback endpoints under its current network policy, so it uses the site's HTTPS hostname for MCP. The public default MCP path returns 404.
