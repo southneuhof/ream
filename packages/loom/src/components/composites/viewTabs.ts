@@ -20,6 +20,7 @@ export interface RoutedTabItem {
 
 interface ViewTabsAppearance {
   label: string
+  compact?: boolean
   variant?: 'filled' | 'tonal'
   orientation?: 'horizontal' | 'vertical'
 }

@@ -17,7 +17,7 @@ The user requested poteto-mode during architecture and implementation. Its local
 | Decision | Implementation |
 | --- | --- |
 | Dependencies | Apostrophe 4.34.1, its Astro integration 1.18.1, Astro 7.4.12, Node adapter 11.1.13, and Astro Vue integration 7.1.6. The lockfile fixes the full dependency graph. pnpm uses its hoisted linker so Apostrophe's generated editor source can resolve its dependencies. |
-| Carta packages | Ream pins Loom 3, Spool, and Utilities to Carta `cf3e5d9c`. The package trees match that revision without local patches. |
+| Carta packages | Ream pins Loom 3, Spool, and Utilities to Carta `a079584c`. The package trees match that revision without local patches. |
 | Carta frontend | Astro starts Vue on Admin Panel routes. Ream installs the Loom 3 runtime after sign-in. Loom manages resource route access, forms, queries, and page readiness. Tailwind 4 scans the Admin Panel, Loom, and Loom M3 components. Ream owns authentication, navigation, the Editor pane, and the account status renderer. |
 | Interface names | **Admin Panel** is the management app. **Editor** is the visual editing interface on Astro. |
 | Wisp chat | Local development uses patched Wisp 0.4.3. The Admin Panel mounts one Wisp host for administrators when Apostrophe has a CloudflareOS account configured. Its Wisp launcher uses the native button and a Remix Icon sparkle. Apostrophe authenticates the shared account and returns a native Wisp session from a CSRF-protected, non-cacheable endpoint. The browser clears its Wisp session on Ream sign-out. CloudflareOS owns chat history, workspaces, and models. |

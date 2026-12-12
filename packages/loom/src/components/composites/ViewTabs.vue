@@ -4,6 +4,7 @@ import { computed, inject } from 'vue'
 import { RouterLink, routeLocationKey, routerKey } from 'vue-router'
 import { defaultAccessAdapter, frameworkAdaptersKey } from '../../adapters/projectAdapters'
 import Icon from '../base/Icon.vue'
+import TabStrip from './TabStrip.vue'
 import type { ViewTabsItem, ViewTabsProps } from './viewTabs'
 export type { ViewTabsItem, RoutedTabItem, ViewTabsProps } from './viewTabs'
 
@@ -37,57 +38,47 @@ const activePath = computed(() =>
     return matches && (!active || path.length > active.length) ? path : active
   }, undefined)
 )
-const listClass = computed(() => ((props.variant ?? 'filled') === 'filled' ? 'rounded-xl border border-outline-variant bg-surface-container-low p-1' : 'rounded-lg bg-surface-container p-1'))
-const triggerClass = computed(() =>
-  (props.variant ?? 'filled') === 'filled'
-    ? 'rounded-lg px-3 py-1.5 hover:bg-primary/10 hover:text-primary active:bg-primary/20 data-[state=active]:bg-primary data-[state=active]:text-on-primary data-[state=active]:hover:bg-primary/90 data-[state=active]:active:bg-primary/80'
-    : 'rounded-md px-3 py-1.5 hover:bg-surface-container-high hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-on-surface data-[state=active]:shadow-sm'
-)
-const orientationClass = computed(() => (props.orientation === 'vertical' ? 'w-full flex-col items-stretch overflow-y-auto' : 'w-fit flex-row items-center overflow-x-auto'))
-const itemClass = computed(() => [
-  triggerClass.value,
-  'inline-flex items-center gap-1.5 text-sm font-medium leading-5 text-on-surface-variant outline-none transition-colors m3-state-layer m3-focus-ring motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50',
-  props.orientation === 'vertical' ? 'w-full justify-start text-start' : 'min-w-max justify-center',
-])
+const appearance = computed(() => ({ compact: props.compact, vertical: props.orientation === 'vertical', tonal: props.variant === 'tonal' }))
+const iconSize = computed(() => props.compact ? 'sm' : 'base')
 </script>
 
 <template>
-  <nav v-if="routed && routes.length" :aria-label="props.label" :class="[listClass, orientationClass]" class="flex max-w-full gap-1">
-    <template v-for="item in routes" :key="item.target.path">
-      <span v-if="item.disabled" :class="itemClass" aria-disabled="true">
-        <Icon v-if="item.icon" :name="item.icon" size="base" />
-        <span>{{ item.label }}</span>
-      </span>
-      <RouterLink
-        v-else
-        :to="item.target"
-        :class="itemClass"
-        v-bind="{ 'data-state': item.target.path === activePath ? 'active' : 'inactive', 'aria-current': item.target.path === activePath ? 'page' : undefined }"
-      >
-        <Icon v-if="item.icon" :name="item.icon" size="base" />
-        <span>{{ item.label }}</span>
-      </RouterLink>
-    </template>
-  </nav>
+  <TabStrip v-if="routed && routes.length" v-bind="appearance" :active="routes.findIndex(item => item.target.path === activePath)">
+    <nav :aria-label="props.label">
+      <template v-for="item in routes" :key="item.target.path">
+        <span v-if="item.disabled" aria-disabled="true">
+          <Icon v-if="item.icon" :name="item.icon" :size="iconSize" />
+          <span>{{ item.label }}</span>
+        </span>
+        <RouterLink
+          v-else
+          :to="item.target"
+          draggable="false"
+          class="m3-state-layer"
+          v-bind="{ 'data-state': item.target.path === activePath ? 'active' : 'inactive', 'aria-current': item.target.path === activePath ? 'page' : undefined }"
+        >
+          <Icon v-if="item.icon" :name="item.icon" :size="iconSize" />
+          <span>{{ item.label }}</span>
+        </RouterLink>
+      </template>
+    </nav>
+  </TabStrip>
   <Tabs
     v-else-if="!routed"
     :model-value="props.modelValue ?? ''"
     :variant="props.variant === 'tonal' ? 'secondary' : 'primary'"
     :orientation="props.orientation ?? 'horizontal'"
+    class="min-w-0 max-w-full"
     @update:model-value="updateModelValue"
   >
-    <TabsList v-bind="{ 'aria-label': props.label }" :class="[listClass, orientationClass, 'max-w-full gap-1']">
-      <TabsTrigger
-        v-for="item in localItems"
-        :key="item.value"
-        :value="item.value"
-        :disabled="item.disabled"
-        :class="[itemClass, 'min-h-0']"
-      >
-        <Icon v-if="item.icon" :name="item.icon" size="base" />
-        <span>{{ item.label }}</span>
-      </TabsTrigger>
-    </TabsList>
+    <TabStrip v-bind="appearance" :active="localItems.findIndex(item => item.value === props.modelValue)">
+      <TabsList v-bind="{ 'aria-label': props.label }">
+        <TabsTrigger v-for="item in localItems" :key="item.value" :value="item.value" :disabled="item.disabled" data-ripple="off">
+          <Icon v-if="item.icon" :name="item.icon" :size="iconSize" />
+          <span>{{ item.label }}</span>
+        </TabsTrigger>
+      </TabsList>
+    </TabStrip>
     <template v-if="$slots.panel">
       <TabsContent v-for="item in localItems" :key="item.value" :value="item.value">
         <slot name="panel" :item="item" />

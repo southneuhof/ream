@@ -106,6 +106,35 @@ describe("shared primitive browser behavior", () => {
     }
   });
 
+  it("selects only the tab where the drag ends and ignores disabled targets", async () => {
+    const selected = ref("table");
+    const changes: string[] = [];
+    mount({
+      render: () => h(ViewTabs, {
+        label: "Presentation",
+        modelValue: selected.value,
+        "onUpdate:modelValue": (value: string) => {
+          changes.push(value);
+          selected.value = value;
+        },
+        items: [
+          { value: "table", label: "Table" },
+          { value: "list", label: "List" },
+          { value: "cards", label: "Cards" },
+          { value: "map", label: "Map", disabled: true },
+        ],
+      }),
+    });
+
+    const list = page.getByRole("tab", { name: "List" });
+    const cards = page.getByRole("tab", { name: "Cards" });
+    await userEvent.dragAndDrop(list, cards);
+    await expect.element(cards).toHaveAttribute("aria-selected", "true");
+    await expect.element(cards).toHaveFocus();
+    await userEvent.dragAndDrop(cards, page.getByRole("tab", { name: "Map" }));
+    expect(changes).toEqual(["cards"]);
+  });
+
   it("moves focus and selects the next tab with the keyboard", async () => {
     const host = document.createElement("div");
     document.body.append(host);

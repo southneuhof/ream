@@ -13,7 +13,7 @@ const active = computed(() => props.options.find(item => item.value === selected
 </script>
 
 <template>
-  <section class="report-breakdown min-w-0" :aria-label="label">
+  <section class="min-w-0" :aria-label="label">
     <div class="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <ViewTabs
         :items="options"
@@ -27,11 +27,3 @@ const active = computed(() => props.options.find(item => item.value === selected
     <slot :active="active" />
   </section>
 </template>
-
-<style scoped>
-@reference "../../assets/main.css";
-
-.report-breakdown :deep([role='tablist']) {
-  @apply flex-wrap;
-}
-</style>

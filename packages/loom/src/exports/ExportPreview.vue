@@ -4,6 +4,7 @@ import type { PreparedPrint } from '@southneuhof/spool'
 import type { ExportControls, ExportOptions, ExportFormat } from './contracts'
 import type { ViewExportSnapshot } from './document'
 import { ExportFields, ExportTable } from '@southneuhof/spool/vue'
+import TabStrip from '../components/composites/TabStrip.vue'
 import DisplayValue from '../display/DisplayValue.vue'
 import { useFrameworkUiDefaults } from '../defaults/uiDefaults'
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@southneuhof/loom-m3-vue'
@@ -90,9 +91,11 @@ function navigateSheets(event: KeyboardEvent) {
         <DialogTitle>{{ ui.exportPreviewLabel }}</DialogTitle>
         <DialogDescription>{{ snapshot?.document.title ?? ui.exportDocumentLabel }}</DialogDescription>
       </DialogHeader>
-      <div v-if="sheets.length > 1" role="tablist" :aria-label="ui.exportWorksheetsLabel" class="flex gap-2">
-        <button v-for="(sheet, index) in sheets" :id="`${panelId}-tab-${index}`" ref="tabButtons" :key="index" type="button" role="tab" :tabindex="selected === index ? 0 : -1" :aria-controls="panelId" :aria-selected="selected === index" class="rounded px-3 py-2" :class="selected === index ? 'bg-surface-container-high font-semibold' : ''" @keydown="navigateSheets" @click="showSheet(index)">{{ sheet.name }}</button>
-      </div>
+      <TabStrip v-show="sheets.length > 1" :active="selected" compact>
+        <div role="tablist" :aria-label="ui.exportWorksheetsLabel">
+          <button v-for="(sheet, index) in sheets" :id="`${panelId}-tab-${index}`" ref="tabButtons" :key="index" type="button" role="tab" :tabindex="selected === index ? 0 : -1" :aria-controls="panelId" :aria-selected="selected === index" class="m3-state-layer" @keydown="navigateSheets" @click="showSheet(index)">{{ sheet.name }}</button>
+        </div>
+      </TabStrip>
       <div :id="panelId" ref="previewHost" role="tabpanel" :aria-labelledby="sheets.length > 1 ? `${panelId}-tab-${selected}` : undefined" />
       <p v-if="preparing" role="status">{{ ui.loadingLabel }}</p>
       <p v-if="controls.error" role="alert">{{ controls.error.message }}</p>
