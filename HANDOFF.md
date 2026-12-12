@@ -40,7 +40,7 @@ The built-in role list is fixed in `apps/apostrophe/lib/policy.js`. Administrato
 
 The website frontend uses its own resource definitions and compatible locked npm versions. The media library runs in the native Apostrophe editor. Loom uploads use the Apostrophe asset adapter. The adapter maps Loom's `pageSize`, `sort`, and `order` to the CMS query fields `limit`, `sort_by`, and `sort`. Each localized master record uses its ID and locale as its identity.
 
-The theme store accepts both the plain-text values saved by early website builds and Carta's JSON-encoded preference. It writes Carta's format after loading. The browser verifier starts with a legacy preference and checks the rendered surface and outline colors before and after a theme change and reload.
+The Admin Panel accepts both the plain-text values saved by early website builds and Carta's JSON-encoded preference. It writes Carta's format when the user changes the theme. The browser verifier starts with a legacy preference and checks the rendered surface and outline colors before and after a theme change and reload.
 
 ## HK Realtindo website
 
@@ -328,7 +328,7 @@ Both application builds passed directly. In this checkout, the full workspace bu
 
 A read-only audit found no `/manage` or `/admin` URLs in the working PostgreSQL database or the local SQLite snapshot. `pnpm type-check`, `pnpm build`, `pnpm verify`, and `pnpm verify:hkr` passed. The browser suites ran with Astro and Apostrophe as the only servers. They opened the panel through Astro, signed in from a deep link, reloaded an edit form, and used the native Editor and media picker. They published `/manage` and confirmed that both Carta and native page writes reject reserved `/admin` slugs. A separate `pnpm dev` smoke check reached the Admin Panel and the CMS session endpoint on Astro's origin.
 
-The login logo and background use explicit SVG URL imports in Vue. Browser checks decoded both images on the running dev server and from a production build. The login verifier now checks that both images decode.
+Astro applies the saved theme before first paint and renders the Loom M3 indicator while Vue starts. Sign-in uses Carta’s public layout, WebP background, and default Loom loader. Ream supplies the logo, account session, and redirect. The browser check holds the session and sign-in responses to verify both indicators. It also checks that both images decode.
 
 ### Wisp chat
 

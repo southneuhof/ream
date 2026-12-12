@@ -16,6 +16,7 @@ const presentationOf = source => source.includes('</script>') ? source.split('</
 const packageDigest = entries => digest(JSON.stringify(entries.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)))
 
 function localWebPath(file) {
+  if (file === 'src/routes/(public)/public.layout.vue') return 'apps/site/src/admin/layouts/PublicLayout.vue'
   if (file.startsWith('src/')) return 'apps/site/src/admin/' + file.slice('src/'.length)
   return 'apps/site/public/admin/' + file.slice('public/'.length)
 }

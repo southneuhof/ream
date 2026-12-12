@@ -173,7 +173,7 @@ The verifier starts the built applications and provisions a disposable SQLite da
 
 ## Verify the Carta frontend
 
-`pnpm build` and `pnpm verify` both check the imported Carta source against the pinned revision. The check covers the Loom, Spool, and Utilities trees, the shared navigation templates, the route query adapter, stylesheets and their package declarations, and fonts. Ream owns the Astro shell, login, branding, and Editor integration. `pnpm verify:frontend` runs that check by itself from a Git checkout. `pnpm verify:loom` runs Loom's unit and Chromium suites with the workspace's Vue compiler.
+`pnpm build` and `pnpm verify` both check the imported Carta source against the pinned revision. The check covers the Loom, Spool, and Utilities trees, the startup styles, theme store, public layout, login background, shared navigation templates, route query adapter, stylesheets and their package declarations, and fonts. Ream owns the Astro shell, authentication, branding, and Editor integration. `pnpm verify:frontend` runs that check by itself from a Git checkout. `pnpm verify:loom` runs Loom's unit and Chromium suites with the workspace's Vue compiler.
 
 The Admin Panel uses Tailwind 4 and Loom M3. Its stylesheet at `apps/site/src/admin/assets/main.css` adjusts the Carta source paths for the Astro workspace. When updating Carta, bring over the affected files and runtime dependencies together. Refresh the source lock with `node scripts/verify-carta-frontend.mjs --refresh ../carta <revision>`, then run the build and both browser suites.
 

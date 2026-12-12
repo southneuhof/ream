@@ -1,12 +1,14 @@
 ---
+import { loadingIndicator } from '@southneuhof/loom-m3-core/icons'
 import AdminPanel from '../../admin/App.vue'
+import '../../admin/assets/startup.css'
 import '../../admin/styles'
 
 Astro.response.headers.set('Cache-Control', 'private, no-store')
 ---
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="light">
   <head>
     <meta charset="UTF-8" />
     <title>Admin Panel</title>
@@ -19,11 +21,23 @@ Astro.response.headers.set('Cache-Control', 'private, no-store')
     <meta name="msapplication-TileColor" content="#da532c">
     <meta name="theme-color" content="#ffffff">
     <meta name="robots" content="noindex">
+    <script is:inline>
+      try {
+        const preference = localStorage.getItem('colorPreference')
+        if (preference === 'dark' || preference === '"dark"') {
+          document.documentElement.classList.replace('light', 'dark')
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="app">
       <AdminPanel client:only="vue">
-        <div slot="fallback" data-app-loading role="status" style="min-height: var(--app-content-height, 100dvh); display: grid; place-items: center; font-family: system-ui, sans-serif; color-scheme: light dark">Loading…</div>
+        <div slot="fallback" data-app-loading role="progressbar" aria-label="Loading">
+          <svg data-slot="loading-indicator-shape" width="48" height="48" {...loadingIndicator.svg} aria-hidden="true">
+            <path {...loadingIndicator.path} />
+          </svg>
+        </div>
       </AdminPanel>
     </div>
   </body>

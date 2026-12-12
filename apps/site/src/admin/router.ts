@@ -1,9 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { adminPath } from '@carta/contracts'
 import Login from './views/Login.vue'
-import Pages from './views/Pages.vue'
-import Record from './views/Record.vue'
-import AuthenticatedLayout from './layouts/AuthenticatedLayout.vue'
 import PublicLayout from './layouts/PublicLayout.vue'
 import { allows, refreshSession, session, sessionError } from './session'
 import { masterEntries, masterPermission } from './master-data'
@@ -19,12 +16,12 @@ export const router = createRouter({
     },
     {
       path: '/',
-      component: AuthenticatedLayout,
+      component: () => import('./layouts/AuthenticatedLayout.vue'),
       children: [
         { path: '', redirect: { name: 'pages' } },
         { path: 'editor', name: 'editor', component: () => import('./views/Editor.vue'), meta: { permission: 'pages.edit', editorPane: true } },
-        { path: 'pages', name: 'pages', component: Pages, meta: { permission: 'pages.read' } },
-        { path: 'pages/:id/edit', name: 'page-edit', component: Record, props: true, meta: { permission: 'pages.manage' } },
+        { path: 'pages', name: 'pages', component: () => import('./views/Pages.vue'), meta: { permission: 'pages.read' } },
+        { path: 'pages/:id/edit', name: 'page-edit', component: () => import('./views/Record.vue'), props: true, meta: { permission: 'pages.manage' } },
         { path: 'dashboard', redirect: dashboardReports.search.to },
         { path: 'dashboard/search', name: dashboardReports.search.to.name, component: () => import('./views/analytics/SearchPerformance.vue'), meta: { permission: dashboardReports.search.permission } },
         { path: 'dashboard/acquisition', name: dashboardReports.acquisition.to.name, component: () => import('./views/analytics/Acquisition.vue'), meta: { permission: dashboardReports.acquisition.permission } },

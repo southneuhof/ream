@@ -60,7 +60,7 @@ async function login() {
       <div v-if="!loading" class="flex w-full flex-row items-center gap-2">
         <Button :disabled="loading" type="submit" class="mt-6 w-full">Login</Button>
       </div>
-      <Button v-else disabled variant="tonal" class="mt-6 w-full"><Loader variant="circular" size="sm" class="size-5" /></Button>
+      <Button v-else disabled variant="tonal" class="mt-6 w-full"><Loader size="sm" class="size-5" /></Button>
     </form>
     <div class="flex w-full items-center justify-center">
       <Toast v-if="loginMessage.message" :type="loginMessage.type" role="alert">{{ loginMessage.message }}</Toast>

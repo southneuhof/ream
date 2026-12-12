@@ -14,7 +14,11 @@
     "src/assets/themes/dark.css": "df62f2a093ee0c55fc2b0fdb226e76e51a713b9e9c99f56a54e33e97871895a2",
     "src/assets/themes/light-extension.css": "59e1598c148a907f705987c8f94f6773f03921592a90029539352af9850ac477",
     "src/assets/themes/light.css": "1ea6b5dd503fb9441950a1930994a18a73ad959afcb70d91648984bfbdd26a36",
-    "src/framework/adapters/query/routeQuery.ts": "e2b370c2a598aa666bff121f054e415f12821bfbd61736a0001e26f2c9eb7a59"
+    "src/framework/adapters/query/routeQuery.ts": "e2b370c2a598aa666bff121f054e415f12821bfbd61736a0001e26f2c9eb7a59",
+    "src/assets/startup.css": "86171e41c1e65146031c2f29a664396b8e4dedee7dcec9d1e42491ba9895956b",
+    "src/assets/app/login/login-background.webp": "e837483b62219c3bdf13838cea230044734dfbe628dc641f6d5085f40b6ab873",
+    "src/stores/colorpreference.ts": "a9c2c15b2941871687e33f1ed0e8f2d2e20c74b3f129d31dd9955156c3984143",
+    "src/routes/(public)/public.layout.vue": "7103469abb35fa9a3c54d364543437ce693b6d0d1e4315e0df432bbc2d89c05a"
   },
   "presentation": {
     "src/components/navigations/CommandPalette.vue": "311839f78a0c01992cdfe81c214fa69058dc5ff0152a64607ae209b5566059bf",

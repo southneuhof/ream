@@ -263,17 +263,7 @@ async function main(media) {
     }, { times: 1 })
     try {
       await editor.getByRole('button', { name: 'Login', exact: true }).click()
-      const spinner = editor.locator('form button:disabled svg[role="progressbar"]')
-      await spinner.waitFor()
-      const state = await spinner.evaluate(svg => {
-        const path = svg.querySelector('[data-slot="circular-progress-indicator"]')
-        return {
-          sweeping: path.getAnimations().some(animation => animation.playState === 'running'),
-          dash: getComputedStyle(path).strokeDasharray,
-        }
-      })
-      assert(state.sweeping && state.dash !== 'none',
-        `Login should show an animated arc while the request is pending. Observed ${JSON.stringify(state)}`)
+      await verifyLoadingIndicator(editor.locator('form button:disabled'))
     } finally {
       submission.resolve()
     }
@@ -645,6 +635,14 @@ async function verifyPageDeletion(tab, admin, author, publisher) {
   assert.equal((await fetch(origin.site + '/test/test')).status, 200)
 }
 
+async function verifyLoadingIndicator(container) {
+  const indicator = container.getByRole('progressbar', { name: 'Loading', exact: true })
+  const shape = indicator.locator('svg')
+  await shape.waitFor()
+  assert(await shape.evaluate(svg => svg.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')),
+    'The loading indicator must animate while the request is pending.')
+}
+
 async function verifyFrontendStartup(tab) {
   const response = Promise.withResolvers()
   await tab.route('**/api/v1/carta/session', async route => {
@@ -653,11 +651,13 @@ async function verifyFrontendStartup(tab) {
   }, { times: 1 })
   try {
     assert.equal((await tab.goto(adminUrl, { waitUntil: 'commit' })).status(), 200)
-    await tab.getByRole('status').filter({ hasText: 'Loading…' }).waitFor()
+    await verifyLoadingIndicator(tab)
+    await tab.screenshot({ path: join(output, 'carta-loading.png') })
   } finally {
     response.resolve()
   }
   await tab.getByRole('alert').getByRole('heading', { name: 'Something went wrong.' }).waitFor()
+  assert.equal(await tab.getByRole('progressbar').count(), 0)
   assert.equal(await tab.locator('html').getAttribute('data-page-state'), 'error')
 
   const fonts = await tab.evaluate(async () => (await document.fonts.load('900 16px "Google Sans Flex"')).length)

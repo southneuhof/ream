@@ -4,15 +4,12 @@ import { storage } from '@southneuhof/utilities/storage'
 
 type ColorMode = 'light' | 'dark'
 
-const preferenceKey = 'colorPreference'
-const stored = localStorage.getItem(preferenceKey)
-const value = ref<ColorMode>(stored === 'dark' || stored === '"dark"' ? 'dark' : 'light')
+const value = ref<ColorMode>(document.documentElement.classList.contains('dark') ? 'dark' : 'light')
 
 watch(
   value,
   (newValue) => {
     document.documentElement.className = newValue
-    storage.localStorage.set(preferenceKey, newValue)
   },
   { immediate: true }
 )
@@ -20,6 +17,7 @@ watch(
 export const useColorPreference = defineStore('colorPreference', () => {
   function set(mode: ColorMode) {
     value.value = mode
+    storage.localStorage.set('colorPreference', value.value)
   }
 
   function toggle() {
