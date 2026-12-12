@@ -175,7 +175,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateScrollFades))
 
 .sidebar-collapse-enter-active,
 .sidebar-collapse-leave-active {
-  transition: height 80ms ease-in-out;
+  transition: height 120ms ease-in-out;
 }
 
 .sidebar-collapse-enter-to,
