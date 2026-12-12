@@ -106,7 +106,7 @@ describe("shared primitive browser behavior", () => {
     }
   });
 
-  it("selects only the tab where the drag ends and ignores disabled targets", async () => {
+  it("snaps the dragged pill to the nearest tab and ignores disabled targets", async () => {
     const selected = ref("table");
     const changes: string[] = [];
     mount({
@@ -132,11 +132,18 @@ describe("shared primitive browser behavior", () => {
     await expect.element(cards).toHaveAttribute("aria-selected", "true");
     await expect.element(cards).toHaveFocus();
     await userEvent.dragAndDrop(cards, page.getByRole("tab", { name: "Map" }));
-    expect(changes).toEqual(["cards"]);
+    const { width, height } = cards.element().getBoundingClientRect();
+    await userEvent.dragAndDrop(cards, cards, {
+      sourcePosition: { x: width * 0.85, y: height / 2 },
+      targetPosition: { x: width * 0.15, y: height / 2 },
+    });
+    await expect.element(list).toHaveFocus();
+    expect(changes).toEqual(["cards", "list"]);
   });
 
-  it("moves focus and selects the next tab with the keyboard", async () => {
+  it("moves keyboard focus and selection without shifting the tabs", async () => {
     const host = document.createElement("div");
+    host.style.setProperty("--md-ref-typeface-plain", "Arial, sans-serif");
     document.body.append(host);
     const model = ref("qa");
     const app = createApp({
@@ -144,7 +151,7 @@ describe("shared primitive browser behavior", () => {
         h(ViewTabs, {
           modelValue: model.value,
           "onUpdate:modelValue": (value: string) => (model.value = value),
-          items: [{ value: "qa", label: "QA" }, { value: "hsse", label: "HSSE" }],
+          items: [{ value: "qa", label: "QA" }, { value: "hsse", label: "Health and safety" }],
           label: "KPI category",
         }),
     });
@@ -153,10 +160,13 @@ describe("shared primitive browser behavior", () => {
     await settle();
 
     const first = page.getByRole("tab", { name: "QA" });
-    const next = page.getByRole("tab", { name: "HSSE" });
+    const next = page.getByRole("tab", { name: "Health and safety" });
     await first.click();
+    const left = next.element().getBoundingClientRect().left;
     await userEvent.keyboard("{ArrowRight}");
     await expect.element(next).toHaveFocus();
     await expect.element(next).toHaveAttribute("aria-selected", "true");
+    await Promise.all(next.element().getAnimations().map(animation => animation.finished));
+    expect(next.element().getBoundingClientRect().left).toBe(left);
   });
 });

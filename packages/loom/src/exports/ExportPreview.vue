@@ -93,7 +93,7 @@ function navigateSheets(event: KeyboardEvent) {
       </DialogHeader>
       <TabStrip v-show="sheets.length > 1" :active="selected" compact>
         <div role="tablist" :aria-label="ui.exportWorksheetsLabel">
-          <button v-for="(sheet, index) in sheets" :id="`${panelId}-tab-${index}`" ref="tabButtons" :key="index" type="button" role="tab" :tabindex="selected === index ? 0 : -1" :aria-controls="panelId" :aria-selected="selected === index" class="m3-state-layer" @keydown="navigateSheets" @click="showSheet(index)">{{ sheet.name }}</button>
+          <button v-for="(sheet, index) in sheets" :id="`${panelId}-tab-${index}`" ref="tabButtons" :key="index" type="button" role="tab" :tabindex="selected === index ? 0 : -1" :aria-controls="panelId" :aria-selected="selected === index" class="m3-state-layer" @keydown="navigateSheets" @click="showSheet(index)"><span :data-tab-label="sheet.name">{{ sheet.name }}</span></button>
         </div>
       </TabStrip>
       <div :id="panelId" ref="previewHost" role="tabpanel" :aria-labelledby="sheets.length > 1 ? `${panelId}-tab-${selected}` : undefined" />

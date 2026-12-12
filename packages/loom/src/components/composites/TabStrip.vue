@@ -5,45 +5,44 @@ import { ref, useTemplateRef } from 'vue'
 const props = defineProps<{ active: number; compact?: boolean; vertical?: boolean; tonal?: boolean }>()
 const strip = useTemplateRef<HTMLDivElement>('strip')
 const overflow = ref(false)
-const drag = ref<{ id: number; start: number; size: number; last: number; index: number; position?: number }>()
+const drag = ref<{ id: number; start: number; size: number; tabs: HTMLElement[]; index: number; position?: number }>()
 
 useResizeObserver(() => [strip.value, strip.value?.querySelector<HTMLElement>(':scope > *')], () => {
   const el = strip.value
   overflow.value = !!el && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
 })
 
-function tabAt(element: Element | null) {
-  const tab = element?.closest<HTMLElement>('a[href], button:enabled')
-  if (tab?.parentElement === strip.value?.firstElementChild) return tab
-}
-
 function press(event: PointerEvent) {
   if (drag.value || !event.isPrimary || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-  const tab = tabAt(event.target as Element)
-  if (!tab?.parentElement) return
+  const tab = (event.target as Element).closest<HTMLElement>('a[href], button:enabled')
+  if (!tab?.parentElement || tab.parentElement !== strip.value?.firstElementChild) return
   event.preventDefault()
   strip.value?.setPointerCapture(event.pointerId)
-  const tabs = Array.from(tab.parentElement.querySelectorAll(':scope > :is([role="tab"], a, [aria-disabled])'))
+  const tabs = Array.from(tab.parentElement.querySelectorAll<HTMLElement>(':scope > :is([role="tab"], a, [aria-disabled])'))
   const { width, height } = tab.getBoundingClientRect()
   const size = props.vertical ? height : tab.matches(':dir(rtl)') ? -width : width
   const start = props.vertical ? event.clientY : event.clientX
-  drag.value = { id: event.pointerId, start, size, last: tabs.length - 1, index: tabs.indexOf(tab) }
+  drag.value = { id: event.pointerId, start, size, tabs, index: tabs.indexOf(tab) }
 }
 
 function move(event: PointerEvent) {
   const session = drag.value
   if (!session || session.id !== event.pointerId) return
   const delta = (props.vertical ? event.clientY : event.clientX) - session.start
-  session.position = Math.max(0, Math.min(session.last, session.index + delta / session.size))
+  if (session.position === undefined && Math.abs(delta) < 4) return
+  session.position = Math.max(0, Math.min(session.tabs.length - 1, session.index + delta / session.size))
 }
 
 function finish(event: PointerEvent) {
-  if (drag.value?.id !== event.pointerId) return
+  const session = drag.value
+  if (session?.id !== event.pointerId) return
+  if (event.type === 'pointerup') move(event)
   drag.value = undefined
   if (event.type !== 'pointerup') return
-  const tab = tabAt(document.elementFromPoint(event.clientX, event.clientY))
-  tab?.focus({ focusVisible: false })
-  tab?.click()
+  const tab = session.tabs[Math.round(session.position ?? session.index)]
+  if (!tab?.matches('a[href], button:enabled')) return
+  tab.focus({ focusVisible: false })
+  tab.click()
 }
 
 useEventListener('blur', () => { drag.value = undefined })
@@ -54,7 +53,7 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
   <div
     ref="strip"
     class="tab-strip"
-    :class="{ compact, vertical, tonal, overflow, dragging: drag?.position !== undefined }"
+    :class="{ compact, vertical, tonal, overflow, pressed: drag, dragging: drag?.position !== undefined }"
     :style="{ '--index': drag?.position ?? drag?.index ?? active }"
     @pointerdown="press"
     @pointermove="move"
@@ -95,7 +94,7 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   min-width: max-content;
-  overflow: visible;
+  overflow: clip;
   border: 0;
   border-radius: inherit;
   background: var(--md-sys-color-surface-container);
@@ -122,6 +121,16 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
 .tab-strip:dir(rtl):not(.vertical) > :deep(*)::after { translate: calc(-100% * var(--index)) 0 }
 .vertical > :deep(*)::after { translate: 0 calc(100% * var(--index)) }
 .tab-strip :deep([data-slot="tabs-indicator"]) { display: none }
+
+.tab-strip :deep([data-tab-label]) { text-align: center }
+.tab-strip :deep([data-tab-label])::after {
+  content: attr(data-tab-label);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+}
 
 .tab-strip :deep(:is([role="tab"], a, [aria-disabled="true"])) {
   display: inline-flex;
@@ -154,10 +163,20 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
 .tab-strip :deep(:focus-visible) {
   outline: 1px solid color-mix(in srgb, var(--md-sys-color-on-surface) 55%, transparent);
 }
-.dragging :deep(:is(a, button))::before { opacity: 0; transition: none }
+.pressed :deep(:is(a, button))::before { opacity: 0 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tab-strip > :deep(*)::after { transition: translate 180ms ease-out }
-  .dragging > :deep(*)::after { transition: none }
+  .tab-strip > :deep(*)::after {
+    transition-property: translate, scale;
+    transition-duration: var(--md-sys-motion-spring-fast-spatial-duration);
+    transition-timing-function: var(--md-sys-motion-spring-fast-spatial);
+  }
+  .pressed > :deep(*)::after { scale: .96 .9 }
+  .dragging > :deep(*)::after { transition-property: scale }
+  .tab-strip :deep(:is([role="tab"], a)) {
+    transition-property: color, font-weight;
+    transition-duration: var(--md-sys-motion-spring-fast-effects-duration);
+    transition-timing-function: var(--md-sys-motion-spring-fast-effects);
+  }
 }
 </style>

@@ -48,7 +48,7 @@ const iconSize = computed(() => props.compact ? 'sm' : 'base')
       <template v-for="item in routes" :key="item.target.path">
         <span v-if="item.disabled" aria-disabled="true">
           <Icon v-if="item.icon" :name="item.icon" :size="iconSize" />
-          <span>{{ item.label }}</span>
+          <span :data-tab-label="item.label">{{ item.label }}</span>
         </span>
         <RouterLink
           v-else
@@ -58,7 +58,7 @@ const iconSize = computed(() => props.compact ? 'sm' : 'base')
           v-bind="{ 'data-state': item.target.path === activePath ? 'active' : 'inactive', 'aria-current': item.target.path === activePath ? 'page' : undefined }"
         >
           <Icon v-if="item.icon" :name="item.icon" :size="iconSize" />
-          <span>{{ item.label }}</span>
+          <span :data-tab-label="item.label">{{ item.label }}</span>
         </RouterLink>
       </template>
     </nav>
@@ -75,7 +75,7 @@ const iconSize = computed(() => props.compact ? 'sm' : 'base')
       <TabsList v-bind="{ 'aria-label': props.label }">
         <TabsTrigger v-for="item in localItems" :key="item.value" :value="item.value" :disabled="item.disabled" data-ripple="off">
           <Icon v-if="item.icon" :name="item.icon" :size="iconSize" />
-          <span>{{ item.label }}</span>
+          <span :data-tab-label="item.label">{{ item.label }}</span>
         </TabsTrigger>
       </TabsList>
     </TabStrip>
