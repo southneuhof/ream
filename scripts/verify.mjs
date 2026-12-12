@@ -719,7 +719,7 @@ async function verifySidebarMotion(sidebar) {
         const animation = group?.getAnimations()[0]
         if (!animation) continue
         animation.pause()
-        const heights = [0, 90, 180].map(time => {
+        const heights = [0, 40, 80].map(time => {
           animation.currentTime = time
           return group.getBoundingClientRect().height
         })
@@ -730,7 +730,7 @@ async function verifySidebarMotion(sidebar) {
     })
     assert.equal(start, opening ? 0 : expanded)
     assert.equal(end, opening ? expanded : 0)
-    assert(Math.abs(middle - expanded / 2) < expanded / 6, 'Sidebar must be in the middle third of its travel at 90 ms')
+    assert(Math.abs(middle - expanded / 2) < expanded / 6, 'Sidebar must be in the middle third of its travel at 40 ms')
     if (!opening) await sidebar.getByRole('link', { name: 'Articles', exact: true }).waitFor({ state: 'detached' })
   }
 }
