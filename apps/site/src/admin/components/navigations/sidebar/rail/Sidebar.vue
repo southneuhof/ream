@@ -39,6 +39,12 @@ function isActiveRoute(moduleName: string, routeName: string, to: VisibleNavigat
   return routeName === String(route.name) || (moduleName === activeModule.value && matchesNavigationPath(route.path, router.resolve(to).path))
 }
 
+function measureGroup(element: Element) {
+  const group = element as HTMLElement
+  const height = group.children[0].getBoundingClientRect().height
+  group.style.setProperty('--sidebar-group-height', `${height}px`)
+}
+
 function updateScrollFades() {
   const element = navigationElement.value
   if (!element) return
@@ -106,9 +112,9 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateScrollFades))
               <template #trailing><Icon :name="isGroupOpen(module.name) ? 'arrow-up-s' : 'arrow-down-s'" /></template>
             </Button>
 
-            <Transition name="sidebar-collapse">
-              <div v-if="isGroupOpen(module.name)" :id="`sidebar-group-${module.name}`" class="grid grid-rows-[1fr]">
-                <div class="space-y-1 overflow-hidden">
+            <Transition name="sidebar-collapse" @enter="measureGroup" @before-leave="measureGroup">
+              <div v-if="isGroupOpen(module.name)" :id="`sidebar-group-${module.name}`" class="overflow-hidden">
+                <div class="space-y-1">
                   <div class="h-1"></div>
                   <template v-for="entry in module.routes" :key="entry.name">
                     <p v-if="'separator' in entry" class="ml-3 px-3 pb-1 pt-2 text-xs font-medium text-on-surface-variant">{{ entry.name }}</p>
@@ -169,12 +175,17 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateScrollFades))
 
 .sidebar-collapse-enter-active,
 .sidebar-collapse-leave-active {
-  transition: grid-template-rows 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: height 180ms ease-in-out;
+}
+
+.sidebar-collapse-enter-to,
+.sidebar-collapse-leave-from {
+  height: var(--sidebar-group-height);
 }
 
 .sidebar-collapse-enter-from,
 .sidebar-collapse-leave-to {
-  grid-template-rows: 0fr;
+  height: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

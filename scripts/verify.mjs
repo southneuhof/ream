@@ -706,9 +706,39 @@ async function verifyPageRouteReservation(publisher) {
   assert.match(await publicPage.text(), /<title>Manage<\/title>/)
 }
 
+async function verifySidebarMotion(sidebar) {
+  const editorial = sidebar.getByRole('button', { name: 'Editorial', exact: true })
+  const expanded = await editorial.evaluate(button => document.getElementById(button.getAttribute('aria-controls')).getBoundingClientRect().height)
+  for (const opening of [false, true]) {
+    const [start, middle, end] = await editorial.evaluate(async button => {
+      const id = button.getAttribute('aria-controls')
+      button.click()
+      for (let frame = 0; frame < 10; frame++) {
+        await new Promise(requestAnimationFrame)
+        const group = document.getElementById(id)
+        const animation = group?.getAnimations()[0]
+        if (!animation) continue
+        animation.pause()
+        const heights = [0, 90, 180].map(time => {
+          animation.currentTime = time
+          return group.getBoundingClientRect().height
+        })
+        animation.finish()
+        return heights
+      }
+      throw new Error('Sidebar group did not animate')
+    })
+    assert.equal(start, opening ? 0 : expanded)
+    assert.equal(end, opening ? expanded : 0)
+    assert(Math.abs(middle - expanded / 2) < expanded / 6, 'Sidebar must be in the middle third of its travel at 90 ms')
+    if (!opening) await sidebar.getByRole('link', { name: 'Articles', exact: true }).waitFor({ state: 'detached' })
+  }
+}
+
 async function verifyDesktopShell(tab) {
   const sidebar = tab.getByRole('navigation', { name: 'Main navigation' })
   await sidebar.getByRole('link', { name: 'Pages', exact: true }).waitFor()
+  await verifySidebarMotion(sidebar)
   assert.equal(await sidebar.getByRole('link', { name: /^(Masters|Cases)$/ }).count(), 0)
   await tab.getByRole('navigation', { name: 'Breadcrumb' }).getByText('Pages', { exact: true }).waitFor()
   await verifyShellColors(tab, 'rgb(253, 252, 248)', 'rgb(208, 205, 198)')
