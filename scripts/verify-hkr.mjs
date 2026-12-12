@@ -416,9 +416,12 @@ async function switchArticleVersion(frame, version) {
   const article = frame.locator(`.hkr-article-detail[data-article-mode="${version.toLowerCase()}"]`)
   await article.waitFor()
   const body = article.locator('.hkr-article-detail__body')
-  if (version === 'Draft') await body.evaluate(element => element.scrollIntoView({ block: 'center' }))
-  const editable = article.locator('[data-apos-area-editable]')
+  const editable = body.locator('[data-apos-area-editable]')
   await editable.waitFor({ state: version === 'Draft' ? 'attached' : 'detached' })
+  if (version === 'Draft') {
+    await frame.waitForLoadState('load')
+    await editable.evaluate(element => element.scrollIntoView({ block: 'center' }))
+  }
   return body
 }
 
