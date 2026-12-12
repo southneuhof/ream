@@ -42,7 +42,7 @@ function finish(event: PointerEvent) {
   drag.value = undefined
   if (event.type !== 'pointerup') return
   const tab = tabAt(document.elementFromPoint(event.clientX, event.clientY))
-  tab?.focus()
+  tab?.focus({ focusVisible: false })
   tab?.click()
 }
 
@@ -135,7 +135,7 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
   color: var(--md-sys-color-on-surface-variant);
   font: 500 14px/20px var(--md-ref-typeface-plain);
   cursor: pointer;
-  outline-offset: -3px;
+  outline-offset: -2px;
 }
 
 .compact :deep(:is([role="tab"], a, [aria-disabled="true"])) {
@@ -151,7 +151,9 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
   font-weight: 600;
 }
 
-.tab-strip :deep(:focus-visible) { outline: 2px solid var(--md-sys-color-primary) }
+.tab-strip :deep(:focus-visible) {
+  outline: 1px solid color-mix(in srgb, var(--md-sys-color-on-surface) 55%, transparent);
+}
 .dragging :deep(:is(a, button))::before { opacity: 0; transition: none }
 
 @media (prefers-reduced-motion: no-preference) {
