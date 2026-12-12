@@ -29,10 +29,10 @@ function scope(rule) {
       const documentRoot = (first?.type === 'tag' && ['html', 'body'].includes(first.value))
         || (first?.type === 'pseudo' && [':root', ':host'].includes(first.value))
       if (documentRoot) {
-        first.replaceWith(selectorParser.className({ value: 'hkr-site' }))
+        first.replaceWith(selectorParser.className({ value: 'page-sections' }))
         selectors.add(selector.toString().trim())
       } else {
-        selectors.add(`:where(.hkr-site) ${selector.toString().trim()}`)
+        selectors.add(`:where(.page-sections) ${selector.toString().trim()}`)
       }
     })
   }).processSync(rule.selector)

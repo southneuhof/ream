@@ -1,28 +1,29 @@
 ---
-import Heading from '../../../../site/src/hkr/Heading.astro'
-import Media from '../../../../site/src/hkr/Media.astro'
+import Field from '../shared/Field.astro'
+import Heading from '../../../../site/src/sections/Heading.astro'
+import Media from '../../../../site/src/sections/Media.astro'
 
 const { widget } = Astro.props
 const groups: any[] = widget.groups ?? []
 ---
-<section class="w-full max-w-screen-xl mx-auto flex flex-col gap-lg py-6 lg:py-12 px-6 lg:px-12" data-hkr-section="location-map">
+<section class="w-full max-w-screen-xl mx-auto flex flex-col gap-lg py-6 lg:py-12 px-6 lg:px-12" data-section="location-map">
   <Heading {widget} />
-  <div class="hkr-location-panel" data-with-places={groups.length > 0 ? '' : undefined}>
-    <div class="hkr-location-embed">
+  <div class="section-location-panel" data-with-places={groups.length > 0 ? '' : undefined}>
+    <div class="section-location-embed">
       <Media player={widget.embed} label="Peta lokasi" class="rounded-sm w-full" />
     </div>
     {groups.length > 0 && (
-      <div class="hkr-location-places">
+      <div class="section-location-places">
         {groups.map(group => (
           <div class="flex flex-col gap-base">
             <div class="flex items-center gap-sm pl-4">
-              <h3 class="font-semibold whitespace-nowrap">{group.title}</h3><span class="h-px flex-grow bg-outline-variant"></span>
+              <Field doc={group} name="title" tag="h3" class="font-semibold whitespace-nowrap" /><span class="h-px flex-grow bg-outline-variant"></span>
             </div>
-            <ul class="hkr-nearby-list flex gap-sm px-4">
+            <ul class="section-nearby-list flex gap-sm px-4">
               {(group.items ?? []).map((item: any) => (
                 <li class="flex items-center gap-sm">
-                  <Media value={item.image} label="" class="w-16 h-16 aspect-square object-cover shrink-0" />
-                  <span class="text-sm">{item.title}</span>
+                  <Media doc={item} value={item.image} label="" class="w-16 h-16 aspect-square object-cover shrink-0" />
+                  <Field doc={item} name="title" class="text-sm" />
                 </li>
               ))}
             </ul>

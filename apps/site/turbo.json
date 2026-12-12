@@ -1,0 +1,7 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/apostrophe/modules/widgets/**"] },
+    "type-check": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/apostrophe/modules/widgets/**"] }
+  }
+}

@@ -1,19 +1,21 @@
 ---
-import { linkFor } from '../../../../site/src/hkr/links.js'
+import Field from '../shared/Field.astro'
+import { linkFor } from '../../../../site/src/sections/links.js'
 
 const link = linkFor(Astro)
 
 const { widget } = Astro.props
+const editing = widget._edit && Astro.url.searchParams.get('aposEdit')
 const links: any[] = widget.items ?? []
 ---
 {links.length > 0 && (
-  <details class="hkr-project-contact" data-hkr-project-contact data-hkr-section="floating-contact-button">
+  <details class="section-project-contact" data-section-project-contact data-section="floating-contact-button">
     <summary aria-label="Kontak proyek"><i class="ri-customer-service-2-line" aria-hidden="true"></i></summary>
     <div>
       {links.map(item => link(item.link) && (
-        <a href={link(item.link)} aria-label={item.title || item.image?.replace(/^ri-/, '').split('-')[0] || 'Kontak'}>
+        <a href={editing ? undefined : link(item.link)} aria-label={item.title || item.image?.replace(/^ri-/, '').split('-')[0] || 'Kontak'}>
           {/^ri-[a-z0-9-]+$/.test(item.image) && <i class={item.image} aria-hidden="true"></i>}
-          {item.title}
+          <Field doc={item} name="title" />
         </a>
       ))}
     </div>

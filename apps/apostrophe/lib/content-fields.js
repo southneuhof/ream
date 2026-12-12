@@ -1,3 +1,5 @@
+import { sectionTypes } from '../modules/widgets/types.js'
+
 export const pageFields = {
   add: {
     seoDescription: { type: 'string', label: 'Search description', max: 160 },
@@ -5,7 +7,11 @@ export const pageFields = {
       type: 'area',
       label: 'Page content',
       options: {
-        widgets: { 'text-block': {}, '@apostrophecms/image': {} },
+        widgets: {
+          ...Object.fromEntries(sectionTypes.map(type => [type, {}])),
+          '@apostrophecms/image': {},
+          '@apostrophecms/rich-text': {},
+        },
       },
     },
   },

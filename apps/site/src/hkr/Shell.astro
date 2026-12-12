@@ -1,7 +1,7 @@
 ---
 import indonesianNavigation from './navigation.json'
 import englishNavigation from './navigation.en.json'
-import { linkFor } from './links.js'
+import { linkFor } from '../sections/links.js'
 import LanguageChooser from '../templates/LanguageChooser.astro'
 import type { LanguageLink } from '../locale'
 import './shell.css'
@@ -41,7 +41,7 @@ const lightNav = !article
 
 <link rel="stylesheet" href="/hkr/reference.css" />
 
-<hkr-shell class="hkr-site" data-light-nav={lightNav ? '' : undefined}>
+<hkr-shell class="hkr-site page-sections" data-light-nav={lightNav ? '' : undefined}>
   {!hideNavbar && (
     <Fragment>
       <div class="hkr-desktop">

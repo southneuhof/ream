@@ -1,17 +1,19 @@
 ---
-import Media from '../../../../site/src/hkr/Media.astro'
-import { actionClass, background, linkFor } from '../../../../site/src/hkr/links.js'
+import Field from './Field.astro'
+import Media from '../../../../site/src/sections/Media.astro'
+import { actionClass, background, linkFor } from '../../../../site/src/sections/links.js'
 
 const link = linkFor(Astro)
 
 const { widget } = Astro.props
+const editing = widget._edit && Astro.url.searchParams.get('aposEdit')
 const href = link(widget.link)
 const type = widget.type
 const picture = background(widget.background)
 const width = widget.width === 'lg' ? 'max-w-screen-lg' : widget.width === 'full' ? '' : 'max-w-screen-xl'
 const center = widget.align === 'center'
 const align = center ? 'text-center items-center' : widget.align === 'right' ? 'text-right items-end' : 'text-left items-start'
-const hasText = !!(widget.title || widget.subtitle || widget.body || href)
+const hasText = editing || !!(widget.title || widget.subtitle || widget.body || href)
 const imageFirst = type === 'text-banner' || widget.imageFirst
 const textBanner = type === 'text-banner'
 const mediaClass = 'w-full object-cover object-center' +
@@ -20,39 +22,39 @@ const linkAlignment = textBanner || widget.linkAlign === 'right' ? 'justify-end'
   widget.linkAlign === 'center' ? 'justify-center' : 'justify-start'
 ---
 {type === 'general-banner' ? (
-  <section class:list={['flex flex-col', widget.overlay ? 'text-surface text-shadow-outline-variant' : 'text-on-surface']} data-hkr-section={type}>
+  <section class:list={['flex flex-col', widget.overlay ? 'text-surface text-shadow-outline-variant' : 'text-on-surface']} data-section={type}>
     <div class:list={['h-fit flex justify-center bg-cover bg-center border-b border-outline-variant lg:h-[50vh]', widget.body ? 'items-center' : 'items-end']}
       style={`background-image: ${widget.overlay ? 'linear-gradient(rgba(0,0,0,.16), rgba(0,0,0,.16)), ' : ''}${picture}`}>
       <div class:list={[
         'px-6 mt-[48px] lg:mt-0 lg:px-12 flex gap-4 max-w-screen-xl w-full',
         widget.body ? 'pt-12 lg:pt-24 pb-12 md:flex-row flex-col items-center' : 'pb-12 pt-24 lg:pt-0 flex-col items-center text-center',
       ]}>
-        <div class="w-full"><h1 class="text-2xl md:text-3xl font-bold">{widget.title}</h1></div>
-        {widget.body && <div class="w-full flex md:items-end md:justify-end"><div class="rtf-content max-w-[50ch]" set:html={widget.body} /></div>}
+        <div class="w-full"><Field doc={widget} name="title" tag="h1" class="text-2xl md:text-3xl font-bold" /></div>
+        {(widget.body || editing) && <div class="w-full flex md:items-end md:justify-end"><Field doc={widget} name="body" tag="div" class="rtf-content max-w-[50ch]" /></div>}
       </div>
     </div>
   </section>
 ) : type === 'content-banner' ? (
   <section class:list={['flex flex-col w-full bg-cover bg-center bg-no-repeat', widget.overlay && 'text-surface text-shadow-outline-variant']}
-    data-hkr-section={type}
+    data-section={type}
     style={`background-image: ${widget.overlay ? 'linear-gradient(rgba(0,0,0,.16), rgba(0,0,0,.16)), ' : ''}linear-gradient(to top, rgba(17,31,85,.2), transparent), ${picture}`}>
     <div class="flex min-h-[40vh] w-full flex-col justify-between items-center text-center gap-lg px-6 lg:px-12 pt-6 md:pt-12 lg:pt-16">
       <div></div>
       <div class="flex flex-col gap-lg w-full items-center justify-center">
         <div class="flex flex-col items-center gap-base">
           <div class="flex flex-col gap-xs">
-            {widget.subtitle && <p class="text-sm">{widget.subtitle}</p>}
-            {widget.title && <h2 class="text-2xl md:text-3xl font-bold">{widget.title}</h2>}
+            <Field doc={widget} name="subtitle" tag="p" class="text-sm" />
+            <Field doc={widget} name="title" tag="h2" class="text-2xl md:text-3xl font-bold" />
           </div>
-          {widget.body && <div class="rtf-content m-base max-w-[80ch]" set:html={widget.body} />}
+          <Field doc={widget} name="body" tag="div" class="rtf-content m-base max-w-[80ch]" />
         </div>
-        {href && <a class={actionClass} href={href}>{widget.linkLabel || 'Lihat Selengkapnya'} <i class="ri-arrow-right-line" aria-hidden="true"></i></a>}
+        {href && <a class={actionClass} href={editing ? undefined : href}><Field doc={widget} name="linkLabel" fallback="Lihat Selengkapnya" /> <i class="ri-arrow-right-line" aria-hidden="true"></i></a>}
       </div>
       {widget.items?.length > 0 && (
-        <div class="hkr-company-highlights flex flex-col md:flex-row items-center justify-center w-full mt-8 md:mt-12">
+        <div class="section-company-highlights flex flex-col md:flex-row items-center justify-center w-full mt-8 md:mt-12">
           {widget.items.map((item: any) => (
             <div class="flex flex-col items-center justify-center text-center gap-sm px-6 py-4 md:px-8 lg:px-12 w-full md:w-auto">
-              <p class="text-3xl font-bold">{item.title}</p><p>{item.subtitle}</p>
+              <Field doc={item} name="title" tag="p" class="text-3xl font-bold" /><Field doc={item} name="subtitle" tag="p" />
             </div>
           ))}
         </div>
@@ -60,30 +62,30 @@ const linkAlignment = textBanner || widget.linkAlign === 'right' ? 'justify-end'
     </div>
   </section>
 ) : (
-  <section data-hkr-section={type} class="flex items-center justify-center w-full">
+  <section data-section={type} class="flex items-center justify-center w-full">
     <div class:list={[
       'w-full py-6 lg:py-12 px-6 lg:px-12 justify-center',
       textBanner ? 'max-w-screen-xl grid grid-cols-1 md:grid-cols-2 gap-lg' :
         [width, widget.layout === 'horizontal' ? 'grid md:grid-cols-2 grid-cols-1 gap-lg' : 'flex flex-col gap-6', align],
     ]}>
-      {imageFirst && <Media value={widget.image} label={widget.title} player={widget.embed} video={widget.video} class={mediaClass} />}
+      {imageFirst && <Media doc={widget} value={widget.image} label={widget.title} player={widget.embed} video={widget.video} class={mediaClass} />}
       {hasText && (
         <div class:list={['flex flex-col', textBanner ? 'gap-sm' : 'gap-4 justify-center', align]}>
-          {(widget.subtitle || widget.title) && <div class="flex flex-col gap-xs">
-            {widget.subtitle && <p class:list={[textBanner && 'text-sm']}>{widget.subtitle}</p>}
-            {widget.title && <h2 class="text-2xl md:text-3xl font-bold">{widget.title}</h2>}
+          {(widget.subtitle || widget.title || editing) && <div class="flex flex-col gap-xs">
+            <Field doc={widget} name="subtitle" tag="p" class:list={[textBanner && 'text-sm']} />
+            <Field doc={widget} name="title" tag="h2" class="text-2xl md:text-3xl font-bold" />
           </div>}
-          {widget.body && <div class="rtf-content m-base" set:html={widget.body} />}
+          <Field doc={widget} name="body" tag="div" class="rtf-content m-base" />
           {href && (
             <div class:list={['flex w-full items-center', linkAlignment]}>
-              <a class={textBanner ? 'font-semibold underline' : actionClass} href={href}>
-                {widget.linkLabel || 'Lihat Selengkapnya'} <i class="ri-arrow-right-line" aria-hidden="true"></i>
+              <a class={textBanner ? 'font-semibold underline' : actionClass} href={editing ? undefined : href}>
+                <Field doc={widget} name="linkLabel" fallback="Lihat Selengkapnya" /> <i class="ri-arrow-right-line" aria-hidden="true"></i>
               </a>
             </div>
           )}
         </div>
       )}
-      {!imageFirst && <Media value={widget.image} label={widget.title} player={widget.embed} video={widget.video} class={mediaClass} />}
+      {!imageFirst && <Media doc={widget} value={widget.image} label={widget.title} player={widget.embed} video={widget.video} class={mediaClass} />}
     </div>
   </section>
 )}

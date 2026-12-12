@@ -14,7 +14,7 @@ function screenshotName(path) {
 }
 
 async function closePromotion(tab) {
-  await tab.locator('dialog[data-hkr-popup][open]').evaluateAll(dialogs => dialogs.forEach(dialog => dialog.close()))
+  await tab.locator('dialog[data-section-popup][open]').evaluateAll(dialogs => dialogs.forEach(dialog => dialog.close()))
 }
 
 async function verifyPublicPages(browser, origin, output, snapshot) {
@@ -38,8 +38,8 @@ async function verifyPublicPages(browser, origin, output, snapshot) {
         assert.equal(await tab.getByRole('navigation', { name: name === 'desktop' ? 'Navigasi utama' : 'Navigasi seluler' }).count() > 0 ||
           await tab.locator(name === 'desktop' ? '.hkr-navbar' : '.hkr-mobile-row').isVisible(), true, path)
         await tab.evaluate(() => document.fonts.ready)
-        const sections = await shell.locator('main [data-hkr-section]').evaluateAll(blocks =>
-          blocks.map(block => block.getAttribute('data-hkr-section')))
+        const sections = await shell.locator('main [data-section]').evaluateAll(blocks =>
+          blocks.map(block => block.getAttribute('data-section')))
         const expected = entry?.sections.map(section => section.type) ?? []
         assert.deepEqual(sections, expected, path)
         const bodyWidth = await tab.evaluate(() => document.documentElement.scrollWidth)
@@ -50,7 +50,7 @@ async function verifyPublicPages(browser, origin, output, snapshot) {
           assert.equal(await tab.locator('link[rel="canonical"]').getAttribute('href'), origin.site + path)
         }
         const screenshot = `${name}-${screenshotName(path)}`
-        if (await tab.locator('dialog[data-hkr-popup][open]').count()) {
+        if (await tab.locator('dialog[data-section-popup][open]').count()) {
           await tab.screenshot({ path: join(output, screenshot + '-popup.png'), animations: 'disabled' })
         }
         await closePromotion(tab)
@@ -134,7 +134,7 @@ async function verifyLocalizedDestinations(browser, origin, publisher) {
   try {
     const list = origin.site + '/en/bisnis-kami'
     const menu = tab.locator('.hkr-mega a').filter({ hasText: /^H City Sawangan$/ })
-    const project = tab.locator('[data-hkr-section="project-list"] a').filter({ hasText: /H City Sawangan/ })
+    const project = tab.locator('[data-section="project-list"] a').filter({ hasText: /H City Sawangan/ })
     const fallback = tab.locator('.hkr-mega a').filter({ hasText: /^Annual Report$/ })
     assert.equal((await tab.goto(list, { waitUntil: 'domcontentloaded' })).status(), 200)
     assert.equal(await menu.getAttribute('href'), '/en' + path)
@@ -170,7 +170,7 @@ async function verifyLocalizedDestinations(browser, origin, publisher) {
 async function verifyProjects(tab, origin) {
   const business = await tab.goto(origin.site + '/bisnis-kami', { waitUntil: 'domcontentloaded' })
   assert.equal(business.status(), 200)
-  const list = tab.locator('[data-hkr-section="project-list"]')
+  const list = tab.locator('[data-section="project-list"]')
   assert.equal(await list.locator('[data-filter-card]').count(), 21)
   await list.getByRole('button', { name: 'Gedung Kantor', exact: true }).click()
   assert.equal(await list.locator('[data-filter-empty]').isVisible(), true)
@@ -184,8 +184,8 @@ async function verifyProjects(tab, origin) {
   await card.click()
   await tab.waitForURL(origin.site + '/bisnis-kami/perumahan/h-city-sawangan', { waitUntil: 'domcontentloaded' })
   await closePromotion(tab)
-  const showcase = tab.locator('[data-hkr-section="product-showcase"]')
-  const sidebarWidth = await showcase.locator('.hkr-property-sidebar').evaluate(sidebar => sidebar.offsetWidth)
+  const showcase = tab.locator('[data-section="product-showcase"]')
+  const sidebarWidth = await showcase.locator('.section-property-sidebar').evaluate(sidebar => sidebar.offsetWidth)
   const overviewWidth = await showcase.locator('[role="tabpanel"]:visible').first().evaluate(panel => panel.offsetWidth)
   assert(overviewWidth > sidebarWidth * 2, 'The desktop detail panel should occupy three columns')
   const clusterList = showcase.getByRole('tablist', { name: 'Cluster perumahan' })
@@ -205,11 +205,11 @@ async function verifyProjects(tab, origin) {
   await showcase.getByRole('tab', { name: 'Virtual Tour' }).click()
   assert.equal(await showcase.locator('iframe:visible').getAttribute('src'), 'https://hkrdamar.viruma.id/id/interactive')
 
-  const map = tab.locator('[data-hkr-section="location-map"]')
+  const map = tab.locator('[data-section="location-map"]')
   assert.deepEqual(await map.getByRole('heading', { level: 3 }).allTextContents(), ['3 Menit', '5 Menit', '10 Menit'])
   await map.getByTitle('Peta lokasi').waitFor()
 
-  const calculator = tab.locator('[data-hkr-calculator]')
+  const calculator = tab.locator('[data-section-calculator]')
   for (const key of ['price', 'deposit', 'term']) {
     await calculator.locator(`select[name="${key}"]`).selectOption({ index: 1 })
   }
@@ -222,7 +222,7 @@ async function verifyAnnualReports(tab, origin) {
   const path = '/hubungan-investor/laporan-tahunan'
   const response = await tab.goto(origin.site + path, { waitUntil: 'domcontentloaded' })
   assert.equal(response.status(), 200)
-  const reports = tab.locator('[data-hkr-section="data-list"]')
+  const reports = tab.locator('[data-section="data-list"]')
   const cards = reports.locator('[data-filter-card]')
   assert.equal(await cards.count(), 5)
   for (const href of await cards.getByRole('link', { name: 'Unduh Dokumen' }).evaluateAll(links => links.map(link => link.href))) {
@@ -232,7 +232,7 @@ async function verifyAnnualReports(tab, origin) {
   }
   assert.equal(await cards.getByRole('link', { name: 'Unduh Dokumen' }).count(), 5)
   await cards.first().getByRole('button', { name: /^Pratinjau/ }).click()
-  const preview = tab.locator('dialog.hkr-image-preview[open]')
+  const preview = tab.locator('dialog.section-image-preview[open]')
   await preview.waitFor()
   await preview.getByRole('button', { name: 'Tutup' }).click()
   await preview.waitFor({ state: 'detached' })
@@ -242,7 +242,7 @@ async function verifyContact(tab, origin, backend) {
   const path = '/kontak/kontak-kami'
   const response = await tab.goto(origin.site + path, { waitUntil: 'domcontentloaded' })
   assert.equal(response.status(), 200)
-  const form = tab.locator('[data-hkr-inquiry]')
+  const form = tab.locator('[data-section-inquiry]')
   const values = {
     name: 'HKR Verification',
     email: 'hkr-verification@example.test',
@@ -294,7 +294,7 @@ async function verifyProjectInquiry(tab, origin, backend) {
   const response = await tab.goto(origin.site + path, { waitUntil: 'domcontentloaded' })
   assert.equal(response.status(), 200)
   await closePromotion(tab)
-  const form = tab.locator('[data-hkr-inquiry]')
+  const form = tab.locator('[data-section-inquiry]')
   const values = {
     name: 'HKR Project Verification', email: 'hkr-project@example.test', phone: '081234567890',
     message: 'Verify the H City Sawangan inquiry on the isolated local instance.',
@@ -373,6 +373,58 @@ async function verifyPromotions(tab, origin, article) {
   assert.match(await tab.locator('.hkr-article-detail__body').innerText(), /Cluster Cemara hadir/)
 }
 
+async function verifyInlineSections(tab, adminUrl) {
+  await tab.goto(adminUrl + '/editor?path=/beranda')
+  const frame = await editorFrame(tab, '/beranda')
+  const saved = () => tab.waitForResponse(response => response.ok() &&
+    response.url().includes('/api/v1/@apostrophecms/page/') &&
+    response.request().method() === 'PATCH' && response.request().postDataJSON()?._patches)
+
+  const categories = frame.locator('[data-section="project-categories"]')
+  await categories.scrollIntoViewIfNeeded()
+  const title = categories.getByRole('textbox', { name: 'Title', exact: true }).first()
+  const category = 'Inline category'
+  await title.click()
+  const titleSaved = saved()
+  await title.fill(category)
+  await title.blur()
+  await titleSaved
+  assert.equal(new URL(frame.url()).pathname, '/beranda')
+
+  const content = frame.locator('[data-section="content-default"]')
+  const products = content.nth(2)
+  await products.scrollIntoViewIfNeeded()
+  assert.equal(await products.getByRole('textbox', { name: 'Heading', exact: true }).inputValue(), 'Produk Kami')
+  const richText = products.locator('.rtf-content')
+  await richText.click()
+  const description = 'Product introduction'
+  const textSaved = saved()
+  const input = richText.locator('[contenteditable=true]')
+  await input.fill(description)
+  await input.blur()
+  await textSaved
+
+  const image = content.first().getByRole('button', { name: 'Replace image', exact: true })
+  const before = await image.locator('img').getAttribute('src')
+  await image.click()
+  const library = frame.getByRole('dialog', { name: 'Choose Images', exact: true })
+  await library.locator('.apos-media-manager-display__media').first().click()
+  const imageSaved = saved()
+  await library.getByRole('button', { name: 'Select Image', exact: true }).click()
+  await imageSaved
+  assert.notEqual(await image.locator('img').getAttribute('src'), before)
+  const undone = saved()
+  await frame.getByRole('button', { name: 'Undo', exact: true }).click()
+  await undone
+  assert.equal(await image.locator('img').getAttribute('src'), before)
+  await frame.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()
+  await tab.locator(editorFrameSelector).waitFor({ state: 'detached' })
+
+  const draft = await tab.request.get(new URL('/beranda?aposMode=draft', adminUrl).href)
+  const html = await draft.text()
+  assert(html.includes(category) && html.includes(description))
+}
+
 async function verifyPageEditor(browser, origin, adminUrl, output, publisher) {
   const context = await browser.newContext({ storageState: await publisher.storageState() })
   try {
@@ -383,18 +435,15 @@ async function verifyPageEditor(browser, origin, adminUrl, output, publisher) {
     await tab.goto(adminUrl + '/pages')
     const row = tab.getByRole('row').filter({ has: tab.getByRole('cell', { name: path, exact: true }) })
     const frame = await openEditorInAdmin(tab, row.getByRole('link', { name: 'Open Editor' }), adminUrl, path)
-    const banner = frame.locator('[data-apos-test="widget:general-banner"]')
-    await banner.locator('.apos-area-widget-inner').click()
-    await banner.getByRole('button', { name: 'Edit', exact: true }).click()
-    const field = frame.getByLabel('Heading', { exact: true })
+    const field = frame.locator('[data-section="general-banner"]').getByRole('textbox', { name: 'Heading', exact: true })
     assert.equal(await field.inputValue(), 'Sejarah Perusahaan')
-    await field.fill(heading)
     const save = tab.waitForResponse(response => response.ok() &&
       response.url().includes('/api/v1/@apostrophecms/page/') &&
       response.request().method() === 'PATCH' && response.request().postDataJSON()?._patches)
-    await frame.locator('.apos-widget-editor').getByRole('button', { name: /^Save/ }).click()
+    await field.click()
+    await field.fill(heading)
+    await field.blur()
     await save
-    await banner.getByRole('heading', { name: heading, exact: true }).waitFor()
     const publicUrl = origin.site + path
     assert(!(await (await fetch(publicUrl)).text()).includes(heading), 'Anonymous readers only see the published page')
     await tab.screenshot({ path: join(output, 'native-page-editor.png'), animations: 'disabled' })
@@ -405,6 +454,7 @@ async function verifyPageEditor(browser, origin, adminUrl, output, publisher) {
     assert((await (await fetch(publicUrl)).text()).includes(heading), 'Apostrophe publication updates the public page')
     await tab.goBack()
     await tab.waitForURL(adminUrl + '/pages')
+    await verifyInlineSections(tab, adminUrl)
   } finally {
     await context.close()
   }

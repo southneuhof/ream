@@ -1,17 +1,19 @@
 ---
+import Field from '../shared/Field.astro'
 interface Highlight {
   title?: string
   subtitle?: string
 }
 
 const { widget } = Astro.props
+const editing = widget._edit && Astro.url.searchParams.get('aposEdit')
 const items: Highlight[] = widget.items ?? []
 ---
-<section data-hkr-section="grid-key-highlights" class="mx-auto flex w-full max-w-screen-md flex-col gap-6 px-6 py-6 lg:px-12 lg:py-12">
-  {(widget.title || widget.subtitle) && (
+<section data-section="grid-key-highlights" class="mx-auto flex w-full max-w-screen-md flex-col gap-6 px-6 py-6 lg:px-12 lg:py-12">
+  {(widget.title || widget.subtitle || editing) && (
     <div class="flex flex-col items-center justify-center gap-xs text-center">
-      {widget.subtitle && <p>{widget.subtitle}</p>}
-      {widget.title && <h2 class="text-2xl font-bold">{widget.title}</h2>}
+      <Field doc={widget} name="subtitle" tag="p" />
+      <Field doc={widget} name="title" tag="h2" class="text-2xl font-bold" />
     </div>
   )}
   {items.length > 0 && (
@@ -23,9 +25,9 @@ const items: Highlight[] = widget.items ?? []
               <div class="w-[25%] bg-secondary"></div>
               <div class="w-[75%] bg-primary"></div>
             </div>
-            {item.title && <p class="text-2xl font-bold">{item.title}</p>}
+            <Field doc={item} name="title" tag="p" class="text-2xl font-bold" />
           </div>
-          {item.subtitle && <p class="font-semibold">{item.subtitle}</p>}
+          <Field doc={item} name="subtitle" tag="p" class="font-semibold" />
         </div>
       ))}
     </div>

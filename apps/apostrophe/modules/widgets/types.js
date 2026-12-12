@@ -25,5 +25,6 @@ export const sectionTypes = [
   "data-list",
   "form",
   "floating-contact-button",
-  "management-directory"
+  "management-directory",
+  "text-block"
 ]

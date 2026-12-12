@@ -1,7 +1,8 @@
 ---
-import Media from '../../../../site/src/hkr/Media.astro'
-import { embed } from '../../../../site/src/hkr/links.js'
-import { iconClass } from '../../../../site/src/hkr/sections/presentation.js'
+import Field from '../shared/Field.astro'
+import Media from '../../../../site/src/sections/Media.astro'
+import { embed } from '../../../../site/src/sections/links.js'
+import { iconClass } from '../../../../site/src/sections/presentation.js'
 
 interface GalleryItem {
   source?: string
@@ -21,8 +22,8 @@ const imageClass = 'w-full rounded-sm object-cover object-center' +
       return (
         <div class="flex flex-col items-center justify-center gap-sm">
           {icon && <i class={icon} aria-hidden="true"></i>}
-          {item.title && <p class="text-lg font-bold">{item.title}</p>}
-          {item.subtitle && <p>{item.subtitle}</p>}
+          <Field doc={item} name="title" tag="p" class="text-lg font-bold" />
+          <Field doc={item} name="subtitle" tag="p" />
         </div>
       )
     })}
@@ -37,7 +38,7 @@ const imageClass = 'w-full rounded-sm object-cover object-center' +
   </div>
 ) : (
   <div class="flex w-full flex-col gap-base">
-    {items.map(item => <Media value={item.source} label={item.title} class={imageClass} />)}
+    {items.map(item => <Media doc={item} name="source" value={item.source} label={item.title} class={imageClass} />)}
   </div>
 ))}
 

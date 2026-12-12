@@ -1,12 +1,14 @@
 ---
-import Media from '../../../../site/src/hkr/Media.astro'
-import { sectionWidth } from '../../../../site/src/hkr/sections/presentation.js'
+import Field from '../shared/Field.astro'
+import Media from '../../../../site/src/sections/Media.astro'
+import { sectionWidth } from '../../../../site/src/sections/presentation.js'
 
 const { widget } = Astro.props
 ---
-<section data-hkr-section="single-media" class="flex w-full items-center justify-center">
+<section data-section="single-media" class="flex w-full items-center justify-center">
   <div class:list={['flex w-full flex-col gap-6 px-6 py-6 lg:px-12 lg:py-12', sectionWidth(widget.width)]}>
-    <Media value={widget.image} label={widget.alt}
+    <Media add doc={widget} value={widget.image} label={widget.alt}
       class={widget.outlineImage ? 'rounded-lg outline outline-outline-variant' : 'rounded-lg'} />
+    {widget._edit && Astro.url.searchParams.get('aposEdit') && <Field doc={widget} name="alt" tag="p" class="text-sm text-outline" />}
   </div>
 </section>

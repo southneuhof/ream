@@ -1,10 +1,12 @@
 ---
-import Heading from '../../../../site/src/hkr/Heading.astro'
+import Field from '../shared/Field.astro'
+import Heading from '../../../../site/src/sections/Heading.astro'
 import Record from './DataListEntry.astro'
-import { hkrLanguage } from '../../../../site/src/hkr/links.js'
+import { contentLanguage } from '../../../../site/src/sections/links.js'
 import './reports.css'
 
 const { widget } = Astro.props
+const editing = widget._edit && Astro.url.searchParams.get('aposEdit')
 const legacy = !widget.groups?.length && !!widget.items?.length
 const groups = legacy ? [{ items: widget.items }] : (widget.groups ?? [])
 const columns = {
@@ -20,17 +22,17 @@ const widths = {
 }
 const layout = widget.layout in columns ? widget.layout as keyof typeof columns : 'media'
 const width = widget.width in widths ? widths[widget.width as keyof typeof widths] : widths.xl
-const language = hkrLanguage(Astro.locals.cartaLocale?.languageTag)
+const language = contentLanguage(Astro.locals.cartaLocale?.languageTag)
 const search = language === 'en' ? 'Search...' : 'Cari...'
 ---
-<section data-hkr-section="data-list" data-hkr-filter class:list={['w-full mx-auto py-6 lg:py-12 px-6 lg:px-12', width]}>
+<section data-section="data-list" data-section-filter class:list={['w-full mx-auto py-6 lg:py-12 px-6 lg:px-12', width]}>
   <div class:list={['flex flex-col', widget.title ? 'gap-sm sm:gap-lg' : 'gap-base']}>
-    {(widget.subtitle || widget.body) && <Heading widget={{ ...widget, title: '' }} />}
-    {(widget.title || widget.searchable) && (
+    {(widget.subtitle || widget.body || editing) && <Heading {widget} hideTitle />}
+    {(widget.title || widget.searchable || editing) && (
       <div class="flex flex-col items-center justify-between gap-base sm:flex-row">
-        {widget.title && <h2 class="whitespace-nowrap text-xl font-bold">{widget.title}</h2>}
+        <Field doc={widget} name="title" tag="h2" class="whitespace-nowrap text-xl font-bold" />
         {widget.searchable && (
-          <label class:list={['hkr-report-search', !widget.title && 'hkr-report-search-full']}>
+          <label class:list={['section-report-search', !widget.title && 'section-report-search-full']}>
             <i class="ri-search-line" aria-hidden="true"></i>
             <input type="search" aria-label={language === 'en' ? 'Search documents' : 'Cari laporan'} placeholder={search} data-filter-search />
           </label>
@@ -38,9 +40,9 @@ const search = language === 'en' ? 'Search...' : 'Cari...'
       </div>
     )}
     {groups.map((group: any) => widget.collapsible ? (
-      <details data-filter-group data-initial-open={String(!widget.closed)} open={!widget.closed} class="hkr-document-group">
+      <details data-filter-group data-initial-open={String(!widget.closed)} open={!widget.closed} class="section-document-group">
         <summary>
-          <span>{group.title}</span><i aria-hidden="true" class="ri-arrow-down-s-line"></i>
+          {!legacy && <Field doc={group} name="title" />}<i aria-hidden="true" class="ri-arrow-down-s-line"></i>
         </summary>
         <div class:list={[columns[layout], 'pt-4']}>
           {group.items?.map((item: any) => <Record {item} {layout} {language} {widget} />)}
@@ -48,7 +50,7 @@ const search = language === 'en' ? 'Search...' : 'Cari...'
       </details>
     ) : (
       <div data-filter-group>
-        {groups.length > 1 && <h3 class="hkr-document-group-title">{group.title}</h3>}
+        {groups.length > 1 && <Field doc={group} name="title" tag="h3" class="section-document-group-title" />}
         <div class:list={[columns[layout], 'pt-4']}>
           {group.items?.map((item: any) => <Record {item} {layout} {language} {widget} />)}
         </div>

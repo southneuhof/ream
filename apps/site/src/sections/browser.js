@@ -1,4 +1,4 @@
-const root = document.querySelector('.hkr-site')
+const root = document.querySelector('.page-sections')
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
 
@@ -8,17 +8,17 @@ if (root) {
     new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue
-        entry.target.classList.remove('hkr-reveal-pending')
+        entry.target.classList.remove('section-reveal-pending')
         reveal.unobserve(entry.target)
       }
     }, { threshold: .05 })
 
   function startSlideshow(section) {
     const slides = [...section.querySelectorAll('[data-hero-slide]')]
-    if (slides.length < 2 || reducedMotion.matches || heroes.has(section)) return
+    if (slides.length < 2 || heroes.has(section)) return
     let index = 0
-    function select() {
-      index = (index + 1) % slides.length
+    function select(step = 1) {
+      index = (index + step + slides.length) % slides.length
       for (const [position, slide] of slides.entries()) {
         const active = position === index
         slide.dataset.active = String(active)
@@ -29,6 +29,15 @@ if (root) {
         else video?.pause()
       }
     }
+    const controls = section.querySelector('[data-slide-controls]')
+    if (controls) {
+      controls.onclick = event => {
+        const button = event.target.closest('[data-step]')
+        if (button) select(Number(button.dataset.step))
+      }
+      return
+    }
+    if (reducedMotion.matches) return
     heroes.set(section, window.setInterval(() => {
       if (!document.hidden && !section.matches(':focus-within') && !window.apos?.adminBar?.editMode) select()
     }, Number(section.dataset.interval) || 10000))
@@ -78,7 +87,7 @@ if (root) {
   }
 
   function syncCarousel(track) {
-    const section = track.closest('[data-hkr-carousel]')
+    const section = track.closest('[data-section-carousel]')
     const origin = track.getBoundingClientRect().left + track.clientWidth / 2
     const slides = [...track.querySelectorAll('[data-carousel-slide]')]
     const nearest = slides.reduce((best, slide, index) => {
@@ -91,7 +100,7 @@ if (root) {
 
   function selectTab(control) {
     const list = control.closest('[role="tablist"]')
-    const group = control.closest('[data-hkr-tabs]')
+    const group = control.closest('[data-section-tabs]')
     for (const button of list.querySelectorAll('[role="tab"]')) button.setAttribute('aria-selected', String(button === control))
     for (const panel of group.querySelectorAll(':scope > [data-tab-panel]')) panel.hidden = panel.id !== control.getAttribute('aria-controls')
   }
@@ -99,7 +108,7 @@ if (root) {
   function openPreview(control) {
     if (!control.dataset.imagePreview) return
     const dialog = document.createElement('dialog')
-    dialog.className = 'hkr-popup hkr-image-preview'
+    dialog.className = 'section-popup section-image-preview'
     dialog.setAttribute('aria-label', control.getAttribute('aria-label') || 'Pratinjau')
     const image = new Image()
     image.src = control.dataset.imagePreview
@@ -110,17 +119,17 @@ if (root) {
     close.setAttribute('aria-label', 'Tutup')
     close.textContent = '×'
     dialog.append(close, image)
-    control.closest('.hkr-site').append(dialog)
+    control.closest('.page-sections').append(dialog)
     dialog.addEventListener('close', () => { dialog.remove(); control.focus() }, { once: true })
     dialog.showModal()
   }
 
   function initialize() {
     if (reveal) {
-      for (const section of document.querySelectorAll('main [data-hkr-section]:not([data-reveal-ready])')) {
+      for (const section of document.querySelectorAll('main [data-section]:not([data-reveal-ready])')) {
         section.dataset.revealReady = 'true'
-        if (section.matches('[data-hkr-project-contact], .hkr-popup-anchor') || section.getBoundingClientRect().top <= window.innerHeight) continue
-        section.classList.add('hkr-reveal-pending')
+        if (section.matches('[data-section-project-contact], .section-popup-anchor') || section.getBoundingClientRect().top <= window.innerHeight) continue
+        section.classList.add('section-reveal-pending')
         reveal.observe(section)
       }
     }
@@ -129,19 +138,19 @@ if (root) {
       window.clearInterval(timer)
       heroes.delete(element)
     }
-    for (const hero of document.querySelectorAll('[data-hkr-slideshow]')) startSlideshow(hero)
-    for (const carousel of document.querySelectorAll('[data-hkr-carousel]')) {
+    for (const hero of document.querySelectorAll('[data-section-slideshow]')) startSlideshow(hero)
+    for (const carousel of document.querySelectorAll('[data-section-carousel]')) {
       const track = carousel.querySelector('[data-carousel-track]')
-      if (track && !track.dataset.hkrScroll) {
-        track.dataset.hkrScroll = 'true'
+      if (track && !track.dataset.sectionScroll) {
+        track.dataset.sectionScroll = 'true'
         track.addEventListener('scrollend', () => syncCarousel(track))
       }
     }
     if (window.apos?.adminBar || document.querySelector('#apos-admin-bar')) return
-    const promo = document.querySelector('dialog[data-hkr-popup]')
-    if (!promo?.dataset.hkrPopup || promo.open || promo.dataset.presented) return
+    const promo = document.querySelector('dialog[data-section-popup]')
+    if (!promo?.dataset.sectionPopup || promo.open || promo.dataset.presented) return
     promo.dataset.presented = 'true'
-    const storage = 'hkr-popup-' + promo.dataset.hkrPopup
+    const storage = 'hkr-popup-' + promo.dataset.sectionPopup
     try {
       if (promo.dataset.showOnce === 'true' && localStorage.getItem(storage)) return
       if (promo.dataset.showOnce === 'true') localStorage.setItem(storage, 'true')
@@ -167,26 +176,27 @@ if (root) {
   document.addEventListener('input', event => {
     const input = event.target
     if (!(input instanceof Element)) return
-    if (input.matches('[data-filter-search]')) updateFilter(input.closest('[data-hkr-filter]'))
+    if (input.matches('[data-filter-search]')) updateFilter(input.closest('[data-section-filter]'))
   })
   document.addEventListener('change', event => {
     const input = event.target
     if (!(input instanceof Element)) return
-    if (input.matches('[data-filter-category], [data-filter-location]')) updateFilter(input.closest('[data-hkr-filter]'))
-    const calculator = input.closest('[data-hkr-calculator]')
+    if (input.matches('[data-filter-category], [data-filter-location]')) updateFilter(input.closest('[data-section-filter]'))
+    const calculator = input.closest('[data-section-calculator]')
     if (calculator) calculate(calculator)
   })
   document.addEventListener('click', event => {
     const target = event.target
     if (!(target instanceof Element)) return
-    const activeFinder = document.querySelector('[data-hkr-finder]')
+    if (target.closest('[data-apos-wysiwyg-field-editable]') && target.closest('summary')) event.preventDefault()
+    const activeFinder = document.querySelector('[data-section-finder]')
     if (activeFinder && !activeFinder.contains(target)) {
       const results = activeFinder.querySelector('[data-finder-results]')
       if (results) results.hidden = true
     }
     const button = target.closest('button')
-    if (!button?.closest('.hkr-site')) {
-      if (target instanceof HTMLDialogElement && target.classList.contains('hkr-popup')) target.close()
+    if (!button?.closest('.page-sections')) {
+      if (target instanceof HTMLDialogElement && target.classList.contains('section-popup')) target.close()
       return
     }
     if (button.matches('[data-close-dialog]')) button.closest('dialog').close()
@@ -194,18 +204,18 @@ if (root) {
     if (button.matches('[data-image-preview]')) openPreview(button)
     if (button.matches('[data-tab-select]')) selectTab(button)
     if (button.matches('[data-carousel-step], [data-carousel-select]')) {
-      const carousel = button.closest('[data-hkr-carousel]')
+      const carousel = button.closest('[data-section-carousel]')
       const index = button.dataset.carouselSelect ?? Number(carousel.dataset.activeSlide || 0) + Number(button.dataset.carouselStep)
       selectCarousel(carousel, Number(index))
     }
     if (button.matches('[data-filter-tab]')) {
-      const section = button.closest('[data-hkr-filter]')
+      const section = button.closest('[data-section-filter]')
       for (const tab of section.querySelectorAll('[data-filter-tab]')) tab.setAttribute('aria-pressed', String(tab === button))
       updateFilter(section)
     }
-  })
+  }, true)
   document.addEventListener('focusin', event => {
-    const finder = event.target instanceof Element && event.target.closest('[data-hkr-finder]')
+    const finder = event.target instanceof Element && event.target.closest('[data-section-finder]')
     if (finder) updateFilter(finder)
   })
   document.addEventListener('keydown', event => {
@@ -224,8 +234,8 @@ if (root) {
   document.addEventListener('submit', async event => {
     const form = event.target
     if (!(form instanceof HTMLFormElement)) return
-    if (form.matches('[data-hkr-calculator]')) event.preventDefault()
-    if (!form.matches('[data-hkr-inquiry]')) return
+    if (form.matches('[data-section-calculator]')) event.preventDefault()
+    if (!form.matches('[data-section-inquiry]')) return
     event.preventDefault()
     const status = form.querySelector('[data-inquiry-status]')
     const submitter = form.querySelector('button[type="submit"]')

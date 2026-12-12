@@ -24,7 +24,7 @@ export const formFieldsDefinition = {
     if: { formId: 'reporting-links' },
     fields: {
       add: {
-        title: { type: 'string', label: 'Link text', required: true },
+        title: { type: 'string', label: 'Link text', wysiwyg: true, required: true },
         link: { type: 'string', label: 'Link URL', required: true },
       },
     },

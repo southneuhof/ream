@@ -17,15 +17,10 @@ export interface ArticleSummary {
 }
 
 export interface ArticleSection {
-  title?: string
-  subtitle?: string
-  description?: string
-  link?: string
-  linkLabel?: string
-  mainCategories?: Category[]
-  filterCategories?: Category[]
-  anyCategories?: Category[]
-  allCategories?: Category[]
+  _mainCategories?: Category[]
+  _filterCategories?: Category[]
+  _anyCategories?: Category[]
+  _allCategories?: Category[]
 }
 
 const modules = {

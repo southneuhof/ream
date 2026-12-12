@@ -1,30 +1,37 @@
 ---
-import Media from '../../../../site/src/hkr/Media.astro'
+import Field from './Field.astro'
+import Media from '../../../../site/src/sections/Media.astro'
 import Projects from './Projects.astro'
-import { actionClass, hkrLanguage, linkFor } from '../../../../site/src/hkr/links.js'
+import { actionClass, contentLanguage, linkFor } from '../../../../site/src/sections/links.js'
 
 const link = linkFor(Astro)
 const { widget } = Astro.props
 const slides: any[] = widget.slides ?? []
 const finder = widget.type === 'hero-banner-two'
-const language = hkrLanguage(Astro.locals.cartaLocale?.languageTag)
+const language = contentLanguage(Astro.locals.cartaLocale?.languageTag)
 ---
-<section class="hkr-hero h-screen flex items-end bg-black/80 text-white w-full relative" data-hkr-section={finder ? 'hero-banner-two' : 'general-hero-banner'}
-  data-hkr-slideshow data-interval="10000" aria-label={finder ? 'Beranda' : 'Sorotan proyek'}>
+<section class="section-hero h-screen flex items-end bg-black/80 text-white w-full relative" data-section={finder ? 'hero-banner-two' : 'general-hero-banner'}
+  data-section-slideshow data-interval="10000" aria-label={finder ? 'Beranda' : 'Sorotan proyek'}>
   {slides.map((slide, index) => (
-    <div class="hkr-hero-slide" data-hero-slide aria-hidden={index !== 0} data-active={index === 0 ? 'true' : undefined} inert={index !== 0}>
-      <Media value={slide.image} video={slide.video} label={slide.title || ''} class="w-full h-full object-center object-cover absolute inset-0" eager={index === 0} />
-      <div class="w-full h-full absolute bottom-0 left-0" style="background: linear-gradient(to top right, rgba(0, 0, 0, .36), transparent 30%)"></div>
-      <div class="hkr-hero-copy p-4 sm:p-8 flex flex-col gap-4 text-left text-shadow-outline-variant">
-        {slide.logo && <Media value={slide.logo} label="" class="max-w-[72px]" />}
-        {slide.subtitle && <p class="text-lg lg:text-xl">{slide.subtitle}</p>}
-        {slide.title && <h1 class="text-4xl lg:text-5xl 2xl:text-6xl font-bold">{slide.title}</h1>}
-        {slide.description && <p class="mt-4 text-sm">{slide.description}</p>}
+    <div class="section-hero-slide" data-hero-slide aria-hidden={index !== 0} data-active={index === 0 ? 'true' : undefined} inert={index !== 0}>
+      <Media doc={slide} value={slide.image} video={slide.video} label={slide.title || ''} class="w-full h-full object-center object-cover absolute inset-0" eager={index === 0} />
+      <div class="w-full h-full absolute bottom-0 left-0" aria-hidden="true" style="pointer-events:none; background: linear-gradient(to top right, rgba(0, 0, 0, .36), transparent 30%)"></div>
+      <div class="section-hero-copy p-4 sm:p-8 flex flex-col gap-4 text-left text-shadow-outline-variant">
+        {slide.logo && <Media doc={slide} name="logo" value={slide.logo} label="" class="max-w-[72px]" />}
+        <Field doc={slide} name="subtitle" tag="p" class="text-lg lg:text-xl" />
+        <Field doc={slide} name="title" tag="h1" class="text-4xl lg:text-5xl 2xl:text-6xl font-bold" />
+        <Field doc={slide} name="description" tag="p" class="mt-4 text-sm" />
         {link(slide.link) && <a href={link(slide.link)} class="font-semibold underline">{language === 'en' ? 'Learn More' : 'Lihat Selengkapnya'} <i class="ri-arrow-right-line" aria-hidden="true"></i></a>}
       </div>
     </div>
   ))}
-  <div class="hkr-hero-controls p-4 sm:p-8">
+  {slides.length > 1 && widget._edit && Astro.url.searchParams.get('aposEdit') && (
+    <div data-slide-controls>
+      <button type="button" data-step="-1" aria-label="Previous slide">‹</button>
+      <button type="button" data-step="1" aria-label="Next slide">›</button>
+    </div>
+  )}
+  <div class="section-hero-controls p-4 sm:p-8">
     {finder ? <Projects {widget} finder /> : !widget.hideContactButton && (
       <a class={actionClass} href="#contact-form">Contact Us <i class="ri-customer-service-line" aria-hidden="true"></i></a>
     )}

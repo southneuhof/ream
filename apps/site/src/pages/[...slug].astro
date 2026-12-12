@@ -7,9 +7,9 @@ import LanguageChooser from '../templates/LanguageChooser.astro'
 import Shell from '../hkr/Shell.astro'
 import AnalyticsConsent from '../analytics/AnalyticsConsent.astro'
 import { analyticsConfig } from '../analytics/config.js'
-import { hkrLanguage } from '../hkr/links.js'
+import { contentLanguage } from '../sections/links.js'
 import { languageLinks } from '../locale'
-import '../hkr/sections.css'
+import '../sections/sections.css'
 
 const aposData = await aposPageFetch(Astro.request)
 if (aposData.redirect) return Astro.redirect(aposData.url, aposData.status)
@@ -35,7 +35,7 @@ if (Astro.url.searchParams.get('cartaFrame') === '1' && (!aposData.user || !doc?
 const isHkr = page?.type === 'hkr-page' || page?.type === 'hkr-article-page'
 const notFound = aposData.notFound || (page?.navigationGroup && !aposData.user)
 if (!notFound && !piece && page?.aposMode === 'published' && 'visibility' in page && page.visibility === 'public') {
-  Astro.locals.hkrSubmissionPageId = page.aposDocId
+  Astro.locals.submissionPageId = page.aposDocId
 }
 const layoutData = { ...aposData, locale: locale?.languageTag ?? aposData.locale }
 const pageTitle = notFound
@@ -85,7 +85,7 @@ if (aposData.user || entry) Astro.response.headers.set('Cache-Control', 'private
   </Fragment>
   <Fragment slot="main">
     {isHkr ? (
-      <Shell path={page.sourcePath || page.slug} language={hkrLanguage(locale?.languageTag)} {links}
+      <Shell path={page.sourcePath || page.slug} language={contentLanguage(locale?.languageTag)} {links}
         article={!!piece} hideNavbar={page.hideNavbar} hideFooter={page.hideFooter}>
         <main>{notFound ? <NotFound {aposData} /> : <AposTemplate {aposData} />}</main>
       </Shell>
@@ -97,9 +97,9 @@ if (aposData.user || entry) Astro.response.headers.set('Cache-Control', 'private
     )}
   </Fragment>
   <Fragment slot="endBody">
-    {analytics && <AnalyticsConsent {...analytics} language={hkrLanguage(locale?.languageTag)} />}
+    {analytics && <AnalyticsConsent {...analytics} language={contentLanguage(locale?.languageTag)} />}
     <script>
-      import '../hkr/browser.js'
+      import '../sections/browser.js'
     </script>
   </Fragment>
 </AposLayout>

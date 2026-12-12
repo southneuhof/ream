@@ -73,11 +73,11 @@ async function verifyHome(tab, { site }, localePath) {
       throw new Error('The HKR hero video did not decode and seek.')
     }
   })
-  const category = tab.locator(`[data-hkr-section="project-categories"] a[style*="${hkrAsset}"]`).first()
+  const category = tab.locator(`[data-section="project-categories"] a[style*="${hkrAsset}"]`).first()
   const background = (await category.getAttribute('style'))?.match(/url\("([^"]+)"\)/)?.[1]
   await decodePath(tab, background)
-  await decodeImage(tab.locator(`[data-hkr-section="project-highlight-list"] img[src^="${hkrAsset}"]`).first())
-  if (!localePath) await decodeImage(tab.locator(`[data-hkr-section="carousel"] img[src^="${hkrAsset}"]`).first())
+  await decodeImage(tab.locator(`[data-section="project-highlight-list"] img[src^="${hkrAsset}"]`).first())
+  if (!localePath) await decodeImage(tab.locator(`[data-section="carousel"] img[src^="${hkrAsset}"]`).first())
 }
 
 async function verifyArticle(tab, { site }) {

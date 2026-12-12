@@ -1,4 +1,4 @@
-import { text, list, icon, heading, card, cards } from '../fields.js'
+import { copy, text, list, icon, heading, card, cards } from '../fields.js'
 
 export default {
   extend: '@apostrophecms/widget-type',
@@ -6,11 +6,11 @@ export default {
   fields: { add: {
     ...heading,
     groups: list('Clusters', {
-      title: text('Cluster'),
+      title: copy('Cluster'),
       tabs: list('Tabs', {
         ...card,
-        contentTitle: text('Heading'),
-        linkLabel: text('Link label'),
+        contentTitle: copy('Heading'),
+        linkLabel: copy('Link label'),
         embed: text('Embedded player URL'),
         items: cards('Media'),
         features: list('Features', { ...card, icon: text('Icon') }),

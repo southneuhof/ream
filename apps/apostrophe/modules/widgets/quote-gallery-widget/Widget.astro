@@ -1,5 +1,6 @@
 ---
-import { background } from '../../../../site/src/hkr/links.js'
+import Field from '../shared/Field.astro'
+import { background } from '../../../../site/src/sections/links.js'
 
 interface Quote {
   body?: string
@@ -12,9 +13,9 @@ const { widget } = Astro.props
 const items: Quote[] = widget.items ?? []
 const multiple = items.length > 1
 ---
-<section data-hkr-section="quote-gallery" class:list={['w-full', widget.lightText ? 'text-surface' : 'text-on-surface']}>
+<section data-section="quote-gallery" class:list={['w-full', widget.lightText ? 'text-surface' : 'text-on-surface']}>
   {items.length > 0 && (
-    <hkr-quote-gallery class="block w-full" data-loop={String(!!widget.loop)} role="region" aria-roledescription="carousel" aria-label="Kutipan">
+    <section-quote-gallery class="block w-full" data-loop={String(!!widget.loop)} role="region" aria-roledescription="carousel" aria-label="Kutipan">
       <div class="overflow-hidden" data-quote-viewport tabindex={multiple ? 0 : undefined}>
         <div class="flex">
           {items.map((item, index) => (
@@ -24,10 +25,10 @@ const multiple = items.length > 1
                 <figure class="quote relative mx-auto flex w-full max-w-3xl flex-col gap-4 sm:gap-6">
                   <span class="quote-mark quote-start" aria-hidden="true">"</span>
                   <span class="quote-mark quote-end" aria-hidden="true">"</span>
-                  {item.body && <blockquote class="rtf-content m-base relative text-xl font-bold sm:text-2xl md:text-3xl" set:html={item.body} />}
+                  <Field doc={item} name="body" tag="blockquote" class="rtf-content m-base relative text-xl font-bold sm:text-2xl md:text-3xl" />
                   <figcaption class="mt-2 flex w-full flex-col sm:mt-4">
-                    {item.title && <p class="text-base font-medium sm:text-lg">{item.title}</p>}
-                    {item.subtitle && <p class="text-xs text-outline sm:text-sm">{item.subtitle}</p>}
+                    <Field doc={item} name="title" tag="p" class="text-base font-medium sm:text-lg" />
+                    <Field doc={item} name="subtitle" tag="p" class="text-xs text-outline sm:text-sm" />
                   </figcaption>
                 </figure>
               </div>
@@ -38,7 +39,7 @@ const multiple = items.length > 1
           ))}
         </div>
       </div>
-    </hkr-quote-gallery>
+    </section-quote-gallery>
   )}
 </section>
 
@@ -59,7 +60,7 @@ const multiple = items.length > 1
         loop: this.dataset.loop === 'true',
       }, [Autoplay({
         delay: 5000,
-        playOnInit: !reducedMotion.matches,
+        playOnInit: !reducedMotion.matches && !this.querySelector('[data-patch-key]'),
         stopOnMouseEnter: true,
       })])
       this.carousel.on('slidesInView', this.syncFocusableSlides)
@@ -92,7 +93,7 @@ const multiple = items.length > 1
       else carousel.scrollNext(jump)
     }
   }
-  customElements.define('hkr-quote-gallery', QuoteGallery)
+  customElements.define('section-quote-gallery', QuoteGallery)
 </script>
 
 <style>

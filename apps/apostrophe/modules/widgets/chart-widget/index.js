@@ -1,4 +1,4 @@
-import { text, select, list, sectionWidths, heading } from '../fields.js'
+import { copy, select, list, sectionWidths, heading } from '../fields.js'
 
 export default {
   extend: '@apostrophecms/widget-type',
@@ -9,7 +9,7 @@ export default {
     color: select('Color', ['orange', 'blue', 'green', 'red', 'yellow']),
     width: select('Width', sectionWidths, 'lg'),
     items: list('Data points', {
-      label: text('Label', { required: true }), amount: { type: 'float', label: 'Amount', required: true },
+      label: copy('Label', { required: true }), amount: { type: 'float', label: 'Amount', required: true },
     }, 'label'),
   } },
 }

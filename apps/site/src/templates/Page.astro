@@ -2,4 +2,7 @@
 import AposArea from '@apostrophecms/apostrophe-astro/components/AposArea.astro'
 const { page } = Astro.props.aposData
 ---
-<AposArea area={page.main} />
+<link rel="stylesheet" href="/hkr/reference.css" />
+<div class="page-sections">
+  <AposArea area={page.main} />
+</div>

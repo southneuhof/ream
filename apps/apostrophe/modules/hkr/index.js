@@ -12,7 +12,7 @@ async function submissionPage(apos, req, reference, form) {
   if (!reference || !Object.hasOwn(locales, reference.locale)) return null
   const { id, locale } = reference
   const reader = req.clone({ locale, mode: 'published', user: null, data: {}, query: {}, aposParentPageCache: {} })
-  const doc = await apos.page.find(reader, { aposDocId: id, type: 'hkr-page', visibility: 'public', navigationGroup: { $ne: true } })
+  const doc = await apos.page.find(reader, { aposDocId: id, type: { $in: ['standard-page', '@apostrophecms/home-page', 'hkr-page'] }, visibility: 'public', navigationGroup: { $ne: true } })
     .archived(false).areas(false).relationships(false).attachments(false).toObject()
   const hasForm = doc?.main?.items?.some(widget => widget.type === 'form' && (widget.formId || 'contact') === form)
   if (!doc?._url || !hasForm) return null

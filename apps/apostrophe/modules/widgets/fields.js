@@ -1,4 +1,5 @@
 export const text = (label, options = {}) => ({ type: 'string', label, ...options })
+export const copy = (label, options) => text(label, { wysiwyg: true, ...options })
 export const checkbox = (label, def = false) => ({ type: 'boolean', label, def })
 export const select = (label, values, def = values[0]) => ({
   type: 'select',
@@ -21,15 +22,16 @@ export const richTextOptions = {
   toolbar: ['styles', 'bold', 'italic', 'link', 'bulletList', 'orderedList', 'undo', 'redo'],
 }
 export const heading = {
-  title: text('Heading'),
-  subtitle: text('Subheading'),
+  title: copy('Heading'),
+  subtitle: copy('Subheading'),
   body: {
     type: 'richText',
+    wysiwyg: true,
     label: 'Text',
     options: richTextOptions,
   },
   link,
-  linkLabel: text('Link label'),
+  linkLabel: copy('Link label'),
 }
 export const media = {
   image: image('Image or video URL'),
@@ -37,9 +39,9 @@ export const media = {
   embed: text('Embedded player URL'),
 }
 export const card = {
-  title: text('Title'),
-  subtitle: text('Subtitle'),
-  description: text('Description', { textarea: true }),
+  title: copy('Title'),
+  subtitle: copy('Subtitle'),
+  description: copy('Description', { textarea: true }),
   image: image(),
   link,
   attachment: text('File URL'),

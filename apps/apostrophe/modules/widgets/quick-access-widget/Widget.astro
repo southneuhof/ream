@@ -1,6 +1,7 @@
 ---
-import { linkFor } from '../../../../site/src/hkr/links.js'
-import { iconClass } from '../../../../site/src/hkr/sections/presentation.js'
+import Field from '../shared/Field.astro'
+import { linkFor } from '../../../../site/src/sections/links.js'
+import { iconClass } from '../../../../site/src/sections/presentation.js'
 
 interface Shortcut {
   title?: string
@@ -12,23 +13,24 @@ interface Shortcut {
 const link = linkFor(Astro)
 
 const { widget } = Astro.props
+const editing = widget._edit && Astro.url.searchParams.get('aposEdit')
 const items: Shortcut[] = widget.items ?? []
 ---
-<section data-hkr-section="quick-access" class="flex w-full items-center justify-center">
+<section data-section="quick-access" class="flex w-full items-center justify-center">
   <div class="flex w-full max-w-screen-xl flex-wrap items-center justify-center gap-base px-12 py-6 lg:py-12">
     {items.map(item => {
       const href = link(item.link)
       const icon = iconClass(item.icon)
-      const Card = href ? 'a' : 'div'
+      const Card = href && !editing ? 'a' : 'div'
       return (
-        <Card href={href} class:list={[
+        <Card href={editing ? undefined : href} class:list={[
           'shortcut flex items-start gap-base p-6 outline outline-outline',
-          href && 'overlay before:bg-on-surface/5 active:before:bg-on-surface/10',
+          href && !editing && 'overlay before:bg-on-surface/5 active:before:bg-on-surface/10',
         ]}>
           {icon && <i class:list={[icon, 'text-lg']} aria-hidden="true"></i>}
           <div class="flex min-w-0 flex-col gap-sm">
-            {item.title && <p class="font-bold">{item.title}</p>}
-            {item.description && <p class="text-sm text-outline">{item.description}</p>}
+            <Field doc={item} name="title" tag="p" class="font-bold" />
+            <Field doc={item} name="description" tag="p" class="text-sm text-outline" />
           </div>
         </Card>
       )

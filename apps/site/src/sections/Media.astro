@@ -1,0 +1,23 @@
+---
+import { asset, embed } from './links.js'
+
+const { value, label = '', class: className = '', video = false, player, eager = false } = Astro.props
+const { doc, name = 'image', add = false } = Astro.props
+const url = asset(value)
+const editable = doc?._edit && Astro.url.searchParams.get('aposEdit') && !video && !player && (url || add)
+const frame = embed(player)
+const poster = video && url?.startsWith('/hkr/media/') ? url + '-poster.webp' : undefined
+---
+{frame ? (
+  <iframe src={frame} title={label || 'Media'} class:list={['section-embed w-full', className]} loading="lazy" allow="fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+) : editable ? (
+  <button type="button" class:list={['section-image', className]} data-section-image={`@${doc._id}.${name}`}
+    data-doc-id={doc._docId} aria-label={url ? 'Replace image' : 'Add image'}>
+    <img src={url} alt={label} hidden={!url} />
+    <span hidden={!!url}>Add image</span>
+  </button>
+) : url && (video ? (
+  <video class={className} src={url} poster={poster} autoplay={eager} muted loop playsinline preload={eager ? 'auto' : 'none'} aria-label={label}></video>
+) : (
+  <img class={className} src={url} alt={label} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+))}

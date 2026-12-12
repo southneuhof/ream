@@ -253,7 +253,7 @@ function sectionFields(apos, path, section, {
     default: {
       const extra = extraSectionFields(type, { data, meta, fields, heading, entry, items, rich, richTextOptions, link, mediaSource, embedSource, cleanText })
       if (extra) return extra
-      throw new Error(`Missing HKR section conversion for ${type} on ${path}`)
+      throw new Error(`Missing section conversion for ${type} on ${path}`)
     }
   }
 }

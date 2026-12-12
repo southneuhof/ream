@@ -1,10 +1,5 @@
 ---
 import Renderer from '../../../../site/src/hkr/media/ArticleList.astro'
 const { widget } = Astro.props
-const section = {
-  title: widget.title, subtitle: widget.subtitle, description: widget.body,
-  link: widget.link, linkLabel: widget.linkLabel, mainCategories: widget._mainCategories,
-  filterCategories: widget._filterCategories, anyCategories: widget._anyCategories, allCategories: widget._allCategories,
-}
 ---
-<div data-hkr-section="article-list"><Renderer {section} /></div>
+<div data-section="article-list"><Renderer section={widget} /></div>

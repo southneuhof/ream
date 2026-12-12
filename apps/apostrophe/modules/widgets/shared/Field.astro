@@ -1,0 +1,10 @@
+---
+import AposField from '@apostrophecms/apostrophe-astro/components/AposField.astro'
+
+const { doc, name, tag = 'span', fallback, ...props } = Astro.props
+const editable = doc._wysiwygFields?.[name]?.canEdit && Astro.url.searchParams.get('aposEdit')
+const Tag = tag
+---
+{editable || doc[name] ? (
+  <AposField {doc} {name} {tag} {...props} />
+) : fallback && <Tag {...props}>{fallback}</Tag>}

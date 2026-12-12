@@ -2,7 +2,7 @@ const webUrl = /^(?:https?:\/\/|\/(?!\/))/i
 const official = 'https://hkrealtindo.com'
 const siteHosts = new Set(['hkrealtindo.com', 'www.hkrealtindo.com'])
 
-export function hkrLanguage(languageTag = '') {
+export function contentLanguage(languageTag = '') {
   return languageTag.split('-')[0] === 'en' ? 'en' : 'id'
 }
 

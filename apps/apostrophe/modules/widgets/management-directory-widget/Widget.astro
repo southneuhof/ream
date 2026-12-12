@@ -1,15 +1,19 @@
 ---
-import Media from '../../../../site/src/hkr/Media.astro'
-import { hkrLanguage } from '../../../../site/src/hkr/links.js'
+import Field from '../shared/Field.astro'
+import Media from '../../../../site/src/sections/Media.astro'
+import { contentLanguage } from '../../../../site/src/sections/links.js'
 import './management.css'
 
 const { widget } = Astro.props
+const editing = widget._edit && Astro.url.searchParams.get('aposEdit')
+const Profile = editing ? 'div' : 'button'
 const tabs = widget.tabs ?? []
-const close = hkrLanguage(Astro.locals.cartaLocale?.languageTag) === 'en' ? 'Close' : 'Tutup'
+const close = contentLanguage(Astro.locals.cartaLocale?.languageTag) === 'en' ? 'Close' : 'Tutup'
 const tabId = (index: number) => `management-${widget._id}-${index}`
 ---
-<section class="mx-auto flex w-full max-w-screen-xl flex-col items-center gap-12 px-6 py-6 lg:px-12 lg:py-12" data-hkr-section="management-directory" data-hkr-tabs>
-  <div role="tablist" aria-label={widget.title} class="hkr-unit-tabs flex w-fit max-w-full overflow-auto">
+<section class="mx-auto flex w-full max-w-screen-xl flex-col items-center gap-12 px-6 py-6 lg:px-12 lg:py-12" data-section="management-directory" data-section-tabs>
+  {!tabs.length && <Field doc={widget} name="title" tag="p" />}
+  <div role="tablist" aria-label={widget.title} class="section-unit-tabs flex w-fit max-w-full overflow-auto">
     {tabs.map((tab: any, index: number) => (
       <button type="button" role="tab" id={`${tabId(index)}-tab`} aria-controls={tabId(index)} aria-selected={index === 0} data-tab-select>{tab.title}</button>
     ))}
@@ -17,33 +21,34 @@ const tabId = (index: number) => `management-${widget._id}-${index}`
   {tabs.map((tab: any, index: number) => (
     <div id={tabId(index)} role="tabpanel" aria-labelledby={`${tabId(index)}-tab`} data-tab-panel hidden={index !== 0} class="flex flex-col gap-lg">
       <div class="flex flex-col items-center gap-xs text-center">
-        <p>{widget.title}</p>
-        <h2 class="text-xl font-bold md:text-2xl">{tab.title}</h2>
+        <Field doc={widget} name="title" tag="p" />
+        <Field doc={tab} name="title" tag="h2" class="text-xl font-bold md:text-2xl" />
       </div>
       <div class="flex flex-wrap justify-center gap-6">
         {tab.profiles?.map((profile: any, profileIndex: number) => {
         const id = `${tabId(index)}-profile-${profileIndex}`
         return <>
-          <button type="button" class="hkr-management-profile" data-profile-preview aria-controls={id} aria-haspopup="dialog">
-            <div class="hkr-management-photo">
-              <Media value={profile.image} label="" class="w-full object-cover object-center" eager={index === 0} />
+          <Profile type={editing ? undefined : 'button'} class="section-management-profile" data-profile-preview aria-controls={id} aria-haspopup="dialog">
+            <div class="section-management-photo">
+              <Media doc={profile} value={profile.image} label="" class="w-full object-cover object-center" eager={index === 0} />
             </div>
             <div class="flex max-w-full flex-col items-center gap-sm text-center">
-              <p class="text-xl font-semibold">{profile.title}</p>
-              <p class="text-outline">{profile.role}</p>
+              <Field doc={profile} name="title" tag="p" class="text-xl font-semibold" />
+              <Field doc={profile} name="role" tag="p" class="text-outline" />
             </div>
-          </button>
-          <dialog class="hkr-popup hkr-management-dialog" id={id} aria-labelledby={`${id}-title`}>
-            <div class="hkr-management-dialog-content">
-              <button type="button" class="hkr-management-close" data-close-dialog aria-label={close}><i class="ri-close-line" aria-hidden="true"></i></button>
-              <Media value={profile.image} label={profile.title} class="hkr-management-portrait" />
-              <div class="hkr-management-biography">
+            {editing && <Field doc={profile} name="bio" tag="div" class="rtf-content text-sm" />}
+          </Profile>
+          {!editing && <dialog class="section-popup section-management-dialog" id={id} aria-labelledby={`${id}-title`}>
+            <div class="section-management-dialog-content">
+              <button type="button" class="section-management-close" data-close-dialog aria-label={close}><i class="ri-close-line" aria-hidden="true"></i></button>
+              <Media value={profile.image} label={profile.title} class="section-management-portrait" />
+              <div class="section-management-biography">
                 <h2 id={`${id}-title`} class="text-xl font-bold">{profile.title}</h2>
                 <p class="text-sm">{profile.role}</p>
-                {profile.bio && <div class="rtf-content m-base mt-4 text-sm" set:html={profile.bio} />}
+                <Field doc={profile} name="bio" tag="div" class="rtf-content m-base mt-4 text-sm" />
               </div>
             </div>
-          </dialog>
+          </dialog>}
         </>
         })}
       </div>

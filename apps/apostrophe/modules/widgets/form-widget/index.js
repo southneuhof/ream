@@ -1,4 +1,4 @@
-import { text, list, icon, link, heading, card } from '../fields.js'
+import { copy, text, list, icon, link, heading, card } from '../fields.js'
 import { formFieldsDefinition } from './form-fields-definition.js'
 
 export default {
@@ -7,8 +7,8 @@ export default {
   fields: { add: {
     ...heading,
     ...formFieldsDefinition,
-    contactTitle: text('Contact heading'),
-    contactIntro: text('Contact introduction', { textarea: true }),
+    contactTitle: copy('Contact heading'),
+    contactIntro: copy('Contact introduction', { textarea: true }),
     contacts: list('Contact details', { ...card, icon: text('Icon') }),
     social: list('Social links', { link, icon: text('Icon') }, 'icon'),
     confirmation: text('Confirmation message'),

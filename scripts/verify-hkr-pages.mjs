@@ -48,7 +48,7 @@ async function verifyRoutes(origin) {
         assert.equal(status, 200, path)
         assert.match(html, new RegExp(`<html\\b[^>]*\\blang="${language}"`), path)
         const visible = page.sections.filter(section => section.type !== 'floating-contact-button' || section.data.profile?.length)
-        assert.deepEqual([...html.matchAll(/\bdata-hkr-section="([a-z-]+)"/g)].map(match => match[1]), visible.map(section => section.type), path)
+        assert.deepEqual([...html.matchAll(/\bdata-section="([a-z-]+)"/g)].map(match => match[1]), visible.map(section => section.type), path)
       }))
     }
     console.log(`Verified ${routes.length} published ${language} routes and their section order.`)
@@ -69,7 +69,7 @@ async function capturePages(browser, origin, output) {
         try {
           const response = await tab.goto(origin + path, { waitUntil: 'domcontentloaded' })
           assert.equal(response?.status(), 200, path)
-          await tab.locator('.hkr-site main [data-hkr-section]').first().waitFor({ state: 'attached' })
+          await tab.locator('.hkr-site main [data-section]').first().waitFor({ state: 'attached' })
           await tab.evaluate(() => document.fonts.ready)
           if (device === 'mobile') {
             assert(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${path} overflows the mobile viewport`)
@@ -95,7 +95,7 @@ async function capturePages(browser, origin, output) {
 
 async function checkDocumentForms(tab, origin, backend) {
   await tab.goto(origin + '/hubungan-investor/laporan-keuangan', { waitUntil: 'domcontentloaded' })
-  const reports = tab.locator('[data-hkr-section="data-list"]')
+  const reports = tab.locator('[data-section="data-list"]')
   const year = reports.locator('details').first()
   await year.locator('summary').click()
   assert.equal(await year.getAttribute('open'), null)
@@ -106,7 +106,7 @@ async function checkDocumentForms(tab, origin, backend) {
   const access = reports.getByRole('link', { name: 'Unduh Dokumen', exact: true })
   await access.click()
   await tab.waitForURL(url => url.pathname === '/kontak/permohonan-dokumen')
-  const form = tab.locator('[data-hkr-inquiry]')
+  const form = tab.locator('[data-section-inquiry]')
   const name = 'Laporan Keuangan TW I 2024'
   assert.equal(await form.locator('[name="nama_dokumen"]').inputValue(), name)
   const values = {
@@ -154,12 +154,12 @@ async function verifyInteractions(browser, origin, backend) {
     const tab = await context.newPage()
     tab.setDefaultTimeout(12_000)
     await tab.goto(origin + '/tentang-kami/manajemen', { waitUntil: 'domcontentloaded' })
-    const directory = tab.locator('[data-hkr-section="management-directory"]')
+    const directory = tab.locator('[data-section="management-directory"]')
     assert.equal(await directory.locator('[data-profile-preview]:visible').count(), 3)
     await directory.getByRole('button', { name: /Ekwan Hadyanto/ }).click()
     const director = directory.getByRole('dialog', { name: 'Ekwan Hadyanto' })
     await director.waitFor()
-    assert.match(await director.locator('.hkr-management-biography').textContent(), /Magister Manajemen/)
+    assert.match(await director.locator('.section-management-biography').textContent(), /Magister Manajemen/)
     await tab.keyboard.press('Escape')
     await directory.getByRole('tab', { name: /Sekretaris Perusahaan/ }).click()
     assert.equal(await directory.locator('[data-profile-preview]:visible').count(), 2)
@@ -174,8 +174,8 @@ async function verifyInteractions(browser, origin, backend) {
     await tab.locator('.hkr-desktop .hkr-language').click()
     await tab.waitForURL(origin + '/tentang-kami/manajemen')
     await tab.goto(origin + '/hubungan-investor/sorotan-keuangan', { waitUntil: 'domcontentloaded' })
-    await tab.waitForFunction(() => [...document.querySelectorAll('hkr-chart')].length === 3 &&
-      [...document.querySelectorAll('hkr-chart')].every(node => !!node.chart))
+    await tab.waitForFunction(() => [...document.querySelectorAll('section-chart')].length === 3 &&
+      [...document.querySelectorAll('section-chart')].every(node => !!node.chart))
     await tab.goto(origin + '/pelaporan-backup/whistleblowing-system', { waitUntil: 'domcontentloaded' })
     const reportingLinks = tab.locator('main a[href^="https://wbs.hkrealtindo.com/"]')
     assert.equal(await reportingLinks.count(), 2)

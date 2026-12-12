@@ -1,0 +1,31 @@
+---
+import Field from '../../../apostrophe/modules/widgets/shared/Field.astro'
+import { contentLanguage, linkFor } from './links.js'
+
+const link = linkFor(Astro)
+const { widget, align = 'left', compact = false, action = true, hideTitle = false } = Astro.props
+const editing = widget._edit && Astro.url.searchParams.get('aposEdit')
+const language = contentLanguage(Astro.locals.cartaLocale?.languageTag)
+const href = action && link(widget.link)
+const center = !href && align === 'center'
+---
+{(widget.title || widget.subtitle || widget.body || editing) && (
+  <div class:list={[
+    'flex w-full flex-col gap-y-base md:flex-row md:items-center',
+    href ? 'justify-between' : center ? 'justify-center' : 'justify-start',
+  ]}>
+    <div class:list={['flex flex-col gap-sm', center ? 'items-center text-center' : 'items-start text-start']}>
+      <div class="flex flex-col gap-xs">
+        <Field doc={widget} name="subtitle" tag="p" class="text-sm" />
+        {!hideTitle && <Field doc={widget} name="title" tag="h2" class:list={['font-bold', compact ? 'text-lg md:text-xl' : 'text-2xl md:text-3xl']} />}
+      </div>
+      <Field doc={widget} name="body" tag="div" class="rtf-content m-base text-sm text-outline" />
+    </div>
+    {href && (
+      <a href={editing ? undefined : href} class="flex shrink-0 items-center gap-sm font-semibold">
+        <Field doc={widget} name="linkLabel" class="underline" fallback={language === 'en' ? 'Learn More' : 'Lihat Selengkapnya'} />
+        <i class="ri-arrow-right-line" aria-hidden="true"></i>
+      </a>
+    )}
+  </div>
+)}

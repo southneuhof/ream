@@ -1,11 +1,9 @@
 ---
-const { heading, body }: { heading: string; body?: string } = Astro.props.widget
-const lines = body ? body.split(/\r\n?|\n/) : []
+import Field from '../shared/Field.astro'
+const { widget } = Astro.props
 ---
 
-<section>
-  <h2>{heading}</h2>
-  {lines.length > 0 && (
-    <p>{lines.map((line, index) => <>{index > 0 && <br />}{line}</>)}</p>
-  )}
+<section data-section="text-block" class="flex flex-col gap-base px-6 py-6 lg:px-12 lg:py-12">
+  <Field doc={widget} name="heading" tag="h2" class="text-2xl font-bold" />
+  <Field doc={widget} name="body" tag="p" />
 </section>

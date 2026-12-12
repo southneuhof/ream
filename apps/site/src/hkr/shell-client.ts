@@ -148,7 +148,7 @@ class HkrShell extends HTMLElement {
     const y = window.scrollY
     const height = window.innerHeight
     const bottom = document.documentElement.scrollHeight - height
-    const projectContact = this.querySelector('[data-hkr-project-contact]')
+    const projectContact = this.querySelector('[data-section-project-contact]')
     this.toggleAttribute('data-scrolled', y > 0)
     this.toggleAttribute('data-fab-visible', !projectContact && y >= .1 * height && y <= bottom - .2 * height)
   }

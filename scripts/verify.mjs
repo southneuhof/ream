@@ -463,7 +463,7 @@ async function main(media) {
       const menu = await frame.evaluate(() =>
         window.apos.adminBar.items.flatMap(item => (item.items || [item]).map(entry => entry.action)).sort())
       assert.deepEqual(menu, ['@apostrophecms/login-logout'])
-      await frame.getByRole('heading', { name: 'Saved from Apostrophe' }).waitFor()
+      assert.equal(await frame.getByRole('textbox', { name: 'Heading', exact: true }).inputValue(), 'Saved from Apostrophe')
       const publish = publication.waitForResponse(response =>
         response.request().method() === 'POST' && response.url().includes('/publish') && response.ok())
       await frame.getByRole('button', { name: 'Publish', exact: true }).click()
@@ -853,7 +853,7 @@ async function editAsAuthor({ draftTab, content, admin, draft }) {
 
   await draftTab.reload()
   frame = await editorFrame(draftTab, content.slug)
-  await frame.getByRole('heading', { name: 'Saved from Apostrophe' }).waitFor()
+  assert.equal(await frame.getByRole('textbox', { name: 'Heading', exact: true }).inputValue(), 'Saved from Apostrophe')
   const navigation = await frame.evaluate(() => ({
     actions: window.apos.adminBar.items.flatMap(item => (item.items || [item]).map(entry => entry.action)).sort(),
     pageTree: window.apos.adminBar.pageTree,
@@ -1000,20 +1000,16 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     assert.equal(await frame.title(), target.title + ' | Editor')
     assert.equal(await frame.locator('html').getAttribute('lang'), 'en')
 
-    const sourceHeading = frame.getByRole('heading', { name: 'Saved from Apostrophe', exact: true })
-    const widget = frame.locator('[data-apos-test="widget:text-block"]').filter({ has: sourceHeading })
-    await widget.click()
-    await widget.getByRole('button', { name: 'Edit', exact: true }).click()
-    await frame.getByLabel('Heading').fill(target.heading)
-    await frame.getByLabel('Text', { exact: true }).fill(target.body)
-    const save = frame.getByRole('button', { name: 'Save Text block', exact: true })
-    await Promise.all([
-      editor.waitForResponse(response => response.request().method() === 'PATCH' &&
-        response.url().includes(content.id) && response.request().postDataJSON()?._patches && response.ok()),
-      save.click(),
-    ])
-    await save.waitFor({ state: 'hidden' })
-    await frame.getByRole('heading', { name: target.heading, exact: true }).waitFor()
+    const section = frame.locator('[data-section="text-block"]')
+    for (const [name, value] of [['Heading', target.heading], ['Text', target.body]]) {
+      const field = section.getByRole('textbox', { name, exact: true })
+      const saved = editor.waitForResponse(response => response.request().method() === 'PATCH' &&
+        response.url().includes(content.id) && response.request().postDataJSON()?._patches && response.ok())
+      await field.click()
+      await field.fill(value)
+      await field.blur()
+      await saved
+    }
     const published = editor.waitForResponse(response =>
       response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/publish') && response.ok())
     await frame.getByRole('button', { name: 'Publish', exact: true }).click()

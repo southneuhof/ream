@@ -1,7 +1,8 @@
 ---
+import Field from '../shared/Field.astro'
 import type { ChartConfiguration, ChartType } from 'chart.js'
-import { linkFor } from '../../../../site/src/hkr/links.js'
-import { sectionWidth } from '../../../../site/src/hkr/sections/presentation.js'
+import { linkFor } from '../../../../site/src/sections/links.js'
+import { sectionWidth } from '../../../../site/src/sections/presentation.js'
 
 interface Point {
   label: string
@@ -11,6 +12,7 @@ interface Point {
 const link = linkFor(Astro)
 
 const { widget } = Astro.props
+const editing = widget._edit && Astro.url.searchParams.get('aposEdit')
 const href = link(widget.link)
 const items: Point[] = widget.items ?? []
 const formatAmount = new Intl.NumberFormat(Astro.currentLocale || 'id-ID')
@@ -50,19 +52,19 @@ const config: ChartConfiguration = {
   },
 }
 ---
-<section data-hkr-section="chart" class:list={['mx-auto flex w-full flex-col gap-base px-6 py-6 lg:px-12 lg:py-12', sectionWidth(widget.width)]}>
-  {(widget.title || widget.subtitle || widget.body || href) && (
+<section data-section="chart" class:list={['mx-auto flex w-full flex-col gap-base px-6 py-6 lg:px-12 lg:py-12', sectionWidth(widget.width)]}>
+  {(widget.title || widget.subtitle || widget.body || href || editing) && (
     <div class:list={['flex w-full flex-col gap-y-base md:flex-row md:items-center', href ? 'justify-between' : 'justify-center']}>
       <div class:list={['flex flex-col gap-xs', href ? 'items-start text-start' : 'items-center text-center']}>
         <div class="flex flex-col gap-xs">
-          {widget.title && <h2 class="text-lg font-bold md:text-xl">{widget.title}</h2>}
-          {widget.subtitle && <p class="text-sm">{widget.subtitle}</p>}
+          <Field doc={widget} name="title" tag="h2" class="text-lg font-bold md:text-xl" />
+          <Field doc={widget} name="subtitle" tag="p" class="text-sm" />
         </div>
-        {widget.body && <div class="rtf-content m-base text-sm text-outline" set:html={widget.body} />}
+        <Field doc={widget} name="body" tag="div" class="rtf-content m-base text-sm text-outline" />
       </div>
       {href && (
-        <a href={href} class="flex shrink-0 items-center gap-sm font-semibold">
-          <span class="underline">{widget.linkLabel || 'Lihat Selengkapnya'}</span>
+        <a href={editing ? undefined : href} class="flex shrink-0 items-center gap-sm font-semibold">
+          <Field doc={widget} name="linkLabel" class="underline" fallback="Lihat Selengkapnya" />
           <i class="ri-arrow-right-line" aria-hidden="true"></i>
         </a>
       )}
@@ -70,11 +72,11 @@ const config: ChartConfiguration = {
   )}
   {items.length > 0 && (
     <>
-      <hkr-chart data-config={JSON.stringify(config)} aria-hidden="true"><canvas></canvas></hkr-chart>
-      <table class="sr-only">
+      <section-chart data-config={JSON.stringify(config)} aria-hidden="true"><canvas></canvas></section-chart>
+      <table class={editing ? 'text-sm' : 'sr-only'}>
         <caption>{widget.title || 'Data grafik'}</caption>
         <tbody>
-          {items.map(item => <tr><th scope="row">{item.label}</th><td>{formatAmount.format(item.amount)}</td></tr>)}
+          {items.map(item => <tr><th scope="row"><Field doc={item} name="label" /></th><td>{formatAmount.format(item.amount)}</td></tr>)}
         </tbody>
       </table>
     </>
@@ -84,7 +86,7 @@ const config: ChartConfiguration = {
 <script>
   import type { Chart as ChartInstance } from 'chart.js'
 
-  class HkrChart extends HTMLElement {
+  class SectionChart extends HTMLElement {
     private chart?: ChartInstance
 
     async connectedCallback() {
@@ -103,11 +105,11 @@ const config: ChartConfiguration = {
       this.chart = undefined
     }
   }
-  customElements.define('hkr-chart', HkrChart)
+  customElements.define('section-chart', SectionChart)
 </script>
 
 <style>
-  hkr-chart {
+  section-chart {
     position: relative;
     display: block;
     width: 100%;
@@ -115,7 +117,7 @@ const config: ChartConfiguration = {
     aspect-ratio: 2;
   }
 
-  hkr-chart canvas {
+  section-chart canvas {
     position: absolute;
     inset: 0;
   }

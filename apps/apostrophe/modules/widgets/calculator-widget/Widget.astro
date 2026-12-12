@@ -1,5 +1,5 @@
 ---
-import Heading from '../../../../site/src/hkr/Heading.astro'
+import Heading from '../../../../site/src/sections/Heading.astro'
 
 const { widget } = Astro.props
 const fields = [
@@ -8,15 +8,15 @@ const fields = [
   { key: 'term', title: 'Lama Angsuran', values: widget.terms ?? [] },
 ]
 ---
-<section class="w-full max-w-screen-xl mx-auto py-6 lg:py-12 px-6 lg:px-12" data-hkr-section="calculator">
-  <form class="hkr-calculator" data-hkr-calculator>
+<section class="w-full max-w-screen-xl mx-auto py-6 lg:py-12 px-6 lg:px-12" data-section="calculator">
+  <form class="section-calculator" data-section-calculator>
     <div class="flex flex-col gap-lg">
       <Heading {widget} compact />
-      <div class="hkr-calculator-fields">
+      <div class="section-calculator-fields">
         {fields.map(field => (
           <label class="flex flex-col gap-xs">
             <span class="text-xs font-medium">{field.title} <span class="text-primary" aria-hidden="true">*</span></span>
-            <select name={field.key} required class="hkr-select w-full">
+            <select name={field.key} required class="section-select w-full">
               <option value="">Pilih {field.title}</option>
               {field.values.map((option: any) => <option value={option.value}>{option.title}</option>)}
             </select>
@@ -24,15 +24,15 @@ const fields = [
         ))}
       </div>
     </div>
-    <div class="hkr-calculator-result" aria-live="polite">
+    <div class="section-calculator-result" aria-live="polite">
       <p class="flex flex-row items-center gap-xs text-outline" data-calc-hint>
         <i class="ri-calculator-fill" aria-hidden="true"></i> Lengkapi formulir untuk mendapatkan simulasi kredit
       </p>
       <dl class="flex flex-col gap-sm" data-calc-results hidden>
         <div class="mb-3"><dt class="text-outline font-semibold">Cicilan yang Dibayarkan</dt><dd class="font-bold text-xl"><span data-calc="installment">Rp0</span> /bulan</dd></div>
-        <div class="hkr-calculator-line"><dt>Lama Angsuran</dt><dd data-calc="term">0 Bulan</dd></div>
-        <div class="hkr-calculator-line"><dt>Down Payment</dt><dd data-calc="deposit">Rp0</dd></div>
-        <div class="hkr-calculator-line"><dt>Plafon KPR</dt><dd data-calc="loan">Rp0</dd></div>
+        <div class="section-calculator-line"><dt>Lama Angsuran</dt><dd data-calc="term">0 Bulan</dd></div>
+        <div class="section-calculator-line"><dt>Down Payment</dt><dd data-calc="deposit">Rp0</dd></div>
+        <div class="section-calculator-line"><dt>Plafon KPR</dt><dd data-calc="loan">Rp0</dd></div>
       </dl>
     </div>
   </form>

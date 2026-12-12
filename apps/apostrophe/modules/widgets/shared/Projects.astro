@@ -1,7 +1,7 @@
 ---
-import Heading from '../../../../site/src/hkr/Heading.astro'
-import Media from '../../../../site/src/hkr/Media.astro'
-import { background, hkrLanguage, linkFor } from '../../../../site/src/hkr/links.js'
+import Heading from '../../../../site/src/sections/Heading.astro'
+import Media from '../../../../site/src/sections/Media.astro'
+import { background, contentLanguage, linkFor } from '../../../../site/src/sections/links.js'
 
 const link = linkFor(Astro)
 const { widget, finder = false } = Astro.props
@@ -14,14 +14,14 @@ const locations = [...new Set(projects.map(project => project.location).filter(B
 const requested = Astro.url.searchParams.get('category_code') ?? Astro.url.searchParams.get('category')
 const current = categories.some(([code]) => code === requested) ? requested : ''
 const locationCode = Astro.url.searchParams.get('location_code')
-const language = hkrLanguage(Astro.locals.cartaLocale?.languageTag)
+const language = contentLanguage(Astro.locals.cartaLocale?.languageTag)
 const english = language === 'en'
 const label = (value: string) => value === 'tol jtts' ? 'Tol JTTS' : value.charAt(0).toUpperCase() + value.slice(1)
 ---
 {finder ? (
-  <div class="hkr-finder relative w-full lg:w-fit" data-hkr-filter data-hkr-finder>
+  <div class="section-finder relative w-full lg:w-fit" data-section-filter data-section-finder>
     <div class="bg-surface text-on-surface border border-outline-variant relative rounded-full flex flex-row items-center gap-base p-4 w-full">
-      <label class="hkr-finder-select w-full lg:w-[280px]">
+      <label class="section-finder-select w-full lg:w-[280px]">
         <select aria-label={english ? 'Select category' : 'Pilih kategori'} data-filter-category class="w-full">
           <option value="">{english ? 'Select Category' : 'Pilih Kategori'}</option>
           {categories.map(([code, name]) => <option value={code}>{name}</option>)}
@@ -29,7 +29,7 @@ const label = (value: string) => value === 'tol jtts' ? 'Tol JTTS' : value.charA
         <i class="ri-expand-up-down-line" aria-hidden="true"></i>
       </label>
       <span class="h-[24px] w-[1px] border-outline-variant border-l"></span>
-      <label class="hkr-finder-select w-full lg:w-[280px]">
+      <label class="section-finder-select w-full lg:w-[280px]">
         <select aria-label={english ? 'Select location' : 'Pilih lokasi'} data-filter-location class="w-full">
           <option value="">{english ? 'Select Location' : 'Pilih Lokasi'}</option>
           {locations.map(location => <option value={location}>{label(location)}</option>)}
@@ -37,7 +37,7 @@ const label = (value: string) => value === 'tol jtts' ? 'Tol JTTS' : value.charA
         <i class="ri-expand-up-down-line" aria-hidden="true"></i>
       </label>
     </div>
-    <div class="hkr-finder-results bg-surface text-on-surface absolute rounded-t-[16px] border border-outline-variant w-full" data-finder-results hidden>
+    <div class="section-finder-results bg-surface text-on-surface absolute rounded-t-[16px] border border-outline-variant w-full" data-finder-results hidden>
       <div class="flex flex-col gap-4 p-4">
         {projects.map(project => (
           <a href={link(project.sourcePath)} class="flex flex-row items-center gap-sm rounded-sm hover:bg-surface-muted"
@@ -52,25 +52,25 @@ const label = (value: string) => value === 'tol jtts' ? 'Tol JTTS' : value.charA
     </div>
   </div>
 ) : (
-  <section id={highlight ? undefined : 'project-list'} data-hkr-section={highlight ? 'project-highlight-list' : 'project-list'} data-hkr-filter data-initial-category={current} class="flex items-center justify-center">
+  <section id={highlight ? undefined : 'project-list'} data-section={highlight ? 'project-highlight-list' : 'project-list'} data-section-filter data-initial-category={current} class="flex items-center justify-center">
     <div class="flex flex-col gap-6 w-full max-w-screen-xl mx-auto px-6 lg:px-12 py-6 lg:py-12">
       <Heading {widget} />
       {widget.filters && (
         <>
           <div class="flex flex-col sm:flex-row items-center gap-4 justify-center sm:justify-between">
-            <label class="hkr-search hkr-directory-select w-full sm:w-[280px]">
+            <label class="section-search section-directory-select w-full sm:w-[280px]">
               <select data-filter-location aria-label={english ? 'Project location' : 'Lokasi proyek'}>
                 <option value="">{english ? 'All Locations' : 'Semua Lokasi'}</option>
                 {locations.map(location => <option value={location} selected={location === locationCode}>{label(location)}</option>)}
               </select>
               <i class="ri-expand-up-down-line" aria-hidden="true"></i>
             </label>
-            <label class="hkr-search w-full sm:w-[280px]">
+            <label class="section-search w-full sm:w-[280px]">
               <i class="ri-search-line" aria-hidden="true"></i>
               <input type="search" placeholder={english ? 'Search Projects...' : 'Cari Proyek...'} aria-label={english ? 'Search projects' : 'Cari proyek'} data-filter-search />
             </label>
           </div>
-          <div class="hkr-unit-tabs flex w-full overflow-auto">
+          <div class="section-unit-tabs flex w-full overflow-auto">
             <button type="button" data-filter-tab="" aria-pressed={!current}>{english ? 'All Categories' : 'Semua Kategori'}</button>
             {categories.map(([code, name]) => <button type="button" data-filter-tab={code} aria-pressed={current === code}>{name}</button>)}
           </div>
@@ -82,11 +82,11 @@ const label = (value: string) => value === 'tol jtts' ? 'Tol JTTS' : value.charA
           <a href={link(project.sourcePath)}
             data-filter-card data-category={project._category?.[0]?.code || ''} data-location={project.location || ''} data-name={project.title}
             hidden={(!!current && current !== project._category?.[0]?.code) || (locations.includes(locationCode) && locationCode !== project.location)}
-            class:list={[highlight ? 'hkr-project-tile group flex flex-col h-full gap-base transition-colors p-3 rounded-sm' :
-              'hkr-project-cover rounded-sm flex flex-col p-6 items-start justify-end w-[290px] aspect-square bg-center bg-cover text-surface relative overflow-hidden']}
+            class:list={[highlight ? 'section-project-tile group flex flex-col h-full gap-base transition-colors p-3 rounded-sm' :
+              'section-project-cover rounded-sm flex flex-col p-6 items-start justify-end w-[290px] aspect-square bg-center bg-cover text-surface relative overflow-hidden']}
             style={highlight ? undefined : `background-image: linear-gradient(rgba(0,0,0,.24), rgba(0,0,0,.24)), linear-gradient(to top, rgba(17,31,85,.2), transparent 50%), ${background(project.image)}`}>
             {highlight && <Media value={project.image} label={project.title} class="w-full aspect-square object-cover rounded-sm" />}
-            <div class:list={['flex flex-col gap-xs', highlight ? 'items-center text-center' : 'hkr-project-caption w-full']}>
+            <div class:list={['flex flex-col gap-xs', highlight ? 'items-center text-center' : 'section-project-caption w-full']}>
               <p class:list={[highlight ? 'font-semibold' : 'text-lg font-bold']}>{project.title}</p>
               <div class="flex flex-wrap items-center gap-base text-xs">
                 {project._category?.[0] && <p><i class="ri-building-4-line" aria-hidden="true"></i> {project._category[0].title}</p>}
@@ -94,7 +94,7 @@ const label = (value: string) => value === 'tol jtts' ? 'Tol JTTS' : value.charA
               </div>
               {highlight && project.description && <p class="text-xs text-muted">{project.description}</p>}
             </div>
-            {!highlight && <span class="hkr-project-more text-sm font-medium">{english ? 'Learn More' : 'Lihat Selengkapnya'} <i class="ri-arrow-right-up-line" aria-hidden="true"></i></span>}
+            {!highlight && <span class="section-project-more text-sm font-medium">{english ? 'Learn More' : 'Lihat Selengkapnya'} <i class="ri-arrow-right-up-line" aria-hidden="true"></i></span>}
           </a>
         ))}
       </div>
