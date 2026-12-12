@@ -1,10 +1,19 @@
 ---
 import AposArea from '@apostrophecms/apostrophe-astro/components/AposArea.astro'
-import { formatDate } from './format-date'
+import AposField from '@apostrophecms/apostrophe-astro/components/AposField.astro'
+import { articleCoverUrl } from '../../../../apostrophe/lib/article-cover.js'
+import { articleDateFormat, formatDate } from './format-date'
 import type { ArticleSummary } from './published-media'
 import './article-editor.css'
 
-const { piece }: { piece: ArticleSummary & { body: unknown; aposMode?: string } } = Astro.props.aposData
+const { piece, cartaEditArticleMetadata }: {
+  piece: ArticleSummary & { _id: string; _coverImage?: { alt?: string }[]; body: unknown; aposMode?: string }
+  cartaEditArticleMetadata?: boolean
+} = Astro.props.aposData
+const editMetadata = !!cartaEditArticleMetadata && piece.aposMode === 'draft' && Astro.url.searchParams.has('aposEdit')
+const coverUrl = articleCoverUrl(piece)
+const coverAlt = piece._coverImage?.[0]?.alt || piece.title
+const coverClass = 'hkr-article-detail__cover max-w-full outline outline-outline-variant'
 const { languageTag } = Astro.locals.cartaLocale!
 const english = languageTag.startsWith('en')
 const share = english ? 'Share on' : 'Bagikan di'
@@ -22,13 +31,22 @@ const shareLinks = [
 <article class="hkr-article-detail flex flex-col w-full min-h-screen h-full lg:mt-[88px] text-on-surface" data-article-mode={piece.aposMode}>
   <div class="hkr-article-detail__viewport flex items-center justify-center w-full bg-center bg-cover py-6 lg:py-12">
     <div class="hkr-article-detail__layout flex flex-col gap-16 max-w-screen-xl px-12 w-full justify-center pt-8 lg:pt-0">
-      <div class="hkr-article-detail__content flex flex-col items-center justify-center gap-8">
-        <header class:list={['flex flex-col gap-4 max-w-[680px]', !piece.excerpt && 'pb-4']}>
-          <p class="text-sm"><time datetime={piece.publishedOn}>{date}</time>{categories.length > 0 && ` • ${categories.join(', ')}`}</p>
-          <h1 class="text-2xl lg:text-3xl font-semibold font-title">{piece.title}</h1>
-          {piece.excerpt && <p class="text-muted">{piece.excerpt}</p>}
+      <div class="hkr-article-detail__content relative flex flex-col items-center justify-center gap-8">
+        <header class="hkr-article-header relative flex flex-col gap-4 max-w-[680px]">
+          <p class="text-sm">{editMetadata
+            ? <button type="button" class="hkr-article-picker" popovertarget="article-display-date" aria-label="Edit display date" data-article-date><time datetime={piece.publishedOn}>{date}</time></button>
+            : <time datetime={piece.publishedOn}>{date}</time>}{(categories.length > 0 || editMetadata) && ' • '}{editMetadata
+            ? <button type="button" class="hkr-article-picker" data-article-picker="_categories" data-doc-id={piece._id} data-value={JSON.stringify(piece._categories ?? [])} aria-label="Edit categories">{categories.join(', ') || 'Add categories'}</button>
+            : categories.join(', ')}</p>
+          <AposField doc={piece} name="title" tag="h1" class="text-2xl lg:text-3xl font-semibold font-title" edit={editMetadata} />
+          {(piece.excerpt || editMetadata) && <AposField doc={piece} name="excerpt" tag="p" class="hkr-article-excerpt text-muted" edit={editMetadata} />}
         </header>
-        {piece.thumbnail && <img src={piece.thumbnail} alt={piece.title} class="hkr-article-detail__cover max-w-full outline outline-outline-variant" />}
+        {editMetadata ? (
+          <button type="button" class="hkr-article-picker hkr-article-cover-picker max-w-full" data-article-picker="_coverImage" data-doc-id={piece._id} data-value={JSON.stringify(piece._coverImage ?? [])} data-thumbnail={piece.thumbnail ?? ''} aria-label="Edit cover image">
+            <img src={coverUrl || undefined} alt={coverAlt} class={coverClass} data-article-cover hidden={!coverUrl} />
+            <span data-article-cover-placeholder hidden={!!coverUrl}>Add cover image</span>
+          </button>
+        ) : coverUrl && <img src={coverUrl} alt={coverAlt} class={coverClass} />}
         <div class="hkr-article-detail__body rtf-content w-full max-w-[60ch]">
           <AposArea area={piece.body} />
         </div>
@@ -43,8 +61,77 @@ const shareLinks = [
     </div>
   </div>
 </article>
+{editMetadata && (
+  <form id="article-display-date" class="hkr-article-date-editor" popover="auto" data-article-date-editor data-doc-id={piece._id} data-language-tag={languageTag} data-date-format={JSON.stringify(articleDateFormat)}>
+    <label>Display date <input type="date" name="publishedOn" value={piece.publishedOn} max="9999-12-31" required /></label>
+    <button type="submit">Save date</button>
+  </form>
+)}
 
 <style>
+  .hkr-article-header:not(:has(.hkr-article-excerpt)),
+  .hkr-article-header:has(.hkr-article-excerpt:empty, .hkr-article-excerpt :global(.apos-wysiwyg-string--empty)) {
+    padding-block-end: 1rem;
+  }
+
+  .hkr-article-excerpt:is(:empty, :has(:global(.apos-wysiwyg-string--empty))) {
+    position: absolute;
+    inset: auto 0 0;
+  }
+
+  .hkr-article-header :global(.apos-wysiwyg-string)::after {
+    content: attr(data-replicated-value) '\200b';
+  }
+
+  .hkr-article-picker {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .hkr-article-picker:is(:hover, :focus-visible) {
+    outline: 2px solid #7849d7;
+    outline-offset: 2px;
+  }
+
+  .hkr-article-date-editor {
+    margin: auto;
+    padding: 1rem;
+    border: 1px solid var(--a-base-7, #ddd);
+    border-radius: .5rem;
+    background: var(--a-background-primary, white);
+    color: var(--a-text-primary, black);
+  }
+
+  .hkr-article-date-editor:popover-open,
+  .hkr-article-date-editor label {
+    display: grid;
+    gap: .5rem;
+  }
+
+  .hkr-article-date-editor :is(input, button) {
+    padding: .375rem .5rem;
+    border: 1px solid var(--a-base-7, #ddd);
+    border-radius: .25rem;
+  }
+
+  .hkr-article-cover-picker:has(img[hidden]) {
+    position: absolute;
+    inset-block-end: 100%;
+    inset-inline-end: 0;
+  }
+
+  .hkr-article-cover-picker [hidden] {
+    display: none;
+  }
+
+  .hkr-article-detail__body :global(figure) {
+    margin-block: 1em;
+  }
+
   .hkr-article-detail__viewport {
     margin-top: var(--topbarHeight, 0px);
   }

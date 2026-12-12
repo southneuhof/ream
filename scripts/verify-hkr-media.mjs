@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { editorFrame } from './localize-in-editor.mjs'
 
 const hkrAsset = '/hkr/media/'
 const articlePath = '/article/manajemen-walkthrough'
@@ -87,9 +88,186 @@ async function verifyArticle(tab, { site }) {
   assert.equal(linked.href, site + articlePath)
   await visit(tab, linked.href)
   await decodeImage(tab.locator('.hkr-article-detail__cover'))
-  const inline = await tab.locator('.hkr-article-detail__body img').all()
-  assert(inline.length > 0, 'The selected article has inline media.')
-  for (const image of inline) await decodeImage(image)
+  const images = tab.locator('.hkr-article-detail__body img[src]')
+  assert.equal(await images.count(), 2, 'The article has both body images.')
+  for (const image of await images.all()) {
+    await image.evaluate(async element => {
+      element.loading = 'eager'
+      await element.decode()
+    })
+  }
+}
+
+async function articleImageLayout(article) {
+  return article.evaluate(async element => {
+    const regions = [...element.querySelectorAll('header, header h1, header time, .hkr-article-excerpt, .hkr-article-detail__cover, .hkr-article-detail__body p, .hkr-article-detail__body img[src], nav')]
+    await Promise.all(regions.filter(region => region instanceof HTMLImageElement).map(image => {
+      image.loading = 'eager'
+      return image.decode()
+    }))
+    await document.fonts.ready
+    const top = element.querySelector('header').getBoundingClientRect().top
+    return regions.map(region => {
+      const { left, top: y, width, height } = region.getBoundingClientRect()
+      return [region.tagName, region.getAttribute('src'), ...[left, y - top, width, height].map(Math.round)]
+    })
+  })
+}
+
+async function switchArticleVersion(frame, version) {
+  await frame.getByRole('button', { name: /^Publication status:/ }).click()
+  await frame.getByRole('dialog', { name: 'Publication status' }).getByText(version, { exact: true }).click()
+  await frame.locator(`[data-article-mode="${version.toLowerCase()}"]`).waitFor()
+}
+
+async function editArticleMetadata(tab, frame, article) {
+  const title = article.getByRole('textbox', { name: 'Title', exact: true })
+  const excerpt = article.getByRole('textbox', { name: 'Excerpt', exact: true })
+  const categories = article.getByRole('button', { name: 'Edit categories', exact: true })
+  const cover = article.locator('.hkr-article-detail__cover')
+  const before = {
+    title: await title.inputValue(),
+    excerpt: await excerpt.inputValue(),
+    categories: await categories.innerText(),
+    cover: await cover.getAttribute('src'),
+    date: await article.locator('header time').getAttribute('datetime'),
+  }
+  const titles = before.categories.split(', ')
+  assert(titles.length > 1, 'The fixture starts with multiple categories.')
+  const after = { title: before.title + ' revised', excerpt: 'Edited excerpt', categories: titles.slice(1).join(', '), date: '2026-08-12' }
+  const saved = key => tab.waitForResponse(response => response.ok() && response.request().method() === 'PATCH' &&
+    new URL(response.url()).pathname.startsWith('/api/v1/hkr-article/') &&
+    response.request().postDataJSON()?._patches?.some(patch => Object.hasOwn(patch, key)))
+
+  for (const [key, field] of [['title', title], ['excerpt', excerpt]]) {
+    const change = saved(key)
+    await field.fill(after[key])
+    await field.blur()
+    await change
+  }
+  await article.getByRole('button', { name: 'Edit display date', exact: true }).click()
+  const dateInput = frame.getByLabel('Display date', { exact: true })
+  assert.equal(await dateInput.inputValue(), before.date)
+  await dateInput.fill(after.date)
+  const dateChange = saved('publishedOn')
+  await frame.getByRole('button', { name: 'Save date', exact: true }).click()
+  await dateChange
+  assert.equal(await article.locator('header time').innerText(), '12 Agustus 2026')
+
+  await categories.click()
+  const categoryPicker = frame.getByRole('dialog', { name: 'Choose Article categories', exact: true })
+  const category = categoryPicker.getByRole('checkbox', { name: 'Toggle selection of ' + titles[0], exact: true })
+  assert(await category.isChecked())
+  await category.press('Space')
+  assert.equal(await category.isChecked(), false)
+  const categoryChange = saved('_categories')
+  await categoryPicker.getByRole('button', { name: 'Select Article categories', exact: true }).click()
+  await categoryChange
+  assert.equal(await categories.innerText(), after.categories)
+
+  await article.getByRole('button', { name: 'Edit cover image', exact: true }).click()
+  const imagePicker = frame.getByRole('dialog', { name: 'Choose Images', exact: true })
+  await imagePicker.getByRole('button', { name: 'Manajemen Walkthrough 1', exact: true }).click()
+  const coverChange = saved('_coverImage')
+  await imagePicker.getByRole('button', { name: 'Select Image', exact: true }).click()
+  await coverChange
+  after.cover = await cover.getAttribute('src')
+  assert.match(after.cover, /\/uploads\/attachments\//)
+
+  return { before, after }
+}
+
+async function verifyArticleImageEditor(browser, { site }, publisher) {
+  const context = await browser.newContext({
+    storageState: await publisher.storageState(),
+    viewport: { width: 1440, height: 960 },
+    reducedMotion: 'reduce',
+  })
+  try {
+    const tab = await context.newPage()
+    tab.setDefaultTimeout(15_000)
+    await visit(tab, site + '/admin/editorial/articles')
+    await tab.getByRole('link', { name: /Manajemen Walkthrough/ }).click()
+    const frame = await editorFrame(tab, articlePath)
+    const article = frame.locator('.hkr-article-detail')
+    const body = article.locator('.hkr-article-detail__body')
+    const images = body.locator('img[src]')
+    const renderedDraft = async () => {
+      await article.locator('header').scrollIntoViewIfNeeded()
+      await article.getByRole('textbox', { name: 'Title', exact: true }).waitFor()
+      await body.evaluate(element => element.scrollIntoView({ block: 'center' }))
+      await body.locator('[data-apos-area-editable]').waitFor({ state: 'attached' })
+      await body.locator('.ProseMirror').first().waitFor()
+      await images.nth(1).waitFor()
+      assert.equal(await images.count(), 2, 'Both imported images are visible in Draft.')
+    }
+    await renderedDraft()
+    const draft = await articleImageLayout(article)
+    await switchArticleVersion(frame, 'Published')
+    assert.deepEqual(await articleImageLayout(article), draft, 'Draft and Published use the same article layout.')
+    assert.equal(await body.getByRole('button', { name: 'Add Content', exact: true }).count(), 0)
+    assert.equal(await article.getByRole('textbox').count(), 0)
+    assert.equal(await article.getByRole('button', { name: /^Edit (categories|cover image|display date)$/ }).count(), 0)
+    await switchArticleVersion(frame, 'Draft')
+    await renderedDraft()
+
+    const lastInsert = body.locator('.apos-area-widget-controls--add--bottom').last()
+    await lastInsert.getByRole('button', { name: 'Add Content', exact: true }).click()
+    await lastInsert.getByRole('dialog').getByRole('button', { name: 'Image', exact: true }).waitFor()
+    await tab.keyboard.press('Escape')
+
+    const firstImage = images.first()
+    const replacement = await images.last().getAttribute('src')
+    const original = await firstImage.getAttribute('src')
+    assert.notEqual(replacement, original)
+    await firstImage.click()
+    const widget = body.locator('.apos-area-widget-wrapper').filter({ has: frame.locator('img[src]') }).first()
+    await widget.getByRole('button', { name: 'Edit', exact: true }).click()
+    const edit = frame.getByRole('dialog', { name: 'Edit Image', exact: true })
+    await edit.getByRole('button', { name: /^Browse(?: Images)?$/ }).click()
+    const library = frame.getByRole('dialog', { name: 'Choose Images', exact: true })
+    await library.getByRole('button', { name: 'Manajemen Walkthrough 2', exact: true }).click()
+    await library.getByRole('button', { name: 'Select Image', exact: true }).click()
+    const save = tab.waitForResponse(response => response.ok() && response.request().method() === 'PATCH' &&
+      new URL(response.url()).pathname.startsWith('/api/v1/hkr-article/'))
+    await edit.getByRole('button', { name: 'Save Image', exact: true }).click()
+    await save
+    await switchArticleVersion(frame, 'Published')
+    assert.equal(await firstImage.getAttribute('src'), original, 'Published keeps the previous image.')
+    await switchArticleVersion(frame, 'Draft')
+    await renderedDraft()
+    assert.equal(await firstImage.getAttribute('src'), replacement, 'Draft retains the selected replacement.')
+    const { before, after } = await editArticleMetadata(tab, frame, article)
+    const cover = article.locator('.hkr-article-detail__cover')
+    const date = article.locator('header time')
+    await switchArticleVersion(frame, 'Published')
+    assert.equal(await article.locator('h1').innerText(), before.title)
+    assert.equal(await article.locator('.hkr-article-excerpt').innerText(), before.excerpt)
+    assert((await article.locator('header p').first().innerText()).endsWith(before.categories))
+    assert.equal(await cover.getAttribute('src'), before.cover)
+    assert.equal(await date.getAttribute('datetime'), before.date)
+    await switchArticleVersion(frame, 'Draft')
+    await renderedDraft()
+    assert.equal(await article.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), after.title)
+    assert.equal(await article.getByRole('textbox', { name: 'Excerpt', exact: true }).inputValue(), after.excerpt)
+    assert.equal(await article.getByRole('button', { name: 'Edit categories', exact: true }).innerText(), after.categories)
+    assert.equal(await cover.getAttribute('src'), after.cover)
+    assert.equal(await date.getAttribute('datetime'), after.date)
+    const publication = tab.waitForResponse(response => response.ok() && response.request().method() === 'POST' &&
+      new URL(response.url()).pathname.endsWith('/publish'))
+    await frame.getByRole('button', { name: 'Update', exact: true }).click()
+    await publication
+    await frame.getByRole('button', { name: 'Updated', exact: true }).waitFor()
+    await switchArticleVersion(frame, 'Published')
+    assert.equal(await firstImage.getAttribute('src'), replacement, 'Published shows the replacement after Update.')
+    assert.equal(await article.locator('h1').innerText(), after.title)
+    assert.equal(await article.locator('.hkr-article-excerpt').innerText(), after.excerpt)
+    assert((await article.locator('header p').first().innerText()).endsWith(after.categories))
+    assert.equal(await cover.getAttribute('src'), after.cover)
+    assert.equal(await date.getAttribute('datetime'), after.date)
+  } finally {
+    await context.close()
+  }
 }
 
 async function verifyArticleHistory(tab, { site, cms }, publisher) {
@@ -159,6 +337,7 @@ export async function verifyHkrMedia({ browser, origin, publisher }) {
     await verifyHome(tab, origin, '/en')
     await verifyArticle(tab, origin)
     await verifyArticleHistory(tab, origin, publisher)
+    await verifyArticleImageEditor(browser, origin, publisher)
     await verifyPdf(tab, origin)
     const missing = await tab.request.get(origin.site + hkrAsset + 'ream-verifier-missing.webp')
     assert.equal(missing.status(), 404)

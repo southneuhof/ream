@@ -20,6 +20,7 @@ export default {
     pluralLabel: 'Articles',
     quickCreate: false,
     contextual: true,
+    wysiwygFields: ['title', 'excerpt'],
     sort: { publishedOn: -1, title: 1, slug: 1 },
     publicApiProjection: {
       _url: 1,
@@ -27,6 +28,8 @@ export default {
       slug: 1,
       excerpt: 1,
       thumbnail: 1,
+      _coverImage: 1,
+      coverImageIds: 1,
       publishedOn: 1,
       externalUrl: 1,
       _categories: 1,
@@ -57,6 +60,14 @@ export default {
   },
   handlers(self) {
     return {
+      '@apostrophecms/page:beforeSend': {
+        articleMetadataCapability(req) {
+          const { piece } = req.data
+          if (piece?.type === self.name && piece._edit && may(req, 'masters.manage')) {
+            req.data.cartaEditArticleMetadata = true
+          }
+        },
+      },
       beforeSave: {
         protectArchive(req, doc) {
           if ((doc.archived || doc.aposWasArchived) && req.user?.cartaRole && !may(req, 'masters.manage')) {
@@ -71,6 +82,12 @@ export default {
       publishedOn: { type: 'date', label: 'Display date', required: true },
       excerpt: { type: 'string', label: 'Excerpt', textarea: true },
       thumbnail: { type: 'string', label: 'Cover image URL', max: 2048 },
+      _coverImage: {
+        type: 'relationship',
+        label: 'Cover image',
+        withType: '@apostrophecms/image',
+        max: 1,
+      },
       _categories: {
         type: 'relationship',
         label: 'Categories',
@@ -98,7 +115,7 @@ export default {
     group: {
       content: {
         label: 'Article',
-        fields: ['title', 'publishedOn', 'excerpt', 'thumbnail', '_categories', 'body', 'externalUrl'],
+        fields: ['title', 'publishedOn', 'excerpt', '_coverImage', 'thumbnail', '_categories', 'body', 'externalUrl'],
       },
     },
   },

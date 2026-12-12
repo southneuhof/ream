@@ -63,7 +63,7 @@ const mutationResult = z.object({
   changed: z.array(z.string()).optional(),
 })
 const visibleFields = {
-  'hkr-article': ['slug', 'visibility', 'publishedOn', 'excerpt', 'thumbnail', 'externalUrl', '_categories', 'body'],
+  'hkr-article': ['slug', 'visibility', 'publishedOn', 'excerpt', 'thumbnail', '_coverImage', 'externalUrl', '_categories', 'body'],
   'hkr-article-category': ['slug', 'visibility', 'description'],
   'hkr-project': ['slug', 'visibility', 'description', 'image', 'sourcePath', 'location', '_category'],
   'hkr-project-category': ['slug', 'visibility', 'code'],

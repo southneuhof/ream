@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { articleRichTextOptions } from '../modules/hkr-article/index.js'
+import { createArticleImageImporter } from './article-images.js'
 
 const source = new URL('https://hkrealtindo.com')
 const originalArticleUrl = slug => new URL('/article/' + encodeURIComponent(slug), source).href
@@ -8,29 +9,31 @@ const readBodies = async () => JSON.parse(await readFile(new URL('./article-bodi
 function articleContent(apos, html) {
   const richText = apos.modules['@apostrophecms/rich-text-widget']
   const content = richText.sanitizeRichText(html ?? '', articleRichTextOptions)
-  return richText.isEmptyRichText(content) ? '' : content
+  return richText.isEmptyRichText(content) && !content.includes('/hkr/media/') ? '' : content
 }
 
-function articleBody(apos, content, areaId = apos.util.generateId()) {
-  return {
+async function articleBody(apos, importer, req, title, content, areaId = apos.util.generateId()) {
+  const body = importer.convert({
     _id: areaId,
     metaType: 'area',
     items: [{ _id: apos.util.generateId(), metaType: 'widget', type: '@apostrophecms/rich-text', content }],
-  }
+  }, { title, locale: req.locale })
+  await importer.saveImages()
+  return body
 }
 
-async function backfillArticle(apos, articles, req, originalDraft, originalUrl, content, apply = true) {
+async function backfillArticle(apos, importer, articles, req, originalDraft, originalUrl, content, apply = true) {
   return apos.lock.withLock(`@apostrophecms/${originalDraft._id}`, async () => {
     const draft = await articles.find(req, { _id: originalDraft._id, sourceKey: originalDraft.sourceKey }).archived(false).toObject()
     if (!draft || (draft.advisoryLock &&
         new Date(draft.advisoryLock.updatedAt) >= apos.doc.getAdvisoryLockExpiration())) return 0
     const publishedReq = req.clone({ mode: 'published' })
     const published = await articles.find(publishedReq, { aposDocId: draft.aposDocId }).archived(false).toObject()
-    const body = articleBody(apos, content, draft.body?._id ?? published?.body?._id)
     // Update each existing version independently. A draft can contain other unpublished changes.
     const versions = [[publishedReq, published], [req, draft]].filter(([, doc]) =>
       doc?.externalUrl === originalUrl && !doc.body?.items?.length)
-    if (apply) {
+    if (apply && versions.length) {
+      const body = await articleBody(apos, importer, req, draft.title, content, draft.body?._id ?? published?.body?._id)
       for (const [versionReq, doc] of versions) {
         await articles.update(versionReq, { ...doc, externalUrl: '', body: { ...body, _id: doc.body?._id ?? body._id } })
       }
@@ -41,12 +44,13 @@ async function backfillArticle(apos, articles, req, originalDraft, originalUrl, 
 
 export async function backfillImportedArticleBodies(apos, req, apply = false) {
   const articles = apos.modules['hkr-article']
+  const importer = await createArticleImageImporter(apos)
   let versions = 0
   for (const [sourceKey, html] of Object.entries(await readBodies())) {
     const draft = await articles.find(req, { sourceKey }).archived(false).toObject()
     if (!draft) continue
     const content = articleContent(apos, html)
-    if (content) versions += await backfillArticle(apos, articles, req, draft, originalArticleUrl(sourceKey), content, apply)
+    if (content) versions += await backfillArticle(apos, importer, articles, req, draft, originalArticleUrl(sourceKey), content, apply)
   }
   return versions
 }
@@ -57,6 +61,7 @@ export async function seedArticles(apos, req, fixture, { pages, listing } = {}) 
   }
 
   const bodies = await readBodies()
+  const importer = await createArticleImageImporter(apos)
   const categories = apos.modules['hkr-article-category']
   const articles = apos.modules['hkr-article']
   const articleIndex = await apos.page.find(req, { type: 'hkr-article-page', sourcePath: '/article' }).archived(null).toObject() ??
@@ -122,7 +127,7 @@ export async function seedArticles(apos, req, fixture, { pages, listing } = {}) 
     const existing = await articles.find(req, { $or: sources }).toObject()
     if (existing) {
       if (content && existing.sourceKey === item.slug) {
-        await backfillArticle(apos, articles, req, existing, originalUrl, content)
+        await backfillArticle(apos, importer, articles, req, existing, originalUrl, content)
       }
       continue
     }
@@ -139,7 +144,7 @@ export async function seedArticles(apos, req, fixture, { pages, listing } = {}) 
       publishedOn,
       _categories: articleCategories,
       visibility: 'public',
-      ...(content ? { body: articleBody(apos, content) } : {
+      ...(content ? { body: await articleBody(apos, importer, req, title, content) } : {
         externalUrl: originalUrl,
       }),
     })

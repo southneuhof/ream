@@ -101,11 +101,15 @@ Use `pnpm seed:hkr` on a fresh fixture environment to load the original proof of
 
 Manage **Articles** and **Article Categories** under **Editorial**. Manage **Projects** and **Business Categories** under **Masters**. The Articles index is in **Pages**. Project and category changes publish on save. Select an article card to open the visual Editor. Use **Draft** in the Editor to edit the article and **Published** to read the live version. Change languages and publish from the Editor toolbar.
 
+In **Draft**, click the title or excerpt to edit the text. Click the date, categories, or cover image to open its picker. Click a body image, then its pencil button, to replace it. To add a body image, choose **Add Content**, then **Image**. Click **Update** to publish your changes.
+
 The Pages tree uses Loom's delete confirmation. Confirming Delete archives the selected page and its descendants and removes their public routes. Home is protected. The HKR page settings can hide the navigation and footer independently. Contact, project, and document requests are stored in Apostrophe. The public reporting pages link to HKR's official reporting service.
 
 Run `node scripts/capture-hkr.mjs --article-bodies` to refresh the original article bodies in the fixture. The seed fills missing imported bodies in each version and preserves existing article copy.
 
 For an existing site, run `node app.js hkr:backfill-article-bodies` from `apps/apostrophe` with the CMS environment loaded. It counts empty versions of known imports with a captured body. Pass `--apply` to restore those versions without reseeding the site.
+
+To make existing imported body images editable, run `node app.js hkr:migrate-article-images` from `apps/apostrophe` with the CMS environment loaded. It reports changes to drafts, published articles, and saved revisions. Stop CMS writers and back up the database before running it with `--apply`. The task reads the original image files from `apps/site/fixtures/hkr/media` or the directory in `CARTA_HKR_MEDIA_SOURCE`.
 
 Install the `minio` server executable locally, then run `pnpm build` and `pnpm verify:media` on free local ports. If you set `CARTA_SITE_ORIGIN` and `CARTA_CMS_ORIGIN` for the verifier, use the same values when building Astro. The verifier starts disposable MinIO and SQLite instances. It checks native Editor and Loom uploads, archive repair, public media, and editorial MCP on the scoped demo.
 

@@ -7,6 +7,7 @@ import { mediaObjectKey, readMediaConfig } from '../lib/media-config.js'
 import { createMediaClient } from '../lib/media-storage.js'
 
 const defaultSource = fileURLToPath(new URL('../../site/fixtures/hkr/media/', import.meta.url))
+export const hkrFixtureMediaSource = () => process.env.CARTA_HKR_MEDIA_SOURCE || defaultSource
 const contentTypes = new Map([
   ['.gif', 'image/gif'], ['.jpeg', 'image/jpeg'], ['.jpg', 'image/jpeg'],
   ['.png', 'image/png'], ['.webp', 'image/webp'], ['.avif', 'image/avif'], ['.svg', 'image/svg+xml'],
@@ -48,7 +49,7 @@ async function matchesObject(client, Bucket, entry) {
 
 export async function importHkrFixtureMedia(apos, { demoIds, manifestFile } = {}) {
   const config = readMediaConfig(process.env)
-  const source = process.env.CARTA_HKR_MEDIA_SOURCE || defaultSource
+  const source = hkrFixtureMediaSource()
   const names = demoIds ? await demoFiles(apos, demoIds) : (await readdir(source, { withFileTypes: true }))
     .filter(entry => entry.isFile() && contentTypes.has(extname(entry.name)))
     .map(entry => entry.name).sort()

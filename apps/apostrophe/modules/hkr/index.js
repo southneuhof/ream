@@ -1,5 +1,6 @@
 import { hkrInquiry, hkrInquiryReceipt } from '@carta/contracts'
 import { endpoint, parse, RequestError } from '../../lib/http.js'
+import { migrateArticleImages } from '../../hkr/article-images.js'
 import { backfillSourcePaths, loadDestinations, localeForLanguage } from '../../hkr/destinations.js'
 import { backfillImportedArticleBodies } from '../../hkr/seed-articles.js'
 import { importHkrFixtureMedia } from '../../hkr/fixture-media.js'
@@ -80,6 +81,14 @@ export default {
           const apply = argv.apply === true
           const versions = await backfillImportedArticleBodies(apos, req, apply)
           console.log(JSON.stringify({ apply, versions }))
+        },
+      },
+      'migrate-article-images': {
+        usage: 'Convert imported article images to native widgets. Dry run by default. Use --apply with the site stopped.',
+        async task(argv) {
+          const apply = argv.apply === true
+          const result = await migrateArticleImages(self.apos, apply)
+          console.log(JSON.stringify({ apply, ...result }))
         },
       },
     }

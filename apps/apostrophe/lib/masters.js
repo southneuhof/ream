@@ -1,4 +1,5 @@
 import * as c from '@carta/contracts'
+import { articleCoverUrl } from './article-cover.js'
 import { contentQueryFor, endpoint, escapeSearch, notFound, parse, RequestError, resultPage, routeId } from './http.js'
 
 export const masterTypes = {
@@ -9,7 +10,7 @@ export const masterTypes = {
 }
 
 function asRecord(kind, req, doc) {
-  const { title, slug, description, image, sourcePath, location, code, publishedOn, excerpt, thumbnail, externalUrl } = doc
+  const { title, slug, description, image, sourcePath, location, code, publishedOn, excerpt, externalUrl } = doc
   const categories = doc._categories ?? doc._category ?? []
   return {
     id: doc.aposDocId, title, slug, published: !!doc.lastPublishedAt, modified: !!doc.modified,
@@ -18,7 +19,7 @@ function asRecord(kind, req, doc) {
     ...({
       projects: { description: description ?? '', image: image ?? '', sourcePath: sourcePath ?? '', location: location ?? '', categoryId: categories[0]?.aposDocId ?? null },
       'project-categories': { code },
-      articles: { publishedOn, excerpt: excerpt ?? '', thumbnail: thumbnail ?? '', externalUrl: externalUrl ?? '', categoryIds: categories.map(category => category.aposDocId) },
+      articles: { publishedOn, excerpt: excerpt ?? '', thumbnail: articleCoverUrl(doc), externalUrl: externalUrl ?? '', categoryIds: categories.map(category => category.aposDocId) },
       'article-categories': { description: description ?? '' },
     })[kind],
   }
@@ -44,6 +45,9 @@ export async function masterPieceFields(apos, req, kind, input, current) {
     fields._category = categoryId ? await related(apos, req, 'project-categories', [categoryId], 'categoryId') : []
   }
   if (kind === 'articles' && categoryIds) fields._categories = await related(apos, req, 'article-categories', categoryIds, 'categoryIds')
+  if (kind === 'articles' && current?._coverImage?.length && Object.hasOwn(input, 'thumbnail') && input.thumbnail !== articleCoverUrl(current)) {
+    fields._coverImage = []
+  }
   if (kind === 'project-categories' && fields.code !== undefined) {
     const conflict = await find(apos.modules[masterTypes[kind]], req, { code: fields.code }).toObject()
     if (conflict && conflict.aposDocId !== current?.aposDocId) {

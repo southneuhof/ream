@@ -1,3 +1,5 @@
+import { articleCoverUrl } from '../../../../apostrophe/lib/article-cover.js'
+
 export interface Category {
   title: string
   slug: string
@@ -47,7 +49,7 @@ function toArticleSummary(value: unknown): ArticleSummary | undefined {
     slug: value.slug,
     publishedOn: value.publishedOn,
     excerpt: typeof value.excerpt === 'string' ? value.excerpt : undefined,
-    thumbnail: typeof value.thumbnail === 'string' ? value.thumbnail : undefined,
+    thumbnail: articleCoverUrl(value) || undefined,
     _url: typeof value._url === 'string' ? value._url : undefined,
     externalUrl: typeof value.externalUrl === 'string' ? value.externalUrl : undefined,
     _categories: Array.isArray(value._categories) ? value._categories.filter(isCategory) : [],
