@@ -534,7 +534,7 @@ async function verifyArticleEditor(browser, origin, adminUrl, output, publisher,
     assert.deepEqual(await frame.evaluate(() =>
       window.apos.adminBar.items.flatMap(item => (item.items || [item]).map(entry => entry.action))),
     ['@apostrophecms/login-logout'])
-    await frame.getByRole('heading', { level: 1, name: article.title, exact: true }).waitFor()
+    assert.equal(await frame.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), article.title)
     await frame.locator('.hkr-article-detail img').first().evaluate(image => image.decode())
     const areaContent = frame.locator('.hkr-article-detail__body')
     await areaContent.evaluate(area => area.scrollIntoView({ block: 'center' }))
@@ -650,7 +650,7 @@ async function verifyMasterCrud(browser, origin, adminUrl, publisher) {
     assert.deepEqual(article.categoryIds, [categoryId])
     await tab.waitForURL(adminUrl + '/editorial/articles/' + article.id)
     const frame = await editorFrame(tab, article.urlPath)
-    await frame.getByRole('heading', { name: input.title, exact: true }).waitFor()
+    assert.equal(await frame.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), input.title)
     const emptyBody = frame.locator('.hkr-article-detail__body')
     await emptyBody.getByRole('button', { name: 'Add Content', exact: true }).click()
     await emptyBody.getByRole('button', { name: 'Rich Text', exact: true }).click()
@@ -668,7 +668,7 @@ async function verifyMasterCrud(browser, origin, adminUrl, publisher) {
     await tab.goto(adminUrl + oldEditPath)
     await tab.waitForURL(adminUrl + oldEditPath.replace('/masters/', '/editorial/').replace('/edit?', '?'))
     const legacyFrame = await editorFrame(tab, article.urlPath)
-    await legacyFrame.getByRole('heading', { name: input.title, exact: true }).waitFor()
+    assert.equal(await legacyFrame.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), input.title)
     assert.equal(new URL(tab.url()).searchParams.get('aposLocale'), 'en')
     assert.equal(new URL(tab.url()).hash, '#details')
     await legacyFrame.getByRole('button', { name: 'Back to Admin Panel', exact: true }).click()

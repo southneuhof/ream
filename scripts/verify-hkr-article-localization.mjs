@@ -51,7 +51,7 @@ async function openEditorAndReturn({ browser, adminUrl, publisher, title, public
       (locale === sourceLocale ? !url.searchParams.has('aposLocale') : url.searchParams.get('aposLocale') === locale))
     const path = new URL(publicUrl).pathname
     const frame = await editorFrame(tab, path)
-    await frame.getByRole('heading', { level: 1, name: title, exact: true }).waitFor()
+    assert.equal(await frame.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), title)
     const body = frame.locator('.hkr-article-detail__body')
     await body.evaluate(element => element.scrollIntoView({ block: 'center' }))
     await body.getByText(/Cluster Cemara hadir/).waitFor()
@@ -91,7 +91,7 @@ export async function verifyArticleLocalization({ browser, origin, adminUrl, pub
       await frame.getByRole('menuitemradio', { name: /Bahasa Indonesia/ }).click()
       await frame.waitForURL(url => url.pathname === article.path)
       await tab.waitForURL(url => !url.searchParams.has('aposLocale'))
-      await frame.getByRole('heading', { level: 1, name: article.title, exact: true }).waitFor()
+      assert.equal(await frame.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), article.title)
     },
   })
 

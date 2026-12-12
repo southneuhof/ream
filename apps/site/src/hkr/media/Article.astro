@@ -74,7 +74,7 @@ const shareLinks = [
     padding-block-end: 1rem;
   }
 
-  .hkr-article-excerpt:is(:empty, :has(:global(.apos-wysiwyg-string--empty))) {
+  .hkr-article-header :global(.hkr-article-excerpt:is(:empty, :has(.apos-wysiwyg-string--empty))) {
     position: absolute;
     inset: auto 0 0;
   }
