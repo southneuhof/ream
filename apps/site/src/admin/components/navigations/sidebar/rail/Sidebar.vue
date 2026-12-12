@@ -39,38 +39,6 @@ function isActiveRoute(moduleName: string, routeName: string, to: VisibleNavigat
   return routeName === String(route.name) || (moduleName === activeModule.value && matchesNavigationPath(route.path, router.resolve(to).path))
 }
 
-function beforeEnter(element: Element) {
-  const node = element as HTMLElement
-  node.style.height = '0'
-}
-
-function enter(element: Element) {
-  const node = element as HTMLElement
-  void node.offsetHeight
-  node.style.height = `${node.scrollHeight}px`
-}
-
-function afterEnter(element: Element) {
-  const node = element as HTMLElement
-  node.style.height = 'auto'
-}
-
-function beforeLeave(element: Element) {
-  const node = element as HTMLElement
-  node.style.height = `${node.scrollHeight}px`
-}
-
-function leave(element: Element) {
-  const node = element as HTMLElement
-  void node.offsetHeight
-  node.style.height = '0'
-}
-
-function afterLeave(element: Element) {
-  const node = element as HTMLElement
-  node.style.height = ''
-}
-
 function updateScrollFades() {
   const element = navigationElement.value
   if (!element) return
@@ -138,24 +106,26 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateScrollFades))
               <template #trailing><Icon :name="isGroupOpen(module.name) ? 'arrow-up-s' : 'arrow-down-s'" /></template>
             </Button>
 
-            <Transition name="sidebar-collapse" @before-enter="beforeEnter" @enter="enter" @after-enter="afterEnter" @before-leave="beforeLeave" @leave="leave" @after-leave="afterLeave">
-              <div v-if="isGroupOpen(module.name)" :id="`sidebar-group-${module.name}`" class="space-y-1 overflow-hidden">
-                <div class="h-1"></div>
-                <template v-for="entry in module.routes" :key="entry.name">
-                  <p v-if="'separator' in entry" class="ml-3 px-3 pb-1 pt-2 text-xs font-medium text-on-surface-variant">{{ entry.name }}</p>
-                  <RouterLink v-else v-slot="{ href, navigate }" :to="entry.to" custom>
-                    <Button
-                      :href="href"
-                      :variant="isActiveRoute(module.name, entry.name, entry.to) ? 'tonal' : 'text'"
-                      v-bind="{ 'aria-current': isActiveRoute(module.name, entry.name, entry.to) ? (route.name === entry.name ? 'page' : 'location') : undefined }"
-                      class="ml-3 w-[calc(100%-0.75rem)] justify-start"
-                      @click="navigate"
-                    >
-                      <template #leading><Icon :name="entry.icon" /></template>
-                      <span class="min-w-0 truncate">{{ entry.title }}</span>
-                    </Button>
-                  </RouterLink>
-                </template>
+            <Transition name="sidebar-collapse">
+              <div v-if="isGroupOpen(module.name)" :id="`sidebar-group-${module.name}`" class="grid grid-rows-[1fr]">
+                <div class="space-y-1 overflow-hidden">
+                  <div class="h-1"></div>
+                  <template v-for="entry in module.routes" :key="entry.name">
+                    <p v-if="'separator' in entry" class="ml-3 px-3 pb-1 pt-2 text-xs font-medium text-on-surface-variant">{{ entry.name }}</p>
+                    <RouterLink v-else v-slot="{ href, navigate }" :to="entry.to" custom>
+                      <Button
+                        :href="href"
+                        :variant="isActiveRoute(module.name, entry.name, entry.to) ? 'tonal' : 'text'"
+                        v-bind="{ 'aria-current': isActiveRoute(module.name, entry.name, entry.to) ? (route.name === entry.name ? 'page' : 'location') : undefined }"
+                        class="ml-3 w-[calc(100%-0.75rem)] justify-start"
+                        @click="navigate"
+                      >
+                        <template #leading><Icon :name="entry.icon" /></template>
+                        <span class="min-w-0 truncate">{{ entry.title }}</span>
+                      </Button>
+                    </RouterLink>
+                  </template>
+                </div>
               </div>
             </Transition>
           </template>
@@ -199,14 +169,18 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateScrollFades))
 
 .sidebar-collapse-enter-active,
 .sidebar-collapse-leave-active {
-  overflow: hidden;
-  transition: height 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: grid-template-rows 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sidebar-collapse-enter-from,
+.sidebar-collapse-leave-to {
+  grid-template-rows: 0fr;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sidebar-collapse-enter-active,
   .sidebar-collapse-leave-active {
-    transition-duration: 0.01ms;
+    transition: none;
   }
 }
 </style>

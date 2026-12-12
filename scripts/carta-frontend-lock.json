@@ -1,5 +1,5 @@
 {
-  "revision": "fc335d404cdc4a00c082f4770468508894f3ff4e",
+  "revision": "17f5c10b0b49e6f278a973bcc10c165ce2acd0bd",
   "packages": {
     "packages/loom": "84e2f3f275371d3532922494000e563b5e3b0214617927294fd402698ce29fd9",
     "packages/spool": "5c623f4f4d8e2f393f7b5059fe94735c40aaa9f22deee5ba89106c5e6a398733",
@@ -23,7 +23,7 @@
   "presentation": {
     "src/components/navigations/CommandPalette.vue": "311839f78a0c01992cdfe81c214fa69058dc5ff0152a64607ae209b5566059bf",
     "src/components/navigations/GlobalToolbar.vue": "cc3efea2f0972ef785318b96b3c8a5166e7e38193e9030cb08c8dfa2f83dac0c",
-    "src/components/navigations/sidebar/rail/Sidebar.vue": "5bf788d025a98da4a99119905d0684ec171927439d664ceed55eaf01cd306c2a"
+    "src/components/navigations/sidebar/rail/Sidebar.vue": "f7b7ed5c345fa538e63d9f5932387363d5944141ee9425647efb169df06b80ac"
   },
   "stylesheets": [
     "./assets/main.css",
