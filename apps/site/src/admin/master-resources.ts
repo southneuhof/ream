@@ -18,7 +18,7 @@ const descriptionField = { renderer: 'textarea' } as const
 type MasterLocale = Required<c.ContentLocaleQuery>
 type MasterScope = { context: MasterLocale }
 type Version = Pick<c.Master, 'id' | 'locale'>
-export type MasterRow = c.Master & Partial<Pick<z.output<typeof c.masterFamily>, 'variants' | 'missingLocales'>>
+export type MasterRow = c.Master & Partial<Pick<z.output<typeof c.masterFamily>, 'variants' | 'missingLocales'>> & { missingSource?: c.Master }
 
 function categorySource(kind: 'project-categories' | 'article-categories', scope: MasterLocale) {
   return { key: 'master-' + kind, operation: 'options', scope, load: masterOptions(kind, scope) }
@@ -69,7 +69,7 @@ const columnsByKind = {
   'article-categories': ['title'],
 } as const
 
-export function masterTable(kind: c.MasterKind) {
+function masterTable(kind: c.MasterKind) {
   const columns = Object.fromEntries([...columnsByKind[kind], 'locale', 'published'].map(key => [key, table.columns[key]] as const))
   return { ...table, columns }
 }
@@ -111,6 +111,7 @@ function masterResource(kind: c.MasterKind) {
     },
     update: kind === 'articles' ? undefined : {
       ...form,
+      visible: ({ record }) => !record?.missingSource,
       route: { name: kind + '-edit', params: ({ id }) => ({ id }) },
       load: ({ id: { id, locale }, signal }) => api.masters.detail(kind, id, signal, { aposLocale: locale }),
       submit: (input, { id: { id, locale } }) => api.masters.update(kind, id, input, { aposLocale: locale }),
@@ -128,7 +129,11 @@ function masterResource(kind: c.MasterKind) {
         },
       },
     },
-    delete: { permission: masterPermission, run: record => api.masters.delete(kind, record.id, { aposLocale: record.locale }) },
+    delete: {
+      permission: masterPermission,
+      visible: ({ record }) => !record?.missingSource,
+      run: record => api.masters.delete(kind, record.id, { aposLocale: record.locale }),
+    },
   })
 }
 

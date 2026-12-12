@@ -20,6 +20,17 @@ function titleCase(value: string): string {
     .join(' ')
 }
 
+function suffixSegments(route: RouteLocationNormalizedLoaded, entryPath: string): string[] {
+  const leafPath = route.matched.at(-1)?.path
+  if (leafPath && leafPath.startsWith(entryPath)) {
+    const rest = leafPath.slice(entryPath.length)
+    return rest.split('/').filter((segment) => Boolean(segment) && !segment.startsWith(':'))
+  }
+  const paramValues = new Set(Object.values(route.params).flatMap((value) => (Array.isArray(value) ? value : value === undefined ? [] : [String(value)])))
+  const rest = route.path.startsWith(entryPath) ? route.path.slice(entryPath.length) : ''
+  return rest.split('/').filter((segment) => Boolean(segment) && !paramValues.has(segment))
+}
+
 export function routeBreadcrumbs(route: RouteLocationNormalizedLoaded, router: Pick<Router, 'resolve'>, navigation: readonly VisibleNavigationModule[]): BreadcrumbItem[] {
   const routeName = String(route.name ?? '')
   const match = activeNavigationEntry(route.path, (to) => router.resolve(to), navigation)
@@ -33,7 +44,8 @@ export function routeBreadcrumbs(route: RouteLocationNormalizedLoaded, router: P
   items.push({ label: match.entry.title, ...(isEntrypoint ? {} : { to }) })
 
   if (!isEntrypoint) {
-    const suffix = routeName.split('-').slice(1)
+    const suffix = suffixSegments(route, router.resolve(match.entry.to).path)
+    if (routeName === 'articles-detail') suffix.push('detail')
     for (const segment of suffix) {
       const label = pageLabels[segment] ?? titleCase(segment)
       if (items.at(-1)?.label !== label) items.push({ label })

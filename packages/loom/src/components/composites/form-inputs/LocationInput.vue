@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .location-preview { clip-path: inset(0 round 1rem); }
 .map-top-shade {
-  background: linear-gradient(to bottom, rgb(0 0 0 / 10%), transparent), linear-gradient(to bottom, rgb(var(--md-sys-color-surface) / 65%), transparent);
+  background: linear-gradient(to bottom, rgb(0 0 0 / 10%), transparent), linear-gradient(to bottom, color-mix(in srgb, var(--md-sys-color-surface) 65%, transparent), transparent);
   backdrop-filter: blur(3px);
   mask-image: linear-gradient(black, transparent);
 }
@@ -261,12 +261,12 @@ onBeforeUnmount(() => {
   justify-content: center;
   border-radius: 50%;
 }
-.map-tool:hover { background: rgb(var(--md-sys-color-on-surface) / 8%); }
+.map-tool:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
 .map-tool:disabled { opacity: 0.5; }
 .location-preview :deep(.leaflet-top.leaflet-left) { top: auto; right: 12px; bottom: 32px; left: auto; }
 .location-preview :deep(.leaflet-control-zoom) { margin: 0; overflow: hidden; border: 0; border-radius: 12px; box-shadow: 0 2px 8px #0002; }
-.location-preview :deep(.leaflet-control-zoom a) { background: rgb(var(--md-sys-color-surface)); color: rgb(var(--md-sys-color-on-surface)); }
+.location-preview :deep(.leaflet-control-zoom a) { background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); }
 @media (prefers-reduced-transparency: reduce) {
-  .map-top-shade { background: rgb(var(--md-sys-color-surface)); backdrop-filter: none; mask-image: none; }
+  .map-top-shade { background: var(--md-sys-color-surface); backdrop-filter: none; mask-image: none; }
 }
 </style>

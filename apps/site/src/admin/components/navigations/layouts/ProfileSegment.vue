@@ -1,33 +1,33 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { toast } from 'vue-sonner'
 import { Icon, useFrameworkQueryClient } from '@southneuhof/loom'
 import { api } from '@/framework/apostrophe/actions'
 import { useColorPreference } from '@/stores/colorpreference'
 import { session } from '@/session'
-import { Button, Popover, PopoverContent, PopoverTrigger } from '@southneuhof/loom-m3-vue'
+import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@southneuhof/loom-m3-vue'
 
 const profileData = computed(() => session.value?.account)
 const router = useRouter()
 const cache = useFrameworkQueryClient()
-const signOutError = ref('')
 const signingOut = ref(false)
 const colorPreference = useColorPreference()
 
 async function signOut() {
   if (signingOut.value) return
   signingOut.value = true
-  signOutError.value = ''
   try {
-    if (router.currentRoute.value.name === 'editor') {
-      const failure = await router.replace({ name: 'pages' })
+    const route = router.currentRoute.value
+    if (route.meta.editorPane) {
+      const failure = await router.replace({ name: route.name === 'articles-detail' ? 'articles' : 'pages' })
       if (failure) return
     }
     session.value = await api.logout()
     cache.clear()
     await router.replace({ name: 'login' })
   } catch {
-    signOutError.value = 'Sign-out failed. Try again.'
+    toast.error('Sign-out failed. Try again.')
   } finally {
     signingOut.value = false
   }
@@ -35,8 +35,8 @@ async function signOut() {
 </script>
 
 <template>
-  <Popover>
-    <PopoverTrigger as-child>
+  <Menu>
+    <MenuTrigger as-child>
       <Button
         variant="text"
         size="md"
@@ -52,21 +52,21 @@ async function signOut() {
         </span>
         <Icon name="arrow-up-s" size="base" class="shrink-0 text-on-surface-variant" />
       </Button>
-    </PopoverTrigger>
-    <PopoverContent side="top" :side-offset="12" align="start" match-width class="flex flex-col gap-1 p-2">
+    </MenuTrigger>
+    <MenuContent side="top" :side-offset="12" align="start" match-width>
       <div class="px-3 py-2 wrap-break-word">
         <p class="font-semibold">{{ profileData?.title || 'Account' }}</p>
         <p class="text-sm text-on-surface">{{ profileData?.username || '' }}</p>
       </div>
-      <p v-if="signOutError" role="alert" class="text-sm text-error">{{ signOutError }}</p>
-      <Button variant="text" class="justify-start" @click="colorPreference.toggle()">
-        <template #leading><Icon :name="colorPreference.value === 'dark' ? 'sun' : 'moon'" /></template>
+      <MenuSeparator />
+      <MenuItem @select="colorPreference.toggle()">
         Mode Tampilan
-      </Button>
-      <Button variant="text" tone="error" :disabled="signingOut" class="justify-start" @click="signOut">
+        <template #leading><Icon :name="colorPreference.value === 'dark' ? 'sun' : 'moon'" /></template>
+      </MenuItem>
+      <MenuItem :disabled="signingOut" class="text-error" @select="signOut">
         <template #leading><Icon name="logout-box" /></template>
         {{ signingOut ? 'Keluar…' : 'Keluar' }}
-      </Button>
-    </PopoverContent>
-  </Popover>
+      </MenuItem>
+    </MenuContent>
+  </Menu>
 </template>

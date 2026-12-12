@@ -137,7 +137,8 @@ export type ListViewProps<
   namespace?: QueryNamespace
   context?: TContext
   query?: TQuery
-  tree?: TreePresentationOptions<TRecord>
+  columnControls?: boolean
+  tree?: TreePresentationOptions<TRecord> & { expandOnSearch?: boolean }
 } & ListViewActions<TRecord> & (
   | Required<Pick<ListViewActions<TRecord>, 'deleteRecord' | 'recordIdentity'>>
   | { deleteRecord?: undefined; recordIdentity?: never }

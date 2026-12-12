@@ -73,6 +73,38 @@ function installStorage() {
 }
 
 describe('ListView', () => {
+  it('opens matching branches when search results arrive and permits collapse', async () => {
+    const { view, query } = mountControlledListView({
+      table: {
+        schema: tableProps.schema, columns: tableProps.columns, query: {},
+        load: async () => ({ data: [{ name: 'Group' }] }),
+      },
+      tree: {
+        rowKey: 'name', treeColumn: 'name', expandOnSearch: true,
+        children: (row: { name: string }) => row.name === 'Group' ? [{ name: 'Admin' }] : [],
+      },
+    })
+    try {
+      await flush()
+      expect(view.text()).toContain('Group')
+      expect(view.text()).not.toContain('Admin')
+      query.value = { search: 'Admin' }
+      await flush()
+      expect(view.all('tbody tr')).toHaveLength(2)
+      view.find<HTMLButtonElement>('button[aria-expanded="true"]')!.click()
+      await flush()
+      expect(view.all('tbody tr')).toHaveLength(1)
+      query.value = { search: 'Adm' }
+      await flush()
+      expect(view.all('tbody tr')).toHaveLength(2)
+      query.value = {}
+      await flush()
+      expect(view.all('tbody tr')).toHaveLength(1)
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('renders a context slot with the list', async () => {
     const view = mountCore(
       ListView,

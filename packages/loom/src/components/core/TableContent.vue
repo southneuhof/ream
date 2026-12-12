@@ -36,11 +36,11 @@ const emit = defineEmits<TreeTableEvents<TRecord>>()
 const slots = defineSlots<{ [name: string]: unknown }>()
 
 const formatters = useDisplayFormatters()
+const treeIndex = computed(() => props.tree && buildTreeTableIndex(props.records, props.tree.rowKey, props.tree.children))
 const state = useTreeTableState({
   get defaultExpandedKeys() { return props.tree?.defaultExpandedKeys },
   get expandedKeys() { return props.tree?.expandedKeys },
-})
-const treeIndex = computed(() => props.tree && buildTreeTableIndex(props.records, props.tree.rowKey, props.tree.children))
+}, () => treeIndex.value?.branchKeys ?? [])
 const hierarchy = computed(() => {
   const index = treeIndex.value
   if (!index || !props.tree) return
@@ -247,14 +247,18 @@ const bodyEntries = computed(() => {
 const registerTreeRow = useTreeCollapseFocus(() => hierarchy.value)
 const scrollContainer = ref<HTMLElement>()
 const tableElement = ref<HTMLTableElement>()
+const actionHeaders = ref<HTMLTableCellElement[]>([])
+const pinActions = ref(true)
 const canScrollLeft = ref(false)
 const canScrollRight = ref(false)
 function updateScrollOverflow() {
   const element = scrollContainer.value
+  const actions = actionHeaders.value[0]
+  pinActions.value = !element || !actions || actions.offsetWidth <= element.clientWidth / 2
   canScrollLeft.value = !!element && element.scrollLeft > 1
   canScrollRight.value = !!element && element.scrollWidth - element.clientWidth - element.scrollLeft > 1
 }
-useResizeObserver([scrollContainer, tableElement], updateScrollOverflow)
+useResizeObserver(() => [scrollContainer.value, tableElement.value, ...actionHeaders.value], updateScrollOverflow)
 const visibleColumns = computed(() => table.getVisibleLeafColumns())
 const footer = () => ({
   columns: visibleColumns.value.map(columnField), prefix: !!slots['row-prefix'], actions: !!slots['row-actions'],
@@ -326,7 +330,7 @@ function resolvedCells(row: Row<TRecord>) {
             </div>
           </div>
         </td>
-        <td v-if="$slots['row-actions']" class="is-table-row-action sticky right-0 z-10 w-px whitespace-nowrap px-3 py-2 text-right transition-none before:pointer-events-none before:absolute before:inset-y-0 before:content-['']"
+        <td v-if="$slots['row-actions']" :class="pinActions ? 'sticky right-0 z-10' : 'relative'" class="is-table-row-action w-px whitespace-nowrap px-3 py-2 text-right transition-none before:pointer-events-none before:absolute before:inset-y-0 before:content-['']"
           @click.stop>
           <slot name="row-actions" v-bind="{ record: row.original, index, tree }" />
         </td>
@@ -372,7 +376,8 @@ function resolvedCells(row: Row<TRecord>) {
                   @touchstart.prevent="startResize($event, header)" />
               </th>
               <th v-if="$slots['row-actions']" scope="col"
-                class="sticky right-0 z-10 w-px whitespace-nowrap border-b border-outline-variant bg-surface-container-high px-4 py-2 text-right text-xs font-semibold" />
+                ref="actionHeaders" :class="{ 'sticky right-0 z-10': pinActions }"
+                class="w-px whitespace-nowrap border-b border-outline-variant bg-surface-container-high px-4 py-2 text-right text-xs font-semibold" />
             </tr>
           </thead>
           <Draggable v-if="props.reorderable" v-model="orderedRows" tag="tbody" :item-key="rowIdentity" class="divide-y divide-outline/[12%]" @end="reorder">
@@ -420,8 +425,8 @@ function resolvedCells(row: Row<TRecord>) {
 .is-table-scroll {
   box-shadow: var(--loom-left-shadow, inset 0 0 transparent), var(--loom-right-shadow, inset 0 0 transparent);
 }
-.is-table-scroll--left { --loom-left-shadow: inset 12px 0 10px -10px rgb(var(--md-sys-color-shadow) / 0.16); }
-.is-table-scroll--right { --loom-right-shadow: inset -12px 0 10px -10px rgb(var(--md-sys-color-shadow) / 0.16); }
+.is-table-scroll--left { --loom-left-shadow: inset 12px 0 10px -10px color-mix(in srgb, var(--md-sys-color-shadow) 16%, transparent); }
+.is-table-scroll--right { --loom-right-shadow: inset -12px 0 10px -10px color-mix(in srgb, var(--md-sys-color-shadow) 16%, transparent); }
 
 .is-table-cell-value {
   max-width: var(--loom-table-cell-max-width, 360px);
@@ -445,7 +450,7 @@ function resolvedCells(row: Row<TRecord>) {
 }
 
 .is-table-row-action {
-  --is-table-row-surface: rgb(var(--md-sys-color-surface-container));
+  --is-table-row-surface: var(--md-sys-color-surface-container);
   --is-table-row-layer: transparent;
 }
 
@@ -453,7 +458,7 @@ function resolvedCells(row: Row<TRecord>) {
   --loom-actions-overhang: 2.5rem;
 }
 
-.is-table-row-action::before {
+.is-table-row-action.sticky::before {
   left: calc(-1 * var(--loom-actions-overhang, 0px));
   width: calc(100% + var(--loom-actions-overhang, 0px));
   background-image:

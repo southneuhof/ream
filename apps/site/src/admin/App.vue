@@ -6,10 +6,9 @@ import { Toaster } from 'vue-sonner'
 import { reloadPage } from './reload'
 import { session, sessionError } from './session'
 import { wispOrigin } from '@carta/contracts'
-import { Icon, LoadingState, usePageReadiness } from '@southneuhof/loom'
+import { Icon, LoadingState } from '@southneuhof/loom'
 import { Button } from '@southneuhof/loom-m3-vue'
-
-const readiness = usePageReadiness()
+import { readiness } from './main'
 
 const error = ref<Error | null>(null)
 const identityFailed = computed(() => !!sessionError.value)
@@ -45,7 +44,7 @@ watch(() => wispConnection.value?.url, async url => {
 watch(
   identityFailed,
   (failed) => {
-    if (failed) readiness?.fail()
+    if (failed) readiness.fail()
   },
   { immediate: true }
 )
@@ -61,7 +60,7 @@ function goBack() {
 onErrorCaptured((err, instance, info) => {
   console.error('App error:', err, instance, info)
   error.value = err
-  readiness?.fail(err)
+  readiness.fail(err)
   return false
 })
 </script>
@@ -104,9 +103,3 @@ onErrorCaptured((err, instance, info) => {
     </div>
   </div>
 </template>
-
-<style>
-#app .is-table-row-action {
-  --is-table-row-surface: var(--md-sys-color-surface-container);
-}
-</style>

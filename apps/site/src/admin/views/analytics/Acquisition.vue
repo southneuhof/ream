@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import type { AcquisitionMetrics, AnalyticsPage } from '@carta/contracts'
+import type { AcquisitionMetrics, AcquisitionReport, AnalyticsPage } from '@carta/contracts'
 import { api } from '../../framework/apostrophe/actions'
 import { dashboardReports } from '../../manifest/navigation'
 import ReportBreakdown from './ReportBreakdown.vue'
@@ -13,7 +13,7 @@ import ReportPage from './ReportPage.vue'
 import ReportDiagnostic from './ReportDiagnostic.vue'
 import ReportTable from './ReportTable.vue'
 import ReportTrend from './ReportTrend.vue'
-import { change, channelLabel, formLabels, metric, pageFilters, periodLength, reportPeriod, useAnalyticsReport } from './report'
+import { change, channelLabel, formLabels, metric, numericColumn, pageFilters, periodLength, reportPeriod, useAnalyticsReport } from './report'
 
 const { title, icon } = dashboardReports.acquisition
 
@@ -26,7 +26,32 @@ const definitions = [
   { key: 'completions', label: 'GA4 completions' },
   { key: 'contactClicks', label: 'Contact clicks' },
 ] as const satisfies readonly { key: keyof AcquisitionMetrics; label: string }[]
-const trafficMetrics = ['Sessions', 'Observed completions', 'Contact clicks']
+type Traffic = { current: AcquisitionMetrics }
+type Submission = AcquisitionReport['submissions'][number]
+
+const trafficMetrics = {
+  sessions: { label: 'Sessions', ...numericColumn, read: (row: Traffic) => metric(row.current.sessions) },
+  completions: { label: 'Observed completions', ...numericColumn, read: (row: Traffic) => metric(row.current.completions) },
+  contactClicks: { label: 'Contact clicks', ...numericColumn, read: (row: Traffic) => metric(row.current.contactClicks) },
+}
+const form = { label: 'Form', class: 'font-medium', read: (row: { form: keyof typeof formLabels }) => formLabels[row.form] }
+const channel = { label: 'Channel' }
+const landingPage = { label: 'Landing page', read: (row: { page: AnalyticsPage | null }) => row.page?.url }
+const project = {
+  label: 'Requested project',
+  read: (row: Pick<Submission, 'projectTitle' | 'project'>) => row.projectTitle ?? row.project ?? '—',
+}
+const completionColumns = {
+  channel,
+  page: { ...landingPage, label: 'Session landing page' },
+  count: { label: 'Completions', ...numericColumn, read: (row: { count: number }) => metric(row.count) },
+}
+const submissionColumns = {
+  form,
+  page: { ...landingPage, label: 'Submission page' },
+  project,
+  count: { ...completionColumns.count, label: 'Received' },
+}
 const drilldownClass = 'font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-primary'
 
 const ga4Comparable = computed(() => {
@@ -127,89 +152,69 @@ function language(page: AnalyticsPage) {
           v-if="active === 'submissions'"
           title="Received submissions"
           note="Saved forms across all channels, including visits without analytics consent."
-          :columns="['Form', 'Submission page', 'Requested project', 'Received']"
-          :dimensions="3"
+          :columns="submissionColumns"
           :rows="report.submissions"
           :row-key="row => JSON.stringify([row.form, row.page && pageKey(row.page), row.project])"
           :empty="submissionsAvailable ? 'No submissions match these filters.' : 'Submission data is unavailable.'"
         >
-          <template #row="{ row }">
-            <td class="min-w-32 font-medium">{{ formLabels[row.form] }}</td>
-            <td>
-              <ReportPage v-if="row.page" :page="row.page" :language="language(row.page)" />
-              <span v-else class="text-on-surface-variant">Unattributed</span>
-            </td>
-            <td class="min-w-32 break-words">{{ row.projectTitle ?? row.project ?? '—' }}</td>
-            <td class="report-number">{{ metric(row.count) }}</td>
+          <template #cell:page="{ record }">
+            <ReportPage v-if="record.page" :page="record.page" :language="language(record.page)" />
+            <span v-else class="text-on-surface-variant">Unattributed</span>
           </template>
         </ReportTable>
 
         <ReportTable
           v-else-if="active === 'channels'"
           title="Traffic by channel"
-          :columns="['Channel', ...trafficMetrics]"
+          :columns="{ channel, ...trafficMetrics }"
           :rows="channels"
           :row-key="row => row.channel ?? '(not set)'"
           :empty="ga4Empty"
         >
-          <template #row="{ row }">
-            <td class="min-w-32">
-              <RouterLink :to="channelRoute(row.channel)" :class="drilldownClass">{{ channelLabel(row.channel) }}</RouterLink>
-            </td>
-            <td class="report-number">{{ metric(row.current.sessions) }}</td>
-            <td class="report-number">{{ metric(row.current.completions) }}</td>
-            <td class="report-number">{{ metric(row.current.contactClicks) }}</td>
+          <template #cell:channel="{ record }">
+            <RouterLink :to="channelRoute(record.channel)" :class="drilldownClass">{{ channelLabel(record.channel) }}</RouterLink>
           </template>
         </ReportTable>
         <ReportTable
           v-else-if="active === 'landing'"
           title="Traffic by landing page"
-          :columns="['Landing page', ...trafficMetrics]"
+          :columns="{ page: landingPage, ...trafficMetrics }"
           :rows="landingPages"
           :row-key="row => pageKey(row.page)"
           :empty="ga4Empty"
         >
-          <template #row="{ row }">
-            <td><ReportPage :page="row.page" :language="language(row.page)" :drilldown="landingRoute(row.page)" /></td>
-            <td class="report-number">{{ metric(row.current.sessions) }}</td>
-            <td class="report-number">{{ metric(row.current.completions) }}</td>
-            <td class="report-number">{{ metric(row.current.contactClicks) }}</td>
+          <template #cell:page="{ record }">
+            <ReportPage :page="record.page" :language="language(record.page)" :drilldown="landingRoute(record.page)" />
           </template>
         </ReportTable>
         <ReportTable
           v-else-if="active === 'completions'"
           title="Observed completions"
-          :columns="['Form', 'Channel', 'Session landing page', 'Completions']"
-          :dimensions="3"
+          :columns="{ form, ...completionColumns }"
           :rows="report.outcomes"
           :row-key="row => JSON.stringify([row.form, row.channel, pageKey(row.page)])"
           :empty="report.ga4Coverage.current ? 'No GA4 completions match these filters.' : ga4Empty"
         >
-          <template #row="{ row }">
-            <td class="min-w-32 font-medium">{{ formLabels[row.form] }}</td>
-            <td>
-              <RouterLink :to="channelRoute(row.channel)" :class="drilldownClass">{{ channelLabel(row.channel) }}</RouterLink>
-            </td>
-            <td><ReportPage :page="row.page" :language="language(row.page)" :drilldown="landingRoute(row.page)" /></td>
-            <td class="report-number">{{ metric(row.count) }}</td>
+          <template #cell:channel="{ record }">
+            <RouterLink :to="channelRoute(record.channel)" :class="drilldownClass">{{ channelLabel(record.channel) }}</RouterLink>
+          </template>
+          <template #cell:page="{ record }">
+            <ReportPage :page="record.page" :language="language(record.page)" :drilldown="landingRoute(record.page)" />
           </template>
         </ReportTable>
         <ReportTable
           v-else-if="report.observedProjects?.length"
           title="Observed project inquiries"
-          :columns="['Requested project', 'Channel', 'Session landing page', 'Completions']"
-          :dimensions="3"
+          :columns="{ project: { ...project, class: 'font-medium' }, ...completionColumns }"
           :rows="report.observedProjects"
           :row-key="row => JSON.stringify([row.project, row.channel, pageKey(row.page)])"
           empty="No projects were attributed to observed inquiries."
         >
-          <template #row="{ row }">
-            <td class="min-w-32 break-words font-medium">{{ row.projectTitle ?? row.project }}</td>
-            <td>
-              <RouterLink :to="channelRoute(row.channel)" :class="drilldownClass">{{ channelLabel(row.channel) }}</RouterLink>
-            </td>
-            <td><ReportPage :page="row.page" :language="language(row.page)" :drilldown="landingRoute(row.page)" /></td>
-            <td class="report-number">{{ metric(row.count) }}</td>
+          <template #cell:channel="{ record }">
+            <RouterLink :to="channelRoute(record.channel)" :class="drilldownClass">{{ channelLabel(record.channel) }}</RouterLink>
+          </template>
+          <template #cell:page="{ record }">
+            <ReportPage :page="record.page" :language="language(record.page)" :drilldown="landingRoute(record.page)" />
           </template>
         </ReportTable>
       </ReportBreakdown>

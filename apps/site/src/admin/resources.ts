@@ -1,18 +1,8 @@
 import * as c from '@carta/contracts'
-import { defineResource, defineTable, type RecordLoadContext } from '@southneuhof/loom'
+import { defineResource, type RecordLoadContext } from '@southneuhof/loom'
 import { z } from 'zod'
 import { editorRoute } from './editor'
-import { actions, api, identity } from './framework/apostrophe/actions'
-
-export const pageTable = defineTable({
-  schema: c.pageTreeRow,
-  labels: { title: 'Title', slug: 'URL', published: 'Status' },
-  columns: {
-    title: { sortable: true },
-    slug: { read: (record: c.Page) => record.urlPath },
-    published: { read: (record: c.Page) => record.published ? (record.modified ? 'Changes pending' : 'Published') : 'Draft' },
-  },
-})
+import { actions, api, identity, type PageRecord } from './framework/apostrophe/actions'
 
 export const pageLabels = { title: 'Title', slug: 'URL', seoDescription: 'Search description' }
 
@@ -20,13 +10,18 @@ function loadPageSettings({ id, searchParameters, signal }: RecordLoadContext) {
   return api.pages.detail(identity(id), signal, c.contentLocaleQuery.parse(searchParameters ?? {}))
 }
 
-export type PageRecord = c.Page & { parentId?: string | null }
-
 export const pages = defineResource({
   key: 'pages',
   identity: (record: PageRecord) => record.id,
   list: {
-    ...pageTable,
+    schema: c.pageTreeRow,
+    labels: { title: 'Title', slug: 'URL', published: 'Status' },
+    columns: {
+      title: { sortable: true },
+      slug: { read: (record: c.Page) => record.urlPath },
+      published: { read: (record: c.Page) => record.published ? (record.modified ? 'Changes pending' : 'Published') : 'Draft' },
+    },
+    maxColumnWidth: 160,
     permission: 'pages.read', route: { name: 'pages' },
     pagination: false, load: actions.pages,
     detailRoute: record => record.canEdit ? editorRoute(record.urlPath) : undefined,

@@ -73,7 +73,7 @@ export type TreePresentationOptions<TRecord extends object> = {
   children: (record: TRecord) => readonly TRecord[]
   treeColumn: string
   expandedKeys?: readonly string[]
-  defaultExpandedKeys?: readonly string[]
+  defaultExpandedKeys?: readonly string[] | 'all'
   subtreeFooterRows?: SubtreeFooterRows<TRecord>
 }
 

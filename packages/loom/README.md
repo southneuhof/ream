@@ -125,7 +125,13 @@ Loading and errors leave initialized controls available. See [filters](../../doc
 />
 ```
 
-Use TreeTable for a managed source and TableContent for preloaded records.
+Use ListView with `tree` for resource lists, TreeTable for a managed source,
+and TableContent for preloaded records. Set `defaultExpandedKeys: 'all'` to
+open branches as data arrives. ListView supports `tree.expandOnSearch` to
+open each new set of search results. Clearing search restores the default.
+The tree column stays visible. Set `:column-controls="false"` on ListView
+when a custom collection has no configurable columns.
+
 Expansion is local by default. Set `expandedKeys` to control it and
 `tree.defaultExpandedKeys` for initial state. Exposed `expandAll`,
 `collapseAll`, and `reveal(keys)` update branches. `reveal` opens ancestors.

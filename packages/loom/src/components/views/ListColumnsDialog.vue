@@ -31,7 +31,7 @@ function toggleColumn(key: string, visible: boolean) {
       <slot>
         <label v-for="column in columns" :key="column.key" class="flex items-center justify-between gap-4">
           <span>{{ column.label }}</span>
-          <Switch :model-value="visibleColumns.includes(column.key)" @update:model-value="toggleColumn(column.key, $event)" />
+          <Switch v-bind="{ 'aria-label': column.label }" :model-value="visibleColumns.includes(column.key)" @update:model-value="toggleColumn(column.key, $event)" />
         </label>
         <Button type="button" variant="text" @click="emit('reset')">Reset columns</Button>
       </slot>

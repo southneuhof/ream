@@ -38,14 +38,23 @@ export function buildTreeTableIndex<TRecord extends object>(
   }
 }
 
-export function useTreeTableState(props: Pick<TreePresentationOptions<object>, 'expandedKeys' | 'defaultExpandedKeys'>) {
-  const internal = shallowRef<readonly string[]>(props.defaultExpandedKeys ?? [])
+export function useTreeTableState(props: Pick<TreePresentationOptions<object>, 'expandedKeys' | 'defaultExpandedKeys'>, branchKeys: () => readonly string[]) {
+  const defaults = props.defaultExpandedKeys ?? []
+  const expandAll = defaults === 'all'
+  const internal = shallowRef<readonly string[]>(expandAll ? [] : defaults)
   return {
-    expandedKeys: computed(() => props.expandedKeys ?? internal.value),
+    expandedKeys: computed(() => {
+      if (props.expandedKeys !== undefined) return props.expandedKeys
+      if (!expandAll) return internal.value
+      const collapsed = new Set(internal.value)
+      return branchKeys().filter(key => !collapsed.has(key))
+    }),
     setExpandedKeys(keys: readonly string[]) {
-      const next = [...new Set(keys)]
-      if (props.expandedKeys === undefined) internal.value = next
-      return next
+      const next = new Set(keys)
+      if (props.expandedKeys === undefined) {
+        internal.value = expandAll ? branchKeys().filter(key => !next.has(key)) : [...next]
+      }
+      return [...next]
     },
   }
 }

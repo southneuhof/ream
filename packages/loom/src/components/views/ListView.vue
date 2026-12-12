@@ -40,7 +40,7 @@ import { useFrameworkUiDefaults } from "../../defaults/uiDefaults"
 import { withCurrentQuery } from "./routeQuery"
 import { useDeleteAction } from "./useDeleteAction"
 
-const props = withDefaults(defineProps<ListViewProps<TRecord, TQuery, TFilterInput, TContext, TId, TFilterOutput>>(), { createRoute: undefined, detailRoute: undefined, updateRoute: undefined, export: undefined })
+const props = withDefaults(defineProps<ListViewProps<TRecord, TQuery, TFilterInput, TContext, TId, TFilterOutput>>(), { columnControls: true, createRoute: undefined, detailRoute: undefined, updateRoute: undefined, export: undefined })
 const router = useRouter()
 const { access } = useFrameworkAdapters()
 const formatters = useDisplayFormatters()
@@ -49,6 +49,7 @@ const uiDefaults = useFrameworkUiDefaults()
 const emit = defineEmits<{
   (event: "update:query", query: QueryValues): void
   (event: "export-error", error: unknown): void
+  (event: "update:expandedKeys", keys: readonly string[]): void
   (event: "row-reorder", payload: RowReorderPayload<TRecord>): void
 }>()
 const slots = defineSlots<{
@@ -108,6 +109,10 @@ const table = computed<TableProps<TRecord, TQuery, TContext>>(() => {
 const collection = useCollection<TRecord, TQuery>(() => table.value, { onUpdateQuery: onTableQuery })
 const { records, meta, context, loading, error, empty, refresh, updateQuery: setQuery, replaceQuery } = collection
 const currentQuery = computed<QueryValues>(() => collection.query.value as QueryValues)
+const treeSearch = computed(() => props.tree?.expandOnSearch ? String(currentQuery.value.search ?? '') : '')
+const treeOptions = computed(() => props.tree && treeSearch.value
+  ? { ...props.tree, defaultExpandedKeys: 'all' as const }
+  : props.tree)
 const readReady = computed(() => !loading.value && !error.value)
 const content = computed(() => collectionContent(table.value, collection))
 const preserveQuery = (target?: RouteTarget) => target === undefined ? undefined : withCurrentQuery(target, router)
@@ -427,7 +432,7 @@ const customActions = computed<ListViewSlotActions<TRecord>>(() => ({
         <ListFilterPopover v-if="showFilterPopover" :session="filterSession" :sections="filters?.sections" :context="table.context"
           :exclude-keys="filters?.inlineKeys" :active-count="popoverActiveCount" :label="filters?.label" :reset-label="filters?.resetLabel"
           :apply="() => validateAndCommitFilters(true)" @reset="resetPopoverFilters" />
-        <ListColumnsDialog :columns="columnFields" :visible-columns="columnPreferences.visibleKeys.value"
+        <ListColumnsDialog v-if="columnControls" :columns="columnFields.filter(field => field.key !== tree?.treeColumn)" :visible-columns="columnPreferences.visibleKeys.value"
           @update:visible-columns="setVisibleColumns" @reset="resetColumns">
           <template v-if="$slots['column-dialog']" #default>
             <slot name="column-dialog" :columns="columnFields" :reset="resetColumns" />
@@ -477,8 +482,9 @@ const customActions = computed<ListViewSlotActions<TRecord>>(() => ({
       v-bind="props.bodyVariant === 'plain' ? { class: 'is-list-view-body flex flex-col gap-2' } : { variant: 'outlined', class: 'bg-surface-container gap-0 p-0' }">
       <slot name="body" v-bind="{ table: content, records, meta, context, loading, error, empty, query: collection.query.value, refresh, updateQuery: setQuery, setQuery, replaceQuery, exportControls }">
         <div :class="props.bodyVariant === 'plain' ? '' : 'p-3 sm:p-4'">
-          <TableContent v-bind="content" :tree="tree" :visible-columns="columnPreferences.visibleKeys.value" :column-sizing="columnPreferences.sizes.value"
+          <TableContent :key="treeSearch" v-bind="content" :tree="treeOptions" :visible-columns="columnPreferences.visibleKeys.value" :column-sizing="columnPreferences.sizes.value"
             @update:query="setQuery" @update:visible-columns="setVisibleColumns" @update:column-sizing="columnPreferences.setSizes"
+            @update:expanded-keys="emit('update:expandedKeys', $event)"
             @row-reorder="emit('row-reorder', $event)">
             <template v-if="$slots.collection" #collection="collection">
               <slot name="collection" v-bind="{ ...collection, setQuery, replaceQuery, actions: customActions, rowActions: RowActions, exportControls }" />

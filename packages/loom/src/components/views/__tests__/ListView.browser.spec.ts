@@ -34,6 +34,40 @@ afterEach(() => {
 })
 
 describe('ListView collection presentation', () => {
+  it('keeps wide actions from covering the first cell in narrow tables', async () => {
+    const host = document.createElement('div')
+    const style = document.createElement('style')
+    style.textContent = toolbarStyles
+    host.style.width = '300px'
+    host.style.setProperty('--md-sys-color-shadow', '#000')
+    document.body.append(style, host)
+    const app = createApp(defineComponent({
+      setup: () => () => h(ListView, {
+        table: {
+          schema: z.object({ name: z.string(), status: z.string() }),
+          columns: { name: {}, status: {} },
+          data: [{ name: 'Administrator', status: 'Active' }],
+        },
+      }, { 'row-actions': () => h('button', { style: 'width: 210px' }, 'Manage account') }),
+    }))
+    app.use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] }))
+    app.use(FrameworkPlugin)
+    app.mount(host)
+    apps.push(app)
+    await frame()
+    const row = host.querySelector('tbody tr')!
+    const actions = row.lastElementChild!
+    expect(actions.getBoundingClientRect().left).toBeGreaterThanOrEqual(row.firstElementChild!.getBoundingClientRect().right)
+    const scroll = host.querySelector('table')!.parentElement!
+    expect(getComputedStyle(scroll).boxShadow).not.toBe('none')
+    scroll.scrollLeft = scroll.scrollWidth
+    await frame()
+    expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(scroll.getBoundingClientRect().right + 1)
+    host.style.width = '700px'
+    await frame()
+    expect(getComputedStyle(actions).position).toBe('sticky')
+  })
+
   it('aligns toolbar actions and inline filters at desktop and mobile widths', async () => {
     const viewport = { width: window.innerWidth, height: window.innerHeight }
     onTestFinished(() => page.viewport(viewport.width, viewport.height))

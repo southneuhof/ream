@@ -39,6 +39,8 @@ export function periodLength(period: Period) {
   return (Date.parse(period.endDate) - Date.parse(period.startDate)) / 86_400_000 + 1
 }
 
+export const numericColumn = { align: 'end', class: 'tabular-nums' } as const
+
 export function metric(value: number | null, style: keyof typeof numberFormats = 'count') {
   return value === null ? '—' : numberFormats[style].format(value)
 }

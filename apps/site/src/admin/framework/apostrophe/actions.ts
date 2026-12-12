@@ -27,11 +27,21 @@ export function identity(value?: RecordIdentity) {
   return c.id.parse(typeof scalar === 'number' ? String(scalar) : scalar)
 }
 
+export type PageRecord = c.Page & { children?: PageRecord[] }
+
 export const actions = {
-  pages: (context: CollectionLoadContext) => {
+  pages: async (context: CollectionLoadContext) => {
     const { search, sort: sort_by, order: sort } = context.query
     const aposLocale = context.searchParameters?.aposLocale
-    return api.pages.tree(c.pageTreeQuery.parse({ search, sort_by, sort, aposLocale }), context.signal)
+    const { data } = await api.pages.tree(c.pageTreeQuery.parse({ search, sort_by, sort, aposLocale }), context.signal)
+    const groups = new Map<string | null, PageRecord[]>()
+    function children(id: string | null) {
+      const rows = groups.get(id) ?? []
+      groups.set(id, rows)
+      return rows
+    }
+    for (const page of data) children(page.parentId).push({ ...page, children: children(page.id) })
+    return { data: children(null) }
   },
   accounts: (context: CollectionLoadContext) => api.accounts.list(queryFor(context), context.signal),
   roles: (context: CollectionLoadContext) => api.roles({ search: queryFor(context).search }, context.signal),

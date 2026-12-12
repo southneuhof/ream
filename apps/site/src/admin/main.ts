@@ -1,44 +1,31 @@
 import type { App } from 'vue'
+import type { RouteLocationNormalized } from 'vue-router'
 import { createPinia } from 'pinia'
-import { createPageReadiness, FrameworkPlugin } from '@southneuhof/loom'
-import type { DisplayRendererRegistriesInput } from '@southneuhof/loom/renderers'
+import { createPageReadiness } from '@southneuhof/loom'
 import { router } from './router'
-import { allows, session } from './session'
-import { api } from './framework/apostrophe/actions'
-import { createAssetAdapter } from './framework/apostrophe/assets'
-import { createRouteQueryAdapter } from './framework/adapters/query/routeQuery'
-import { useColorPreference } from './stores/colorpreference'
-import AccountStatus from './components/AccountStatus.vue'
+import { refreshSession, session, sessionError } from './session'
 
-declare module '@southneuhof/loom/renderers' {
-  interface DisplayRendererComponents {
-    accountStatus: typeof AccountStatus
-  }
-}
+export const readiness = createPageReadiness(document.documentElement)
 
 export async function installAdminPanel(app: App) {
-  const readiness = createPageReadiness(document.documentElement)
   readiness.begin()
   router.beforeEach(readiness.begin)
   router.afterEach(readiness.settle)
   router.onError(readiness.fail)
 
-  app
-    .use(createPinia())
-    .use(FrameworkPlugin, {
-      readiness,
-      renderers: { display: { accountStatus: AccountStatus } satisfies DisplayRendererRegistriesInput },
-      adapters: {
-        principalKey: () => session.value?.account?.id,
-        access: { allows: ({ permission }) => allows(permission) },
-        assets: createAssetAdapter(api.assets),
-        query: createRouteQueryAdapter(router),
-        queryDefaults: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
-        ui: { colorPreference: useColorPreference },
-      },
-      uiDefaults: { backLabel: 'Kembali' },
-    })
-    .use(router)
+  app.use(createPinia())
+  let authenticated: Promise<(to: RouteLocationNormalized) => boolean> | undefined
+  router.beforeEach(async to => {
+    if (!session.value) await refreshSession()
+    if (sessionError.value) return
+    if (to.name === 'login') return session.value?.account ? { name: 'pages' } : undefined
+    if (!session.value?.account) return { name: 'login', query: { redirect: to.fullPath } }
 
+    authenticated ??= import('./framework/authenticated').then(({ installAuthenticatedApp }) => installAuthenticatedApp(app, router, readiness))
+    if ((await authenticated)(to)) return
+    if (to.name !== 'pages') return { name: 'pages' }
+    sessionError.value = new Error('No access to the Admin Panel.')
+  })
+  app.use(router)
   await router.isReady()
 }

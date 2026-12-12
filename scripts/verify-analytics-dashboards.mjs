@@ -45,7 +45,11 @@ function searchReport(query) {
     source: coverage.previous ? source : { ...source, state: 'unavailable' },
     totals: comparison(searchMetrics(16), searchMetrics(9)),
     pages,
-    queries: [{ query: 'homes for sale', ...comparison(searchMetrics(2), searchMetrics(1)) }],
+    queries: [
+      { query: 'homes for sale', ...comparison(searchMetrics(3), searchMetrics(2)) },
+      ...Array.from({ length: 9 }, (_, index) => ({ query: 'housing ' + index, ...comparison(searchMetrics(2), searchMetrics(0)) })),
+      { query: 'new apartments', ...comparison(searchMetrics(1), searchMetrics(3)) },
+    ],
     daily: [
       { date: period.startDate, imported: true, ...searchMetrics(5) },
       { date: period.endDate, imported: true, ...searchMetrics(11) },
@@ -173,7 +177,15 @@ try {
   await chooseOption(page, sort, 'Most clicks', 'Largest losses')
   assert.equal(await report.getByRole('row').nth(1).getByRole('link', { name: 'Housing', exact: true }).count(), 1)
   await breakdown(page, 'Search queries').click()
-  await panel(page, 'Search queries').getByText('homes for sale').waitFor()
+  const queries = panel(page, 'Search queries')
+  await queries.getByText('homes for sale').waitFor()
+  assert.equal(await queries.getByText('new apartments').count(), 0)
+  await queries.getByRole('button', { name: 'Next page' }).click()
+  assert.equal(await queries.getByText('homes for sale').count(), 0)
+  const lastQuery = queries.getByRole('row').filter({ hasText: 'new apartments' })
+  assert.equal(await lastQuery.getByRole('cell', { name: '-2', exact: true }).count(), 1)
+  await queries.getByRole('button', { name: 'Previous page' }).click()
+  await queries.getByText('homes for sale').waitFor()
   assert.equal(await page.getByText('Google omits some queries from this report.', { exact: true }).count(), 0)
   assert.equal(await report.count(), 0)
   await breakdown(page, 'Pages').click()
@@ -267,8 +279,13 @@ try {
   await breakdown(mobile.page, 'Landing pages').click()
   await panel(mobile.page, 'Traffic by landing page').waitFor()
   assert.equal(await mobile.page.locator('main').evaluate(main => main.scrollWidth <= main.clientWidth + 1), true)
-  const width = await panel(mobile.page, 'Traffic by landing page').evaluate(region => [region.clientWidth, region.scrollWidth])
-  assert(width[1] > width[0], 'Wide report tables retain their own horizontal scroll.')
+  const landingReport = panel(mobile.page, 'Traffic by landing page')
+  const lastColumn = landingReport.getByRole('columnheader', { name: 'Contact clicks' })
+  const visible = () => lastColumn.evaluate(column => column.getBoundingClientRect().right <= window.innerWidth)
+  assert.equal(await visible(), false)
+  await lastColumn.scrollIntoViewIfNeeded()
+  assert.equal(await visible(), true, 'The last metric is reachable without widening the dashboard.')
+  await landingReport.getByRole('columnheader', { name: 'Landing page' }).scrollIntoViewIfNeeded()
   await chooseOption(mobile.page, filterArea(mobile.page), 'All channels', 'Paid Search')
   await mobile.page.waitForURL(url => url.searchParams.get('channel') === 'Paid Search')
   await panel(mobile.page, 'Traffic by landing page').waitFor()

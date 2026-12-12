@@ -13,7 +13,7 @@ function displayPath(url: string) {
 </script>
 
 <template>
-  <div class="flex min-w-36 max-w-80 items-center justify-between gap-2">
+  <div class="flex min-w-36 max-w-80 items-center justify-between gap-2 whitespace-normal">
     <div class="min-w-0 break-words">
       <RouterLink
         v-if="drilldown"
