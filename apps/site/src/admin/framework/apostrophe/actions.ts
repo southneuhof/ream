@@ -5,7 +5,7 @@ import type { CollectionLoadContext, OptionLoadContext, RecordIdentity } from '@
 export const api = createClient()
 
 export function queryFor(context: CollectionLoadContext) {
-  const { page, limit, search, sort_by, sort } = { ...context.searchParameters, ...context.query }
+  const { page, pageSize: limit, search, sort: sort_by, order: sort } = context.query
   return c.collectionQuery.parse({ page, limit, search, sort_by, sort })
 }
 
@@ -29,8 +29,8 @@ export function identity(value?: RecordIdentity) {
 
 export const actions = {
   pages: (context: CollectionLoadContext) => {
-    const { search, sort_by, sort } = { ...context.searchParameters, ...context.query }
-    const { aposLocale } = context.searchParameters
+    const { search, sort: sort_by, order: sort } = context.query
+    const aposLocale = context.searchParameters?.aposLocale
     return api.pages.tree(c.pageTreeQuery.parse({ search, sort_by, sort, aposLocale }), context.signal)
   },
   accounts: (context: CollectionLoadContext) => api.accounts.list(queryFor(context), context.signal),

@@ -263,17 +263,16 @@ async function main(media) {
     }, { times: 1 })
     try {
       await editor.getByRole('button', { name: 'Login', exact: true }).click()
-      const spinner = editor.locator('form button:disabled svg.spinner')
+      const spinner = editor.locator('form button:disabled svg[role="progressbar"]')
       await spinner.waitFor()
       const state = await spinner.evaluate(svg => {
-        const path = svg.querySelector('circle')
+        const path = svg.querySelector('[data-slot="circular-progress-indicator"]')
         return {
-          rotating: svg.getAnimations().some(animation => animation.playState === 'running'),
           sweeping: path.getAnimations().some(animation => animation.playState === 'running'),
           dash: getComputedStyle(path).strokeDasharray,
         }
       })
-      assert(state.rotating && state.sweeping && state.dash !== 'none',
+      assert(state.sweeping && state.dash !== 'none',
         `Login should show an animated arc while the request is pending. Observed ${JSON.stringify(state)}`)
     } finally {
       submission.resolve()
@@ -553,8 +552,8 @@ async function verifyAccountForms(tab, admin) {
   await tab.getByRole('heading', { name: 'Create account', exact: true }).waitFor()
   await tab.getByLabel(/^Name\b/).fill('Carta author')
   await tab.getByLabel(/^Username\b/).fill('author')
-  await tab.getByRole('main').getByText('Viewer', { exact: true }).click()
-  await tab.getByText('Author', { exact: true }).click()
+  await tab.getByRole('main').getByRole('combobox').click()
+  await tab.getByRole('option', { name: 'Author', exact: true }).click()
   await tab.getByLabel(/^Password\b/).fill(password)
   const [created] = await Promise.all([
     tab.waitForResponse(response => response.url().endsWith('/api/v1/carta/accounts') && response.request().method() === 'POST'),
@@ -661,22 +660,8 @@ async function verifyFrontendStartup(tab) {
   await tab.getByRole('alert').getByRole('heading', { name: 'Something went wrong.' }).waitFor()
   assert.equal(await tab.locator('html').getAttribute('data-page-state'), 'error')
 
-  const styles = await tab.evaluate(async () => {
-    function renderedStyle(classes, property) {
-      const element = document.createElement('div')
-      element.className = classes
-      document.body.append(element)
-      const value = getComputedStyle(element)[property]
-      element.remove()
-      return value
-    }
-    return {
-      calendarSelection: renderedStyle('dp__menu dp__theme_light', 'userSelect'),
-      tooltipPosition: renderedStyle('tippy-box', 'position'),
-      strongFont: (await document.fonts.load('900 16px "Geist Sans"')).some(face => face.weight === '900'),
-    }
-  })
-  assert.deepEqual(styles, { calendarSelection: 'none', tooltipPosition: 'relative', strongFont: true })
+  const fonts = await tab.evaluate(async () => (await document.fonts.load('900 16px "Google Sans Flex"')).length)
+  assert(fonts > 0, 'The Admin Panel font must load.')
 }
 
 async function verifyPageRouteReservation(publisher) {
@@ -715,16 +700,16 @@ async function verifyDesktopShell(tab) {
   await sidebar.getByRole('link', { name: 'Pages', exact: true }).waitFor()
   assert.equal(await sidebar.getByRole('link', { name: /^(Masters|Cases)$/ }).count(), 0)
   await tab.getByRole('navigation', { name: 'Breadcrumb' }).getByText('Pages', { exact: true }).waitFor()
-  await verifyShellColors(tab, 'rgb(253, 252, 248)', 'rgba(116, 113, 107, 0.16)')
+  await verifyShellColors(tab, 'rgb(253, 252, 248)', 'rgb(208, 205, 198)')
   await tab.getByRole('button', { name: 'Open account menu' }).click()
   await tab.getByRole('button', { name: 'Mode Tampilan' }).click()
-  await verifyShellColors(tab, 'rgb(0, 0, 0)', 'rgba(131, 129, 124, 0.16)')
+  await verifyShellColors(tab, 'rgb(0, 0, 0)', 'rgb(54, 53, 50)')
   await tab.reload()
   await tab.getByRole('heading', { name: 'Pages' }).waitFor()
-  await verifyShellColors(tab, 'rgb(0, 0, 0)', 'rgba(131, 129, 124, 0.16)')
+  await verifyShellColors(tab, 'rgb(0, 0, 0)', 'rgb(54, 53, 50)')
   await tab.getByRole('button', { name: 'Open account menu' }).click()
   await tab.getByRole('button', { name: 'Mode Tampilan' }).click()
-  await verifyShellColors(tab, 'rgb(253, 252, 248)', 'rgba(116, 113, 107, 0.16)')
+  await verifyShellColors(tab, 'rgb(253, 252, 248)', 'rgb(208, 205, 198)')
   await tab.keyboard.press('Escape')
   await tab.getByRole('button', { name: 'Open navigation' }).click()
   const search = tab.getByRole('searchbox', { name: 'Search navigation' })
@@ -766,18 +751,19 @@ async function editAsAuthor({ draftTab, content, admin, draft }) {
     await route.continue()
   }, { times: 1 })
   const refreshing = draftTab.waitForRequest(req => refreshRequest(new URL(req.url())))
-  const opening = enterEditor(draftTab, content)
-  try {
-    await refreshing
-    await draftTab.getByRole('status').filter({ hasText: 'Opening Editor…' }).waitFor()
-    assert.equal(await draftTab.locator(editorFrameSelector).isVisible(), false)
-    const busy = draftTab.frameLocator(editorFrameSelector).locator('#apos-busy .apos-busy')
-    assert.equal(await busy.evaluate(element => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)')
-    await draftTab.screenshot({ path: join(output, 'visual-editor-loading.png'), animations: 'disabled' })
-  } finally {
-    resumeRefresh.resolve()
+  async function verifyLoading() {
+    try {
+      await refreshing
+      await draftTab.getByRole('status').filter({ hasText: 'Opening Editor…' }).waitFor()
+      assert.equal(await draftTab.locator(editorFrameSelector).isVisible(), false)
+      const busy = draftTab.frameLocator(editorFrameSelector).locator('#apos-busy .apos-busy')
+      assert.equal(await busy.evaluate(element => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)')
+      await draftTab.screenshot({ path: join(output, 'visual-editor-loading.png'), animations: 'disabled' })
+    } finally {
+      resumeRefresh.resolve()
+    }
   }
-  let frame = await opening
+  let [frame] = await Promise.all([enterEditor(draftTab, content), verifyLoading()])
   await draftTab.getByText('Opening Editor…', { exact: true }).waitFor({ state: 'hidden' })
   assert.equal(await frame.locator('#apos-busy .apos-busy').evaluate(element => getComputedStyle(element).opacity), '0')
   assert.equal(await frame.title(), content.title + ' | Editor')
@@ -925,9 +911,9 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     assert.equal(localized.main.items[0].heading, 'Saved from Apostrophe')
     assert.equal((await fetch(origin.site + '/en' + content.slug)).status, 404)
 
-    const language = editor.getByTestId('content-language')
-    await language.getByText('Bahasa Indonesia', { exact: true }).click()
-    await editor.getByRole('dialog').getByText('English', { exact: true }).click()
+    const language = editor.getByRole('combobox', { name: 'Content language' })
+    await language.click()
+    await editor.getByRole('option', { name: 'English', exact: true }).click()
     await editor.waitForURL(url => url.origin + url.pathname === pagesUrl && url.searchParams.get('aposLocale') === 'en-US')
     await rowForPage(editor, '/en' + content.slug).getByRole('link', { name: 'Edit', exact: true }).click()
     await editor.waitForURL(url => url.pathname.endsWith('/edit') && url.searchParams.get('aposLocale') === 'en-US')

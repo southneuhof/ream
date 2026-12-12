@@ -1,17 +1,15 @@
 <script setup lang="ts">
 import { RouterView, useRouter } from 'vue-router'
-import { useScreenStore } from '@/stores/screen'
-import { debounce } from '@southneuhof/utilities/object'
-import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onErrorCaptured, ref, watch } from 'vue'
 import { useColorPreference } from './stores/colorpreference'
 import { Toaster } from 'vue-sonner'
-import Button from '@southneuhof/loom/components/base/Button.vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
-import Spinner from '@southneuhof/loom/components/base/Spinner.vue'
 import { reloadPage } from './reload'
 import { session, sessionError } from './session'
 import { wispOrigin } from '@carta/contracts'
-import { setPageReadinessError } from '@southneuhof/loom'
+import { Icon, LoadingState, usePageReadiness } from '@southneuhof/loom'
+import { Button } from '@southneuhof/loom-m3-vue'
+
+const readiness = usePageReadiness()
 
 const error = ref<Error | null>(null)
 const identityFailed = computed(() => !!sessionError.value)
@@ -47,7 +45,7 @@ watch(() => wispConnection.value?.url, async url => {
 watch(
   identityFailed,
   (failed) => {
-    if (failed) setPageReadinessError()
+    if (failed) readiness?.fail()
   },
   { immediate: true }
 )
@@ -63,40 +61,29 @@ function goBack() {
 onErrorCaptured((err, instance, info) => {
   console.error('App error:', err, instance, info)
   error.value = err
-  setPageReadinessError(err)
+  readiness?.fail(err)
   return false
-})
-
-const handleResize = debounce(useScreenStore().handleResize, 300)
-
-onMounted(() => {
-  window.addEventListener('resize', handleResize)
-  useScreenStore().handleResize()
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize)
 })
 </script>
 
 <template>
-  <div class="text-black-text transition-colors">
+  <div class="text-on-surface transition-colors">
     <Toaster position="bottom-center" richColors :theme="useColorPreference().value" />
     <div class="min-h-[var(--app-content-height)] w-full">
-      <main v-if="error || identityFailed" class="flex min-h-[var(--app-content-height)] w-full items-center justify-center bg-background p-8 text-on-surface">
+      <main v-if="error || identityFailed" class="flex min-h-[var(--app-content-height)] w-full items-center justify-center bg-surface p-8 text-on-surface">
         <div class="flex flex-col items-center gap-4 text-center" role="alert" aria-live="assertive">
           <h1 class="text-3xl font-semibold">Something went wrong.</h1>
           <p class="max-w-2xl break-words text-muted">{{ displayedError }}</p>
           <div class="flex flex-row items-center gap-2">
             <Button type="button" @click="goBack" variant="text">
               Go Back
-              <template #icon>
+              <template #leading>
                 <Icon name="arrow-left" class="ml-2" />
               </template>
             </Button>
             <Button type="button" @click="reloadPage">
               Reload
-              <template #icon>
+              <template #leading>
                 <Icon name="refresh" class="ml-2" />
               </template>
             </Button>
@@ -106,9 +93,7 @@ onBeforeUnmount(() => {
       <Suspense v-else :timeout="0">
         <RouterView />
         <template #fallback>
-          <div class="flex min-h-[var(--app-content-height)] items-center justify-center">
-            <Spinner />
-          </div>
+          <LoadingState class="min-h-[var(--app-content-height)]" />
         </template>
       </Suspense>
       <WispHost
@@ -119,3 +104,9 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style>
+#app .is-table-row-action {
+  --is-table-row-surface: var(--md-sys-color-surface-container);
+}
+</style>

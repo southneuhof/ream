@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
-import Button from '@southneuhof/loom/components/base/Button.vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
+import { Icon } from '@southneuhof/loom'
+import { IconButton } from '@southneuhof/loom-m3-vue'
 import { editorRoute } from '../editor'
 
 defineProps<{ path: string, icon?: 'eye' | 'edit-box' }>()
@@ -9,15 +9,8 @@ defineProps<{ path: string, icon?: 'eye' | 'edit-box' }>()
 
 <template>
   <RouterLink v-slot="{ href, navigate }" :to="editorRoute(path)" custom>
-    <Button
-      :href="href"
-      kind="icon"
-      variant="standard"
-      aria-label="Open Editor"
-      title="Open Editor"
-      @click.stop="navigate"
-    >
-      <template #icon><Icon :name="icon || 'eye'" size="base" /></template>
-    </Button>
+    <IconButton as="a" :href="href" ariaLabel="Open Editor" title="Open Editor" @click.stop="navigate">
+      <Icon :name="icon || 'eye'" size="base" />
+    </IconButton>
   </RouterLink>
 </template>

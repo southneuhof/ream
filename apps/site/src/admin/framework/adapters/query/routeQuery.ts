@@ -1,5 +1,5 @@
 import { watch } from 'vue'
-import type { Router } from 'vue-router'
+import type { LocationQuery, Router } from 'vue-router'
 import type { QueryLocationAdapter, QueryNamespace, QueryValues } from '@southneuhof/loom'
 
 /**
@@ -33,14 +33,13 @@ export function readNamespace(query: Record<string, unknown>, namespace: QueryNa
   return values
 }
 
-export function mergeNamespace(query: Record<string, unknown>, namespace: QueryNamespace, values: QueryValues): Record<string, string> {
+export function mergeNamespace(query: LocationQuery, namespace: QueryNamespace, values: QueryValues): LocationQuery {
   const prefix = prefixOf(namespace)
-  const next: Record<string, string> = {}
+  const next: LocationQuery = {}
 
   for (const [key, value] of Object.entries(query)) {
     if (key.startsWith(prefix)) continue
-    const serialized = stringify(Array.isArray(value) ? value[0] : value)
-    if (serialized !== undefined) next[key] = serialized
+    next[key] = value
   }
 
   for (const [key, value] of Object.entries(values)) {
@@ -53,10 +52,10 @@ export function mergeNamespace(query: Record<string, unknown>, namespace: QueryN
 
 export function createRouteQueryAdapter(router: Router): QueryLocationAdapter {
   return {
-    read: (namespace) => readNamespace(router.currentRoute.value.query as Record<string, unknown>, namespace),
+    read: (namespace) => readNamespace(router.currentRoute.value.query, namespace),
 
     write: (namespace, values) => {
-      const current = router.currentRoute.value.query as Record<string, unknown>
+      const current = router.currentRoute.value.query
       const next = mergeNamespace(current, namespace, values)
       if (JSON.stringify(next) === JSON.stringify(current)) return
       void router.replace({ query: next })
@@ -64,7 +63,7 @@ export function createRouteQueryAdapter(router: Router): QueryLocationAdapter {
 
     watch: (namespace, onChange) =>
       watch(
-        () => readNamespace(router.currentRoute.value.query as Record<string, unknown>, namespace),
+        () => readNamespace(router.currentRoute.value.query, namespace),
         (values, previous) => {
           if (JSON.stringify(values) === JSON.stringify(previous)) return
           onChange(values)

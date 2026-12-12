@@ -6,6 +6,11 @@ export interface ExportTableDocument { kind: 'table'; title?: string; sheetName?
 export interface ExportField extends ExportCell { id: string; label: string }
 export interface ExportFieldsDocument { kind: 'fields'; title?: string; sheetName?: string; fields: readonly ExportField[] }
 export type ExportDocument = ExportTableDocument | ExportFieldsDocument
+
+export function exportSheetName(document: ExportDocument): string {
+  return document.sheetName || (document.kind === 'table' ? 'Export' : 'Detail')
+}
+
 export function exportCellText(cell: ExportCell): string {
   if (cell.text !== undefined) return cell.text
   const value = cell.value

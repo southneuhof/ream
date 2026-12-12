@@ -4,7 +4,8 @@ import { z } from 'zod'
 import Table from '../Table.vue'
 import { deferred, flush, mountCore } from './harness'
 import { collectExportRows } from '../../../exports/collectRows'
-import type { CollectionResult, CollectionSlotProps } from '../../../contracts'
+import type { CollectionResult } from '../../../contracts'
+import type { CollectionSlotProps } from '../contracts'
 
 const schema = z.object({ id: z.number(), name: z.string() })
 const columns = { name: { label: 'Name' } }
@@ -19,7 +20,7 @@ describe('Table collection slot', () => {
       { slots: { collection } },
     )
 
-    expect(view.find('[role="status"]')).not.toBeNull()
+    expect(view.find('[role="progressbar"]')?.getAttribute('aria-label')).toBe('Loading…')
     expect(collection).not.toHaveBeenCalled()
     view.unmount()
   })
@@ -119,7 +120,7 @@ describe('Table collection slot', () => {
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
 
     expect(view.text()).not.toContain('Page one')
-    expect(view.find('[role="status"]')).not.toBeNull()
+    expect(view.find('[role="progressbar"]')?.getAttribute('aria-label')).toBe('Loading…')
     nextPage.resolve({ data: [{ id: 2, name: 'Page two' }], meta: { total: 20, totalPage: 2 } })
     await vi.waitFor(() => expect(view.text()).toContain('Page two'))
     expect(view.text()).not.toContain('Page one')
@@ -128,32 +129,58 @@ describe('Table collection slot', () => {
 })
 
 describe('export collection paging', () => {
-  it('pages until meta.totalPage is exhausted and stops', async () => {
-    let calls = 0
-    const load = async ({ query }: { query: Record<string, unknown> }): Promise<CollectionResult<{ id: number }>> => {
-      calls += 1
-      const page = Number(query.page)
+  it('exports 1,000 rows in five requests even when the table page size is ten', async () => {
+    const records = Array.from({ length: 1_000 }, (_, id) => ({ id }))
+    const requests: { page: number; pageSize: number }[] = []
+    const load = async ({ query }: { query: { page: number; pageSize: number } }): Promise<CollectionResult<{ id: number }>> => {
+      const { page, pageSize } = query
+      requests.push({ page, pageSize })
       return {
-        data: Array.from({ length: 2 }, (_, i) => ({ id: (page - 1) * 2 + i })),
-        meta: { page, pageSize: 2, total: 6, totalPage: 3 },
+        data: records.slice((page - 1) * pageSize, page * pageSize),
+        meta: { page, pageSize, total: records.length },
       }
     }
-    await collectExportRows({
-      query: {},
-      searchParameters: {},
-      load,
-    })
-    expect(calls).toBe(3)
+    await expect(collectExportRows({ query: { page: 2, pageSize: 10 }, load })).resolves.toEqual(records)
+    expect(requests).toEqual([1, 2, 3, 4, 5].map(page => ({ page, pageSize: 200 })))
   })
 
-  it('throws when every page repeats the same signature', async () => {
-    const load = async (): Promise<CollectionResult<{ id: number }>> => ({ data: [{ id: 1 }], meta: { totalPage: 99 } })
+  it('rejects a reordered page of the same bigint record identities', async () => {
+    const load = async ({ query }: { query: Record<string, unknown> }) => ({
+      data: query.page === 1 ? [{ id: 1n }, { id: 2n }] : [{ id: 2n }, { id: 1n }],
+      meta: { totalPage: 3 },
+    })
     await expect(
       collectExportRows({
         query: {},
         searchParameters: {},
+        identityKey: 'id',
         load,
       }),
     ).rejects.toThrowError(/repeated a page/)
+  })
+
+  it('rejects repeated ID-less page content including bigint values', async () => {
+    await expect(collectExportRows({
+      query: {},
+      pageSize: 2,
+      load: ({ query }: { query: { page?: number } }) => ({
+        data: query.page === 1
+          ? [{ name: 'One', amount: 1n }, { name: 'Two', amount: 2n }]
+          : [{ amount: 2n, name: 'Two' }, { amount: 1n, name: 'One' }],
+        meta: { totalPage: 2 },
+      }),
+    })).rejects.toThrow('Export loader repeated a page.')
+  })
+
+  it('exports distinct rows that share an undeclared id', async () => {
+    const rows = [{ id: 1, amount: 1n }, { id: 1, amount: '1' }]
+    await expect(collectExportRows({
+      query: {},
+      pageSize: 1,
+      load: ({ query }: { query: { page?: number } }) => ({
+        data: [query.page === 1 ? rows[0]! : rows[1]!],
+        meta: { totalPage: 2 },
+      }),
+    })).resolves.toEqual(rows)
   })
 })

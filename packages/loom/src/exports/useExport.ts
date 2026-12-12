@@ -1,84 +1,123 @@
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toValue, watch, type MaybeRefOrGetter, type ShallowRef } from 'vue'
-import { downloadXlsx, print, prepareDocument } from '@southneuhof/spool'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import type { ExportDocument } from '@southneuhof/spool'
 import type { ExportControls, ExportOptions, ExportFormat } from './contracts'
 
-export function useExport<TSnapshot>(options: {
+const defaultExportStyles: NonNullable<ExportOptions['styles']> = {
+  mode: 'isolated',
+  css: `
+:root{color-scheme:light}
+body{background:white;color:black;font:12px Arial,sans-serif}
+.loom-export-document,.loom-export-document *{background:transparent!important;color:black!important;box-shadow:none!important}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #999!important;padding:4px 6px;vertical-align:top;text-align:start}
+th{font-weight:bold}
+caption{text-align:start;font-weight:bold;margin-bottom:8px}
+`,
+}
+
+export function useExport<TSnapshot extends { document: ExportDocument }>(options: {
   available: MaybeRefOrGetter<boolean>
+  hasDownloads?: MaybeRefOrGetter<boolean>
   source?: MaybeRefOrGetter<unknown>
   configuration: MaybeRefOrGetter<ExportOptions>
   prepare(signal: AbortSignal): Promise<TSnapshot>
 }) {
   const open = ref(false)
   const target = shallowRef<HTMLElement>()
-  const snapshot = shallowRef<TSnapshot>() as ShallowRef<TSnapshot | undefined>
-  const documentTarget = shallowRef<HTMLElement>()
-  let documentReady = false
-  let preparedDocument: Awaited<ReturnType<typeof prepareDocument>> | undefined
-  const pending = ref(false)
+  const snapshot = shallowRef<TSnapshot>()
+  const renderDocument = ref(false)
+  const pending = ref(0)
+  const busy = computed(() => pending.value > 0)
   const error = shallowRef<Error>()
   const configuration = shallowRef<ExportOptions>({})
-  let abort: AbortController | undefined
-  let active: Promise<void> | undefined
-  const formats = computed<readonly ExportFormat[]>(() => toValue(options.configuration).formats ?? ['xlsx', 'pdf'])
-  async function prepare() {
-    if (!toValue(options.available)) return false
-    documentReady = false
-    abort?.abort()
-    abort = new AbortController()
-    const signal = abort.signal
-    const value = await options.prepare(signal)
+  let source = new AbortController()
+  let queue = Promise.resolve()
+  const formats = computed(() => toValue(options.configuration).formats ?? ['xlsx', 'pdf'] as const)
+  const available = computed(() => toValue(options.available) && (formats.value.length > 0 || Boolean(toValue(options.hasDownloads))))
+
+  async function prepare(signal: AbortSignal, reload = false) {
+    if (reload || snapshot.value === undefined) {
+      const config = { ...toValue(options.configuration) }
+      config.styles ??= config.component ? undefined : defaultExportStyles
+      const prepared = await options.prepare(signal)
+      signal.throwIfAborted()
+      configuration.value = config
+      snapshot.value = prepared
+    }
     signal.throwIfAborted()
-    snapshot.value = value
-    configuration.value = { ...toValue(options.configuration) }
+    return snapshot.value
+  }
+
+  async function prepareTarget(signal: AbortSignal) {
+    renderDocument.value = true
     await nextTick()
-    if (!target.value) throw new Error('[loom] Export template is not ready.')
-    const prepared = await prepareDocument({ target: target.value, orientation: configuration.value.orientation, styles: configuration.value.styles, signal })
     signal.throwIfAborted()
-    preparedDocument?.dispose()
-    preparedDocument = prepared
-    documentTarget.value = prepared.target
-    documentReady = true
-    return true
+    if (!target.value) throw new Error('[loom] Export template is not ready.')
+    return target.value
   }
-  function run(operation: () => Promise<void>) {
-    if (active) return active
-    if (!toValue(options.available) || !formats.value.length) return Promise.resolve()
-    pending.value = true
-    error.value = undefined
-    active = operation().catch((cause: unknown) => {
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) error.value = cause instanceof Error ? cause : new Error(String(cause))
-    }).finally(() => { pending.value = false; active = undefined })
-    return active
+
+  function reportError(cause: unknown) {
+    error.value = cause instanceof Error ? cause : new Error(String(cause))
   }
-  async function output(format: 'pdf' | 'xlsx') {
-    if (!formats.value.includes(format)) return
-    if (!documentReady && !await prepare()) return
-    const element = documentTarget.value
-    if (!element) throw new Error('[loom] Export template is not ready.')
-    if (format === 'pdf') await print({ target: element, orientation: configuration.value.orientation, title: configuration.value.filename, styles: configuration.value.styles })
-    else await downloadXlsx(element, { orientation: configuration.value.orientation, filename: configuration.value.filename, styles: configuration.value.styles })
+
+  function run(operation: (signal: AbortSignal) => Promise<void> | void): Promise<void> {
+    if (!available.value) return Promise.resolve()
+    const { signal } = source
+    pending.value += 1
+    queue = queue.then(async () => {
+      try {
+        if (signal.aborted || !available.value) return
+        error.value = undefined
+        await operation(signal)
+      } catch (cause) {
+        if (!signal.aborted) reportError(cause)
+      } finally {
+        if (!signal.aborted) pending.value--
+      }
+    })
+    return queue
   }
+
+  function output(format: ExportFormat) {
+    if (!formats.value.includes(format)) return Promise.resolve()
+    return run(async (signal) => {
+      const { document } = await prepare(signal)
+      const { downloadXlsx, print } = await import('@southneuhof/spool')
+      signal.throwIfAborted()
+      const { orientation, filename, styles, component } = configuration.value
+      if (format === 'pdf') await print({ target: await prepareTarget(signal), orientation, title: filename, styles, signal })
+      else await downloadXlsx(component ? await prepareTarget(signal) : document, { orientation, filename, styles, signal })
+    })
+  }
+
   const controls = computed<ExportControls>(() => ({
-    available: toValue(options.available) && formats.value.length > 0,
-    disabled: pending.value || !toValue(options.available),
-    pending: pending.value,
+    available: available.value,
+    disabled: busy.value || !available.value,
+    pending: busy.value,
     error: error.value,
     formats: formats.value,
-    openPreview: () => run(async () => { if (await prepare()) open.value = true }),
-    printPdf: () => run(() => output('pdf')),
-    downloadXlsx: () => run(() => output('xlsx')),
+    openPreview: () => run(async (signal) => {
+      await prepare(signal, true)
+      await prepareTarget(signal)
+      open.value = true
+    }),
+    printPdf: () => output('pdf'),
+    downloadXlsx: () => output('xlsx'),
+    runDownload: run,
   }))
-  if (options.source) watch(() => toValue(options.source), () => {
-    abort?.abort()
-    documentReady = false
-    if (open.value) void Promise.resolve(active).then(() => run(async () => { await prepare() }))
-    else {
-      snapshot.value = undefined
-      documentTarget.value = undefined
-      preparedDocument?.dispose()
-      preparedDocument = undefined
-    }
+
+  watch([() => toValue(options.source), available], () => {
+    source.abort()
+    source = new AbortController()
+    queue = Promise.resolve()
+    pending.value = 0
+    snapshot.value = undefined
+    renderDocument.value = false
+    error.value = undefined
+    if (!available.value) open.value = false
+    else if (open.value) void controls.value.openPreview()
   }, { deep: true })
-  onBeforeUnmount(() => { abort?.abort(); preparedDocument?.dispose() })
-  return { controls, open, target, documentTarget, snapshot, configuration, reportError(cause: Error) { error.value = cause } }
+
+  onBeforeUnmount(() => source.abort())
+  return { controls, open, target, snapshot: computed(() => renderDocument.value ? snapshot.value : undefined), configuration, reportError }
 }

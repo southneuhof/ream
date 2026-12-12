@@ -1,16 +1,32 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { Page, ContentLocale } from '@carta/contracts'
-import { DialogForm } from '@southneuhof/loom'
-import Button from '@southneuhof/loom/components/base/Button.vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
-import { pages } from '../resources'
+import * as c from '@carta/contracts'
+import { defineForm, DialogForm, Icon, useResource } from '@southneuhof/loom'
+import { Button, IconButton } from '@southneuhof/loom-m3-vue'
+import { z } from 'zod'
+import { pageLabels, pages } from '../resources'
 
-const props = defineProps<{ locale: ContentLocale; parent?: Pick<Page, 'id' | 'title' | 'slug' | 'urlPath'> }>()
-const form = computed(() => pages.create({
-  context: props.locale,
-  initialData: props.parent ? { parentId: props.parent.id, parentPath: props.parent.slug } : undefined,
-}).form)
+const props = defineProps<{ locale: c.ContentLocale; parent?: c.Page }>()
+const { commands } = useResource(pages)
+const form = defineForm({
+  schema: c.pageCreate.extend({ slug: z.string().optional() }),
+  labels: pageLabels,
+  fields: {
+    title: { renderer: 'text' },
+    slug: {
+      renderer: 'text',
+      props: { readonly: true, disabled: true },
+      behavior: {
+        derived: ({ draft }) => {
+          const slug = c.pagePathFromTitle(draft.title ?? '', props.parent?.slug)
+          return slug ? props.locale.prefix + slug : ''
+        },
+      },
+    },
+    seoDescription: { renderer: 'textarea' },
+  },
+  submit: ({ title, seoDescription }) =>
+    commands.createPage.run({ title, seoDescription, parentId: props.parent?.id }, props.locale.name),
+})
 </script>
 
 <template>
@@ -20,11 +36,11 @@ const form = computed(() => pages.create({
     :description="parent ? `Under ${parent.title} (${parent.urlPath})` : undefined"
   >
     <template #trigger>
-      <Button v-if="parent" type="button" kind="icon" variant="standard" aria-label="Add child page">
-        <template #icon><Icon aria-hidden="true" name="add" size="base" /></template>
-      </Button>
-      <Button v-else type="button">
-        <template #icon><Icon aria-hidden="true" name="add" /></template>
+      <IconButton v-if="parent" type="button" ariaLabel="Add child page">
+        <Icon name="add" size="base" />
+      </IconButton>
+      <Button v-else type="button" variant="filled">
+        <template #leading><Icon name="add" /></template>
         Create
       </Button>
     </template>

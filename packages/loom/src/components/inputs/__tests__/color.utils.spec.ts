@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   alphaPercentToHex,
   hexAlphaToPercent,
-  hsvaToHex,
   normalizeHexColor,
   sanitizeHexInput,
   sanitizePercentInput,
@@ -40,7 +39,4 @@ describe('color utils', () => {
     expect(sanitizePercentInput('09')).toBe('9')
   })
 
-  it('converts hsva values back to canonical hex', () => {
-    expect(hsvaToHex({ hue: 0, saturation: 100, value: 100, alpha: 0.5 })).toBe('#FF000080')
-  })
 })

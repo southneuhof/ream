@@ -1,97 +1,70 @@
-import { onScopeDispose, watch, type Ref } from 'vue'
+import { inject, onScopeDispose, watch, type InjectionKey, type Ref } from 'vue'
 
-export type PageReadinessState = 'loading' | 'ready' | 'error'
+type TrackedLoader = { loading: Readonly<Ref<boolean>>; error: Readonly<Ref<unknown>> }
 
-type TrackedLoader = {
-  generation: number
-  loading: Readonly<Ref<boolean>>
-  error: Readonly<Ref<unknown>>
-}
+export function createPageReadiness(element: HTMLElement) {
+  const currentLoaders = new Set<TrackedLoader>()
+  let settled = false
+  let evaluation = 0
 
-function errorText(error: unknown) {
-  if (error instanceof Error) return error.message
-  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') return error.message
-  return undefined
-}
-
-const loaders = new Set<TrackedLoader>()
-let generation = 0
-let navigationSettled = false
-let evaluation = 0
-
-function writeState(state: PageReadinessState, error?: unknown) {
-  if (typeof document === 'undefined') return
-  document.documentElement.dataset.pageState = state
-  const message = errorText(error)
-  if (message) document.documentElement.dataset.pageError = message
-  else if (state !== 'error') delete document.documentElement.dataset.pageError
-}
-
-function afterPaint(callback: () => void) {
-  if (typeof window === 'undefined') {
-    setTimeout(callback, 0)
-    return
+  function publish(state: 'loading' | 'ready' | 'error', error?: unknown) {
+    element.dataset.pageState = state
+    const message = error && typeof error === 'object' && 'message' in error ? error.message : undefined
+    if (typeof message === 'string' && message) element.dataset.pageError = message
+    else delete element.dataset.pageError
   }
-  window.requestAnimationFrame(() => window.requestAnimationFrame(callback))
-}
 
-function scheduleEvaluation() {
-  const currentEvaluation = ++evaluation
-  const currentGeneration = generation
-  queueMicrotask(() => {
-    if (currentEvaluation !== evaluation || !navigationSettled) return
+  function evaluate(ready = false) {
+    const current = [...currentLoaders]
+    const error = current.find(loader => loader.error.value)?.error.value
+    const loading = current.some(loader => loader.loading.value)
+    if (!error && !loading && !ready) return false
+    publish(error ? 'error' : loading ? 'loading' : 'ready', error)
+    return true
+  }
 
-    const currentLoaders = [...loaders].filter((loader) => loader.generation === currentGeneration)
-    const loaderError = currentLoaders.find((loader) => loader.error.value)?.error.value
-    if (loaderError) {
-      writeState('error', loaderError)
-      return
-    }
-    if (currentLoaders.some((loader) => loader.loading.value)) {
-      writeState('loading')
-      return
-    }
-
-    afterPaint(() => {
-      if (currentEvaluation !== evaluation || currentGeneration !== generation || !navigationSettled) return
-      const latestLoaders = [...loaders].filter((loader) => loader.generation === currentGeneration)
-      const latestLoaderError = latestLoaders.find((loader) => loader.error.value)?.error.value
-      if (latestLoaderError) writeState('error', latestLoaderError)
-      else if (latestLoaders.some((loader) => loader.loading.value)) writeState('loading')
-      else writeState('ready')
+  function schedule() {
+    const ticket = ++evaluation
+    const current = () => settled && ticket === evaluation
+    queueMicrotask(() => {
+      if (!current() || evaluate()) return
+      const finish = () => current() && evaluate(true)
+      const view = element.ownerDocument.defaultView
+      if (view?.requestAnimationFrame) view.requestAnimationFrame(() => view.requestAnimationFrame(finish))
+      else setTimeout(finish, 0)
     })
-  })
+  }
+
+  return {
+    begin() {
+      currentLoaders.clear()
+      settled = false
+      evaluation++
+      publish('loading')
+    },
+    settle() {
+      settled = true
+      schedule()
+    },
+    fail(error?: unknown) {
+      evaluation++
+      settled = true
+      publish('error', error)
+    },
+    track(loading: TrackedLoader['loading'], error: TrackedLoader['error']) {
+      const loader = { loading, error }
+      currentLoaders.add(loader)
+      watch([loading, error], ([pending, failure]) => {
+        if (pending || failure) currentLoaders.add(loader)
+        schedule()
+      }, { immediate: true, flush: 'sync' })
+      onScopeDispose(() => {
+        currentLoaders.delete(loader)
+        schedule()
+      })
+    },
+  }
 }
 
-export function beginPageReadiness() {
-  generation += 1
-  navigationSettled = false
-  evaluation += 1
-  writeState('loading')
-}
-
-export function markPageNavigationSettled() {
-  navigationSettled = true
-  scheduleEvaluation()
-}
-
-export function setPageReadinessError(error?: unknown) {
-  evaluation += 1
-  navigationSettled = true
-  writeState('error', error)
-}
-
-export function registerPageLoader(
-  loading: Readonly<Ref<boolean>>,
-  error: Readonly<Ref<unknown>>,
-) {
-  const trackedLoader = { generation, loading, error }
-  loaders.add(trackedLoader)
-  const stop = watch([loading, error], scheduleEvaluation, { immediate: true })
-
-  onScopeDispose(() => {
-    stop()
-    loaders.delete(trackedLoader)
-    scheduleEvaluation()
-  })
-}
+export const pageReadinessKey: InjectionKey<ReturnType<typeof createPageReadiness>> = Symbol()
+export const usePageReadiness = () => inject(pageReadinessKey, undefined)

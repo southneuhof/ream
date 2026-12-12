@@ -1,7 +1,7 @@
 {
   "name": "@southneuhof/loom",
   "private": false,
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
   "description": "Vue application framework components and patterns for South Neuhof information systems.",
   "repository": {
@@ -10,53 +10,72 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./services": "./src/services/index.ts",
-    "./adapters/*": "./src/adapters/*",
     "./assets": "./src/assets/index.ts",
-    "./components/*": "./src/components/*",
-    "./renderers/*": "./src/renderers/*",
-    "./utilities/*": "./src/utilities/*",
-    "./styles/*": "./src/styles/*",
-    "./router/*": "./src/router/*",
-    "./file-manager": "./src/file-manager/index.ts"
+    "./file-manager": "./src/file-manager/index.ts",
+    "./renderers": "./src/renderers/index.ts",
+    "./inputs/rich-text": "./src/inputs/rich-text.ts",
+    "./inputs/location": "./src/inputs/location.ts",
+    "./inputs/calendar-period": "./src/inputs/calendar-period.ts",
+    "./inputs/media": "./src/inputs/media.ts"
   },
   "peerDependencies": {
+    "@tinymce/tinymce-vue": "^6.0.1",
+    "@vuepic/vue-datepicker": "^11.0.3",
+    "leaflet": "^1.9.4",
+    "tinymce": "^7.2.1",
     "vue": "^3.5.39",
-    "vue-router": "^5.1.0"
+    "vue-router": "^5.1.0",
+    "vue3-google-map": "^0.15.0"
+  },
+  "peerDependenciesMeta": {
+    "@tinymce/tinymce-vue": {
+      "optional": true
+    },
+    "@vuepic/vue-datepicker": {
+      "optional": true
+    },
+    "leaflet": {
+      "optional": true
+    },
+    "tinymce": {
+      "optional": true
+    },
+    "vue3-google-map": {
+      "optional": true
+    }
   },
   "dependencies": {
+    "@southneuhof/loom-m3-core": "0.1.1",
+    "@southneuhof/loom-m3-vue": "0.1.1",
     "@southneuhof/utilities": "workspace:^",
     "@tanstack/vue-query": "5.101.4",
     "@tanstack/vue-table": "8.21.3",
-    "@tinymce/tinymce-vue": "^6.0.1",
-    "@vuepic/vue-datepicker": "^11.0.3",
     "@vueuse/core": "^12.5.0",
     "date-fns": "^4.1.0",
-    "leaflet": "^1.9.4",
-    "reka-ui": "^2.9.8",
-    "tailwind-merge": "^1.13.1",
-    "tinymce": "^7.2.1",
-    "uuid": "^11.0.2",
-    "vaul-vue": "^0.3.0",
+    "tailwind-merge": "^3.7.1",
     "vue-sonner": "^2.0.1",
-    "vue-tippy": "^6.7.1",
-    "vue-to-print": "^1.2.1",
-    "vue3-google-map": "^0.15.0",
     "vuedraggable": "^4.1.0",
     "zod": "^4.5.0",
     "@southneuhof/spool": "workspace:^"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tinymce/tinymce-vue": "^6.0.1",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^24.0.0",
     "@vitejs/plugin-vue": "^6.0.7",
     "@vitest/browser-playwright": "4.1.10",
+    "@vuepic/vue-datepicker": "^11.0.3",
     "jsdom": "^20.0.3",
+    "leaflet": "^1.9.4",
     "playwright": "^1.62.0",
+    "tailwindcss": "^4.3.5",
+    "tinymce": "^7.2.1",
     "typescript": "6.0.2",
     "vitest": "^4.1.10",
     "vue": "^3.5.39",
     "vue-router": "^5.1.0",
+    "vue3-google-map": "^0.15.0",
     "vue-tsc": "^3.3.11"
   },
   "scripts": {

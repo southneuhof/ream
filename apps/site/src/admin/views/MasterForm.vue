@@ -11,18 +11,13 @@ const { locale, localeError } = useContentLocale()
 
 <template>
   <p v-if="localeError" role="alert">{{ localeError.message }}</p>
-  <template v-else-if="locale">
-    <FormView
-      v-if="id"
-      :key="kind + id + locale.name"
-      v-bind="masters[kind].update({ id, context: { aposLocale: locale.name }, searchParameters: { aposLocale: locale.name } })"
-      :title="'Edit ' + masterData[kind].singular"
-    />
-    <FormView
-      v-else
-      :key="kind + locale.name"
-      v-bind="masters[kind].create({ context: { aposLocale: locale.name } })"
-      :title="'Create ' + masterData[kind].singular"
-    />
-  </template>
+  <FormView
+    v-else-if="locale"
+    :key="JSON.stringify([kind, id, locale.name])"
+    :resource="masters[kind]"
+    :mode="id ? 'edit' : 'create'"
+    :id="id ? { id, locale: locale.name } : undefined"
+    :context="{ aposLocale: locale.name }"
+    :title="(id ? 'Edit ' : 'Create ') + masterData[kind].singular"
+  />
 </template>

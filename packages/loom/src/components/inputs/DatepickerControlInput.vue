@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, type PropType } from 'vue'
-import type { BaseInputControlBindings } from '../../contracts/formControlBindings'
+import type { BaseInputControlBindings } from '../../forms/contracts'
 
 const props = defineProps({
   controlBindings: { type: Object as PropType<BaseInputControlBindings>, required: true },

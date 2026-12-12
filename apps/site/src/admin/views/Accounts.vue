@@ -4,5 +4,5 @@ import { accounts } from '../resources'
 </script>
 
 <template>
-  <ListView v-bind="accounts.list()" title="Accounts" :export="false" />
+  <ListView :resource="accounts" title="Accounts" :export="false" />
 </template>

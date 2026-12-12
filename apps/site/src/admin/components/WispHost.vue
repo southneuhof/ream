@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Button } from '@southneuhof/loom-m3-vue'
 import { WispChat, useWispChat } from '@southneuhof/wisp-vue-ui'
 import '@southneuhof/wisp-vue-ui/style.css'
 import { api } from '@/framework/apostrophe/actions'
@@ -47,33 +48,33 @@ onBeforeUnmount(disconnect)
         :chat="chat"
         :messages="{ openChat: 'Wisp' }"
         :theme="{
-          fontFamily: 'Geist Sans, system-ui, sans-serif',
-          accent: 'rgb(var(--md-sys-color-primary))',
-          primaryForeground: 'rgb(var(--md-sys-color-on-primary))',
-          background: 'rgb(var(--md-sys-color-surface))',
-          foreground: 'rgb(var(--md-sys-color-on-surface))',
-          muted: 'rgb(var(--md-sys-color-on-surface-variant))',
-          border: 'rgb(var(--md-sys-color-outline-variant))',
-          danger: 'rgb(var(--md-sys-color-error))',
-          menuBackground: 'rgb(var(--md-sys-color-surface-container))',
-          menuHover: 'rgb(var(--md-sys-color-surface-container-high))',
+          fontFamily: 'var(--md-ref-typeface-plain)',
+          accent: 'var(--md-sys-color-primary)',
+          primaryForeground: 'var(--md-sys-color-on-primary)',
+          background: 'var(--md-sys-color-surface)',
+          foreground: 'var(--md-sys-color-on-surface)',
+          muted: 'var(--md-sys-color-on-surface-variant)',
+          border: 'var(--md-sys-color-outline-variant)',
+          danger: 'var(--md-sys-color-error)',
+          menuBackground: 'var(--md-sys-color-surface-container)',
+          menuHover: 'var(--md-sys-color-surface-container-high)',
         }"
       />
     </div>
-    <button
+    <Button
       v-if="connection === 'failed' || (connection === 'ready' && chat.state.value.status !== 'authenticated')"
-      class="wisp-reconnect fixed bottom-5 left-1/2 z-30 -translate-x-1/2 rounded-full bg-primary px-3 py-2 text-xs font-semibold text-on-primary shadow-lg focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+      class="wisp-reconnect fixed bottom-5 left-1/2 z-30 -translate-x-1/2 shadow-lg"
       type="button"
       @click="connect"
     >
       {{ connection === 'failed' ? 'Retry Wisp' : 'Connect to Wisp' }}
-    </button>
+    </Button>
   </div>
 </template>
 
 <style scoped>
 :deep(.wisp-ui > button)::before {
-  content: '\f36b' / ''; /* Remix Icon sparkling-2-line */
+  content: '\f36b' / '';
   font: normal 14px/1 remixicon;
 }
 

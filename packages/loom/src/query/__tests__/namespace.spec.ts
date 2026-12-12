@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ref } from 'vue'
 import { coerceQueryValues, useNamespacedQuery } from '../namespace'
-import type { QueryLocationAdapter, QueryValues } from '../../contracts'
+import type { QueryLocationAdapter, QueryValues } from '../contracts'
 import { flush, withApp } from './harness'
 
-/** Stands in for the application's router-backed adapter, dotted keys included. */
 function createUrlAdapter(initial: Record<string, string> = {}) {
   const url = new Map(Object.entries(initial))
   const listeners = new Set<{ namespace: string; onChange: (values: QueryValues) => void }>()
@@ -47,7 +45,6 @@ function createUrlAdapter(initial: Record<string, string> = {}) {
     adapter,
     entries: () => Object.fromEntries(url),
     writes: () => history.length - 1,
-    /** Simulates browser back/forward and unrelated external navigation. */
     restore: (entry: Record<string, string>) => {
       url.clear()
       for (const [key, value] of Object.entries(entry)) url.set(key, value)
@@ -60,16 +57,16 @@ function createUrlAdapter(initial: Record<string, string> = {}) {
 describe('namespaced query ownership', () => {
   it('works with no explicit binding and derives values from defaults', () => {
     const location = createUrlAdapter()
-    const { result, app } = withApp(() => useNamespacedQuery({ namespace: 'roles', defaults: { page: 1, limit: 10 } }), {
+    const { result, app } = withApp(() => useNamespacedQuery({ namespace: 'roles', defaults: { page: 1, pageSize: 10 } }), {
       adapters: { query: location.adapter },
     })
 
-    expect(result.values.value).toEqual({ page: 1, limit: 10 })
+    expect(result.values.value).toEqual({ page: 1, pageSize: 10 })
 
     result.update({ page: 2 })
 
     expect(result.values.value.page).toBe(2)
-    expect(location.entries()).toEqual({ 'roles.page': '2', 'roles.limit': '10' })
+    expect(location.entries()).toEqual({ 'roles.page': '2', 'roles.pageSize': '10' })
     app.unmount()
   })
 
@@ -87,23 +84,6 @@ describe('namespaced query ownership', () => {
 
     expect(location.entries()).toEqual({ 'incident-actions.page': '2' })
     expect(result.victims.values.value.page).toBe(1)
-    app.unmount()
-  })
-
-  it('separates duplicate instances of one resource through an explicit namespace', () => {
-    const location = createUrlAdapter()
-    const { result, app } = withApp(
-      () => ({
-        assignees: useNamespacedQuery({ namespace: 'users', defaults: { page: 1 } }),
-        archived: useNamespacedQuery({ namespace: 'archived', defaults: { page: 1 } }),
-      }),
-      { adapters: { query: location.adapter } },
-    )
-
-    result.archived.update({ page: 5 })
-
-    expect(result.assignees.values.value.page).toBe(1)
-    expect(location.entries()['archived.page']).toBe('5')
     app.unmount()
   })
 
@@ -157,21 +137,6 @@ describe('namespaced query ownership', () => {
     await flush()
 
     expect(location.writes()).toBe(writes)
-    app.unmount()
-  })
-
-  it('bypasses the URL for local query state', () => {
-    const location = createUrlAdapter()
-    const local = ref<QueryValues>({ page: 7 })
-    const { result, app } = withApp(
-      () => useNamespacedQuery({ namespace: 'roles', defaults: { page: 1 }, local }),
-      { adapters: { query: location.adapter } },
-    )
-
-    result.update({ page: 8 })
-
-    expect(local.value.page).toBe(8)
-    expect(location.entries()).toEqual({})
     app.unmount()
   })
 

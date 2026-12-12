@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
+import { Icon } from '@southneuhof/loom'
 import type { NavigationIcon } from '../../manifest/contract'
 
 defineProps<{ title: string; icon: NavigationIcon }>()

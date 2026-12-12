@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import type { Master, MasterKind } from '@carta/contracts'
 import { ListView } from '@southneuhof/loom'
-import Button from '@southneuhof/loom/components/base/Button.vue'
-import Switch from '@southneuhof/loom/components/inputs/Switch.vue'
-import { useTablePreferences } from '@southneuhof/loom/components/core/useTablePreferences'
 import { computed } from 'vue'
+import TreeColumns, { useTreeColumns } from '../components/TreeColumns.vue'
 import EditorLink from '../components/EditorLink.vue'
 import { useContentLocale } from '../framework/content-locale'
 import { masterData } from '../master-data'
@@ -15,23 +13,11 @@ import MasterTree from './MasterTree.vue'
 const props = defineProps<{ kind: MasterKind }>()
 const { defaultLocale, locales, localeError, localeQuery } = useContentLocale()
 
-const list = computed(() => masters[props.kind].list({ context: {} }))
-const table = computed(() => masterTable(props.kind))
-const columnKeys = computed(() => Object.keys(table.value.columns))
-const columns = useTablePreferences(computed(() => 'masters-' + props.kind), columnKeys, 96)
-const visibleColumns = computed(() => ['title', ...columns.visibleKeys.value.filter(key => key !== 'title')])
-
-function setColumnVisible(key: string, visible: boolean) {
-  const keys = columns.visibleKeys.value.filter(current => current !== key)
-  columns.setVisible(visible ? [...keys, key] : keys)
-}
+const namespace = computed(() => 'masters-' + props.kind)
+const { visibleColumns, resetKey, hidden } = useTreeColumns(() => namespace.value, () => Object.keys(masterTable(props.kind).columns))
 
 function language(name: string) {
   return locales.value.find(locale => locale.name === name)?.label ?? name
-}
-
-function versionIdentity(record: Master) {
-  return { id: record.id, locale: record.locale }
 }
 
 function destination(kind: MasterKind, record: Master) {
@@ -44,20 +30,14 @@ function destination(kind: MasterKind, record: Master) {
   <ListView
     v-else-if="defaultLocale"
     :key="kind"
-    v-bind="list"
+    :resource="masters[kind]"
+    :namespace="namespace"
     :title="masterData[kind].title"
-    :create-route="{ name: kind + '-new' }"
     :update-route="record => destination(kind, record)"
-    :record-identity="versionIdentity"
     :export="false"
   >
-    <!-- @vue-expect-error Loom renders column-dialog but omits it from ListView's slot types. -->
-    <template #column-dialog>
-      <label v-for="key in columnKeys.filter(key => key !== 'title')" :key="key" class="flex items-center justify-between gap-4">
-        <span>{{ table.labels?.[key] ?? key }}</span>
-        <Switch :aria-label="table.labels?.[key] ?? key" :model-value="visibleColumns.includes(key)" @update:model-value="setColumnVisible(key, $event)" />
-      </label>
-      <Button type="button" variant="text" @click="columns.resetColumns()">Reset columns</Button>
+    <template #column-dialog="{ columns, reset }">
+      <TreeColumns v-model="hidden" :columns="columns" @reset="reset(); resetKey++" />
     </template>
     <template #collection="collection">
       <MasterTree
@@ -65,8 +45,8 @@ function destination(kind: MasterKind, record: Master) {
         :collection="collection"
         :language="language"
         :visible-columns="visibleColumns"
-        :column-sizing="columns.sizes.value"
-        @update:column-sizing="columns.setSizes"
+        :key="resetKey"
+        :namespace="namespace"
       >
         <template #row-actions="{ record }">
           <component :is="collection.rowActions" :record="record" />

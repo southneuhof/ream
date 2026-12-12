@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h } from 'vue'
+import { useResourceRuntime } from '../resourceRuntime'
 import { FrameworkPlugin } from '../plugin'
 import { defaultDataAdapter, resolveFrameworkAdapters, useFrameworkAdapters } from '../projectAdapters'
-import { frameworkQueryClientKey } from '../../query/client'
+import { useFrameworkQueryClient } from '../../query/client'
 
-function mountWith(options: Parameters<typeof FrameworkPlugin.install>[1]) {
+function mountWith(options?: Parameters<typeof FrameworkPlugin.install>[1]) {
   let adapters: ReturnType<typeof useFrameworkAdapters> | undefined
   const app = createApp(
     defineComponent({
@@ -42,36 +43,6 @@ describe('default data adapter', () => {
       postWrite: true,
     })
   })
-
-  it('preserves confirmed write results, refresh callbacks, and issues', () => {
-    const result = undefined
-    const refresh = async () => {}
-    const issues = [{ path: ['name'], message: 'Required.' }]
-    const normalized = defaultDataAdapter.normalizeError({
-      message: 'The write was saved, but the read failed.',
-      code: 'RESOURCE_POST_WRITE_INVALIDATION_FAILED',
-      operation: 'delete',
-      retryable: false,
-      postWrite: true,
-      writeOutcome: 'confirmed',
-      result,
-      refresh,
-      issues,
-    })
-
-    expect(normalized).toEqual({
-      message: 'The write was saved, but the read failed.',
-      code: 'RESOURCE_POST_WRITE_INVALIDATION_FAILED',
-      operation: 'delete',
-      retryable: false,
-      postWrite: true,
-      writeOutcome: 'confirmed',
-      result: undefined,
-      refresh,
-      issues,
-    })
-    expect(Object.hasOwn(normalized, 'result')).toBe(true)
-  })
 })
 
 describe('adapter resolution', () => {
@@ -79,8 +50,7 @@ describe('adapter resolution', () => {
     const resolved = resolveFrameworkAdapters()
 
     expect(resolved.data.normalizeError(new Error('boom')).message).toBe('boom')
-    expect(resolved.queryDefaults.staleTime).toBe(30_000)
-    expect(typeof resolved.query.read).toBe('function')
+    expect(resolved.query.read('users')).toEqual({})
   })
 
   it('merges partial error adapters over the defaults', () => {
@@ -92,46 +62,49 @@ describe('adapter resolution', () => {
 
 describe('plugin installation', () => {
   it('isolates adapters between apps', () => {
-    const first = mountWith({ adapters: { queryDefaults: { staleTime: 1 } } })
-    const second = mountWith({ adapters: { queryDefaults: { staleTime: 2 } } })
+    const first = mountWith({ adapters: { access: { allows: () => true } } })
+    const second = mountWith({ adapters: { access: { allows: () => false } } })
+    const check = { operation: 'update', permission: 'update-records' }
 
-    expect(first.adapters.queryDefaults.staleTime).toBe(1)
-    expect(second.adapters.queryDefaults.staleTime).toBe(2)
+    expect(first.app.runWithContext(useResourceRuntime).adapters.access.allows(check)).toBe(true)
+    expect(second.app.runWithContext(useResourceRuntime).adapters.access.allows(check)).toBe(false)
+    expect(useResourceRuntime).toThrow('FrameworkPlugin is not installed')
     first.app.unmount()
     second.app.unmount()
   })
 
   it('creates one isolated query client per app', () => {
-    const first = mountWith({})
-    const second = mountWith({})
+    const first = mountWith()
+    const second = mountWith()
 
-    const firstClient = first.app._context.provides[frameworkQueryClientKey as symbol]
-    const secondClient = second.app._context.provides[frameworkQueryClientKey as symbol]
+    const firstClient = first.app.runWithContext(useFrameworkQueryClient)
+    const secondClient = second.app.runWithContext(useFrameworkQueryClient)
 
-    expect(firstClient).toBeDefined()
-    expect(firstClient).not.toBe(secondClient)
+    firstClient.setQueryData(['users'], [{ id: 1 }])
+    expect(secondClient.getQueryData(['users'])).toBeUndefined()
     first.app.unmount()
     second.app.unmount()
   })
 
   it('accepts an injected query client', () => {
-    const { app } = mountWith({})
-    const client = app._context.provides[frameworkQueryClientKey as symbol]
+    const { app } = mountWith()
+    const client = app.runWithContext(useFrameworkQueryClient)
     app.unmount()
 
-    const reused = mountWith({ queryClient: client as never })
-    expect(reused.app._context.provides[frameworkQueryClientKey as symbol]).toBe(client)
+    const reused = mountWith({ queryClient: client })
+    expect(reused.app.runWithContext(useFrameworkQueryClient)).toBe(client)
     reused.app.unmount()
   })
 
-  it('applies adapter query defaults to the created client', () => {
+  it('applies adapter cache and retry limits to the created client', async () => {
     const { app } = mountWith({ adapters: { queryDefaults: { staleTime: 1234, retry: 3 } } })
-    const client = app._context.provides[frameworkQueryClientKey as symbol] as {
-      getDefaultOptions: () => { queries?: { staleTime?: number; retry?: number } }
-    }
+    const client = app.runWithContext(useFrameworkQueryClient)
+    const error = { status: 500 }
+    const load = vi.fn(async () => { throw error })
 
     expect(client.getDefaultOptions().queries?.staleTime).toBe(1234)
-    expect(client.getDefaultOptions().queries?.retry).toBe(3)
+    await expect(client.fetchQuery({ queryKey: ['failed-read'], queryFn: load, retryDelay: 0 })).rejects.toBe(error)
+    expect(load).toHaveBeenCalledTimes(4)
     app.unmount()
   })
 })

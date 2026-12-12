@@ -1,5 +1,20 @@
 # @southneuhof/loom
 
+## 3.0.0 (Unreleased)
+
+- Curate the root exports and keep contracts with their feature owners. Use
+  `@southneuhof/loom/renderers` for custom renderer types.
+- Import rich text, location, calendar-period, and media inputs from their
+  `./inputs/*` subpaths. TinyMCE, its Vue adapter, Vue Datepicker, Leaflet, and
+  Vue Google Maps are optional peer dependencies. Declare the peers for the
+  input subpaths your app uses.
+- Create the app runtime with `createResourceRuntime`. Build route access from
+  the app's definitions with `createResourceRouteAccess`.
+- Use TanStack Table models for table rows, headers, cells, visibility, and
+  resizing. Define totals and tree subtotals with keyed `footerRows` and
+  `subtreeFooterRows`. Use `TableInput` inline mode for rows that the parent form
+  validates.
+
 ## 2.0.1
 
 ### Patch Changes

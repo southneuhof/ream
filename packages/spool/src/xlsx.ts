@@ -1,6 +1,8 @@
 import ExcelJS from 'exceljs'
+import { exportCellText, exportSheetName, type ExportCell, type ExportDocument } from './document'
 import { prepareDocument, type ExportStyles, type PageOrientation } from './print'
-import { parseXlsxValue, type WorkbookCell, type WorkbookDocument, type WorkbookImage, type WorkbookSheet } from './workbook'
+import { discoverSheets, worksheetName } from './sheets'
+import { checkXlsxValue, parseXlsxValue, type WorkbookCell, type WorkbookDocument, type WorkbookImage, type WorkbookSheet } from './workbook'
 
 function positive(value: string | null, fallback: number): number {
   if (value === null) return fallback
@@ -46,8 +48,8 @@ function cellStyle(cell: HTMLTableCellElement): NonNullable<WorkbookCell['style'
     ...(fontColor ? { color: fontColor } : {}), ...(background ? { background } : {}),
   }
 }
-async function imageData(image: HTMLImageElement): Promise<Pick<WorkbookImage, 'data' | 'extension'>> {
-  const response = await fetch(image.currentSrc || image.src)
+async function imageData(image: HTMLImageElement, signal?: AbortSignal): Promise<Pick<WorkbookImage, 'data' | 'extension'>> {
+  const response = await fetch(image.currentSrc || image.src, { signal: signal ?? null })
   if (!response.ok) throw new Error(`Unable to load export image: ${image.src}`)
   const blob = await response.blob()
   const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpeg' : blob.type === 'image/gif' ? 'gif' : undefined
@@ -58,18 +60,13 @@ async function imageData(image: HTMLImageElement): Promise<Pick<WorkbookImage, '
   return { data: `data:${blob.type};base64,${btoa(binary)}`, extension }
 }
 
-export async function extractWorkbook(target: HTMLElement): Promise<WorkbookDocument> {
+export async function extractWorkbook(target: HTMLElement, signal?: AbortSignal): Promise<WorkbookDocument> {
+  signal?.throwIfAborted()
   const document: WorkbookDocument = { sheets: [], diagnostics: [] }
-  const wrappers = [...target.querySelectorAll<HTMLElement>('[data-xlsx-sheet]')].filter(element => !element.parentElement?.closest('[data-xlsx-sheet]') || element.parentElement?.closest('[data-xlsx-sheet]') === target)
-  if (target.hasAttribute('data-xlsx-sheet')) wrappers.unshift(target)
-  const roots = wrappers.length ? wrappers : [target]
-  const names = new Set<string>()
-  for (const [index, root] of roots.entries()) {
-    const name = root.getAttribute('data-xlsx-sheet') || `Sheet${index + 1}`
-    if (name.length > 31 || /[\\/*?:\[\]]/.test(name) || names.has(name.toLowerCase())) throw new Error(`Invalid or duplicate worksheet name: ${name}`)
-    names.add(name.toLowerCase())
+  for (const { element: root, name } of discoverSheets(target)) {
+    signal?.throwIfAborted()
     const sheet: WorkbookSheet = { name, cells: [], columns: [], rows: [], images: [], tables: [], frozenRows: positive(root.getAttribute('data-xlsx-frozen-rows'), 0), frozenColumns: positive(root.getAttribute('data-xlsx-frozen-columns'), 0) }
-    const tables = root.matches('table') ? [root] : [...root.querySelectorAll('table')].filter(table => (!table.parentElement?.closest('table') || !root.contains(table.parentElement.closest('table'))) && (wrappers.length === 0 || table.closest('[data-xlsx-sheet]') === root))
+    const tables = root.matches('table') ? [root] : root.querySelectorAll('table')
     let rowOffset = 0
     if (root.querySelector('table table')) throw new Error(`Nested HTML tables are not supported in worksheet ${name}. Use separate tables.`)
     for (const table of tables) {
@@ -80,6 +77,7 @@ export async function extractWorkbook(target: HTMLElement): Promise<WorkbookDocu
       const columnElements = [...table.querySelectorAll('col')]
       const measuredCells: { element: HTMLTableCellElement; row: number; column: number; rowSpan: number; columnSpan: number }[] = []
       for (const [localRow, row] of [...table.rows].entries()) {
+        signal?.throwIfAborted()
         const rowNumber = startRow + localRow + 1
         let column = 1
         let imageHeight = 0
@@ -114,7 +112,7 @@ export async function extractWorkbook(target: HTMLElement): Promise<WorkbookDocu
           for (const image of element.querySelectorAll('img')) {
             const geometry = image.getBoundingClientRect()
             imageHeight = Math.max(imageHeight, geometry.height || image.height || image.naturalHeight)
-            sheet.images.push({ ...await imageData(image), row: rowNumber, column, width: geometry.width || image.width || image.naturalWidth, height: geometry.height || image.height || image.naturalHeight })
+            sheet.images.push({ ...await imageData(image, signal), row: rowNumber, column, width: geometry.width || image.width || image.naturalWidth, height: geometry.height || image.height || image.naturalHeight })
           }
           column += columnSpan
         }
@@ -155,22 +153,63 @@ export async function extractWorkbook(target: HTMLElement): Promise<WorkbookDocu
     sheet.rows = Array.from({ length: sheet.rows.length }, (_, index) => sheet.rows[index] ?? { height: 15 })
     document.sheets.push(sheet)
   }
+  signal?.throwIfAborted()
   return document
 }
 
-export interface WriteXlsxOptions { orientation?: PageOrientation }
-export async function writeXlsx(document: WorkbookDocument, options: WriteXlsxOptions = {}): Promise<Uint8Array> {
+function workbookFromExport(document: ExportDocument, baseURI?: string): WorkbookDocument {
+  const sheet: WorkbookSheet = {
+    name: exportSheetName(document),
+    cells: [], columns: [], rows: [], images: [], tables: [], frozenRows: 0, frozenColumns: 0,
+  }
+  function addCell(row: number, column: number, cell: ExportCell, bold = false) {
+    const text = exportCellText(cell)
+    const { align, hyperlink, numberFormat } = cell
+    const horizontal = align === 'start' ? 'left' : align === 'end' ? 'right' : align
+    sheet.cells.push({
+      row, column, value: cell.value === undefined ? cell.text ?? null : cell.value,
+      ...(numberFormat ? { numberFormat } : {}),
+      ...(hyperlink ? { hyperlink: baseURI ? new URL(hyperlink, baseURI).href : hyperlink, hyperlinkText: text } : {}),
+      ...(bold || horizontal ? { style: { bold, ...(horizontal ? { horizontal } : {}) } } : {}),
+    })
+    const width = Math.max(sheet.columns[column - 1]?.width ?? 8, Math.min(60, text.length + 2))
+    sheet.columns[column - 1] = { width }
+  }
+  if (document.kind === 'table') {
+    for (const [column, { label }] of document.columns.entries()) addCell(1, column + 1, { value: label }, true)
+    for (const [row, { cells }] of document.rows.entries()) {
+      for (const [column, { id }] of document.columns.entries()) {
+        const cell = Object.hasOwn(cells, id) ? cells[id] : undefined
+        if (cell) addCell(row + 2, column + 1, cell)
+      }
+    }
+  } else {
+    for (const [row, field] of document.fields.entries()) {
+      addCell(row + 1, 1, { value: field.label }, true)
+      addCell(row + 1, 2, field)
+    }
+  }
+  if (!sheet.cells.length) throw new Error(`Worksheet ${sheet.name} contains no table cells.`)
+  return { sheets: [sheet], diagnostics: [] }
+}
+
+export interface WriteXlsxOptions { orientation?: PageOrientation; signal?: AbortSignal }
+export async function writeXlsx(document: WorkbookDocument | ExportDocument, options: WriteXlsxOptions = {}): Promise<Uint8Array> {
+  const { orientation, signal } = options
+  signal?.throwIfAborted()
+  const { sheets } = 'kind' in document ? workbookFromExport(document) : document
   const workbook = new ExcelJS.Workbook()
   workbook.calcProperties.fullCalcOnLoad = true
-  for (const model of document.sheets) {
-    const sheet = workbook.addWorksheet(model.name)
-    if (options.orientation) sheet.pageSetup.orientation = options.orientation
+  for (const model of sheets) {
+    const sheet = workbook.addWorksheet(worksheetName(model.name))
+    if (orientation) sheet.pageSetup.orientation = orientation
     if (model.frozenRows || model.frozenColumns) sheet.views = [{ state: 'frozen', xSplit: model.frozenColumns, ySplit: model.frozenRows }]
     for (const [index, column] of model.columns.entries()) { sheet.getColumn(index + 1).width = column.width; if (column.numberFormat) sheet.getColumn(index + 1).numFmt = column.numberFormat }
     for (const [index, row] of model.rows.entries()) sheet.getRow(index + 1).height = row.height
     for (const cell of model.cells) {
+      checkXlsxValue(cell.value)
       const output = sheet.getCell(cell.row, cell.column)
-      output.value = cell.hyperlink ? { text: String(cell.value ?? ''), hyperlink: cell.hyperlink } : cell.value
+      output.value = cell.hyperlink ? { text: cell.hyperlinkText ?? exportCellText(cell), hyperlink: cell.hyperlink } : cell.value
       if (cell.numberFormat) output.numFmt = cell.numberFormat
       if (cell.style) {
         const style = cell.style
@@ -199,19 +238,34 @@ export async function writeXlsx(document: WorkbookDocument, options: WriteXlsxOp
       sheet.addImage(id, { tl: { col: image.column - 1, row: image.row - 1 }, ext: { width: image.width, height: image.height }, editAs: 'oneCell' })
     }
   }
-  return new Uint8Array(await workbook.xlsx.writeBuffer())
+  signal?.throwIfAborted()
+  const bytes = await workbook.xlsx.writeBuffer()
+  signal?.throwIfAborted()
+  return new Uint8Array(bytes)
 }
 export interface DownloadXlsxOptions extends WriteXlsxOptions { filename?: string; styles?: ExportStyles }
-export async function downloadXlsx(target: HTMLElement, options: DownloadXlsxOptions = {}): Promise<void> {
-  const prepared = await prepareDocument({ target, layoutWidth: 1024, ...(options.styles ? { styles: options.styles } : {}) })
-  try {
-    const bytes = await writeXlsx(await extractWorkbook(prepared.target), options)
-    const blob = new Blob([Uint8Array.from(bytes).buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-    const url = URL.createObjectURL(blob)
-    const anchor = target.ownerDocument.createElement('a')
-    anchor.href = url
-    anchor.download = options.filename ?? 'export.xlsx'
-    anchor.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  } finally { prepared.dispose() }
+export async function downloadXlsx(target: HTMLElement | ExportDocument | WorkbookDocument, options: DownloadXlsxOptions = {}): Promise<void> {
+  const { signal, styles } = options
+  signal?.throwIfAborted()
+  const owner = 'nodeType' in target ? target.ownerDocument : document
+  let workbook: WorkbookDocument
+  if ('nodeType' in target) {
+    const prepared = await prepareDocument({ target, layoutWidth: 1024, ...(styles ? { styles } : {}), ...(signal ? { signal } : {}) })
+    try {
+      workbook = await extractWorkbook(prepared.target, signal)
+    } finally {
+      prepared.dispose()
+    }
+  } else {
+    workbook = 'kind' in target ? workbookFromExport(target, owner.baseURI) : target
+  }
+  const bytes = await writeXlsx(workbook, options)
+  signal?.throwIfAborted()
+  const blob = new Blob([Uint8Array.from(bytes).buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  const url = URL.createObjectURL(blob)
+  const anchor = owner.createElement('a')
+  anchor.href = url
+  anchor.download = options.filename ?? 'export.xlsx'
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

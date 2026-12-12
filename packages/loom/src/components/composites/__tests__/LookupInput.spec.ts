@@ -3,26 +3,13 @@ import { createApp, defineComponent, h, nextTick, ref, type App, type PropType }
 import { z } from 'zod/v4'
 import LookupInput from '../form-inputs/LookupInput.vue'
 import { defineTable } from '../../../tables/defineTable'
+import type { Source } from '../../../resources/source'
 import type { CollectionLoadContext, CollectionMeta, CollectionResult, Load, RecordIdentity, RecordLoadContext } from '../../../contracts'
 import { deferred } from '../../core/__tests__/harness'
 import { FrameworkPlugin } from '../../../adapters/plugin'
 import { createFrameworkQueryClient } from '../../../query/client'
 import { defineResource } from '../../../resources/defineResource'
-
-vi.mock('../../base/Dialog.vue', async () => {
-  const { defineComponent, h } = await import('vue')
-  return {
-    default: defineComponent({
-      setup(_, { slots }) {
-        const setOpen = () => {}
-        return () => h('div', [
-          h('div', { class: 'dialog-trigger' }, slots.trigger?.({ setOpen })),
-          h('div', { class: 'dialog-content' }, slots.content?.({ setOpen })),
-        ])
-      },
-    }),
-  }
-})
+import { useResource } from '../../../resources/useResource'
 
 vi.mock('../../core/Table.vue', async () => {
   const { defineComponent, h } = await import('vue')
@@ -37,31 +24,12 @@ vi.mock('../../core/Table.vue', async () => {
       setup(props, { emit }) {
         return () => h('div', {
           class: props.pagination === false ? 'lookup-preview' : 'lookup-options',
-          'data-total': props.meta?.total,
         }, props.data.map((record) =>
           h('button', {
             class: 'lookup-row',
             onClick: () => emit('row-click', record),
           }, record.name),
         ))
-      },
-    }),
-  }
-})
-
-vi.mock('../../base/Button.vue', async () => {
-  const { defineComponent, h } = await import('vue')
-  return {
-    default: defineComponent({
-      inheritAttrs: false,
-      props: { disabled: Boolean },
-      emits: ['click'],
-      setup(props, { attrs, emit, slots }) {
-        return () => h('button', {
-          ...attrs,
-          disabled: props.disabled,
-          onClick: (event: MouseEvent) => emit('click', event),
-        }, slots.default?.())
       },
     }),
   }
@@ -87,10 +55,12 @@ function mountLookup(mountOptions: {
   namespace?: string
   queryClient?: ReturnType<typeof createFrameworkQueryClient>
   loadDetail?: Load<RecordLoadContext & { id: RecordIdentity }, Option>
+  source?: Source<CollectionLoadContext, CollectionResult<Option>>
   load?: Load<CollectionLoadContext, CollectionResult<Option>>
   searchParameters?: Record<string, unknown>
   placeholder?: string
   multi?: boolean
+  closed?: boolean
 }) {
   const model = ref(mountOptions.model)
   const searchParameters = ref(mountOptions.searchParameters ?? {})
@@ -99,7 +69,7 @@ function mountLookup(mountOptions: {
   const app = createApp(defineComponent({
     setup: () => () => h(LookupInput, {
       table,
-      ...(mountOptions.load ? { load: mountOptions.load } : { data: options }),
+      ...(mountOptions.source ? { source: mountOptions.source } : mountOptions.load ? { load: mountOptions.load } : { data: options }),
       searchParameters: searchParameters.value,
       namespace: mountOptions.namespace,
       pick: 'id',
@@ -112,15 +82,21 @@ function mountLookup(mountOptions: {
     }),
   }))
   app.use(FrameworkPlugin, { queryClient: mountOptions.queryClient ?? createFrameworkQueryClient({ retry: 0, staleTime: Infinity }) })
+  app.config.idPrefix = `lookup-${apps.length}`
   app.mount(host)
   apps.push(app)
+  const trigger = host.querySelector<HTMLButtonElement>('[data-slot="lookup-trigger"]')
+  if (!mountOptions.closed) trigger?.click()
+  const content = () => document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
   return {
-    host,
+    host, app,
+    open: () => trigger?.click(),
     model,
     setSearchParameters: (value: Record<string, unknown>) => { searchParameters.value = value },
-    display: () => host.querySelector('.dialog-trigger p')?.textContent,
-    row: (index: number) => host.querySelectorAll<HTMLButtonElement>('.lookup-row')[index]!,
-    save: () => [...host.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Simpan'))!,
+    display: () => trigger?.textContent?.trim(),
+    content,
+    row: (index: number) => content()?.querySelectorAll<HTMLButtonElement>('.lookup-row')[index]!,
+    save: () => [...(content()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((button) => button.textContent?.includes('Save'))!,
   }
 }
 
@@ -137,28 +113,26 @@ afterEach(() => {
 })
 
 describe('LookupInput selection labels', () => {
-  it('shares resource reads, isolates namespaces and actions, and refreshes through the resource owner', async () => {
+  it('shares resource reads, isolates scopes and actions, and refreshes through the resource owner', async () => {
     let name = 'Before'
     const load = vi.fn(async () => ({ data: [{ id: 'one', name }] }))
     const otherLoad = vi.fn(async () => ({ data: [{ id: 'other', name: 'Other action' }] }))
-    const definition = {
-      key: 'lookup-sharing',
-      actions: { dataset: load, other: otherLoad },
-    }
-    const resource = defineResource(definition)
+    const resource = defineResource({ key: 'lookup-sharing', identity: (record: Option) => record.id })
+    const dataset = { key: resource.key, operation: 'dataset', load }
+    const otherAction = { key: resource.key, operation: 'other', load: otherLoad }
     const queryClient = createFrameworkQueryClient({ retry: 0, staleTime: Infinity })
-    const first = mountLookup({ model: null, load: resource.actions.dataset, queryClient })
-    const second = mountLookup({ model: null, load: resource.actions.dataset, queryClient })
+    const first = mountLookup({ model: null, source: dataset, queryClient })
+    const second = mountLookup({ model: null, source: dataset, queryClient })
     const isolated = mountLookup({
       model: null,
-      load: resource.actions.dataset,
-      namespace: 'isolated',
+      source: dataset,
+      searchParameters: { tenant: 'isolated' },
       queryClient,
     })
     const other = mountLookup({
       model: null,
-      load: resource.actions.other,
-      namespace: 'isolated',
+      source: otherAction,
+      searchParameters: { tenant: 'isolated' },
       queryClient,
     })
 
@@ -172,8 +146,7 @@ describe('LookupInput selection labels', () => {
     expect(otherLoad).toHaveBeenCalledOnce()
 
     name = 'After'
-    definition.key = 'changed-owner'
-    await resource.invalidate()
+    await first.app.runWithContext(() => useResource(resource)).invalidate()
     await vi.waitFor(() => {
       expect(first.row(0).textContent).toBe('After')
       expect(second.row(0).textContent).toBe('After')
@@ -182,18 +155,20 @@ describe('LookupInput selection labels', () => {
     expect(load).toHaveBeenCalledTimes(4)
   })
 
-  it('loads options from its explicit source with the active query and search parameters', async () => {
+  it('loads options once when opened and hydrates the selected label while closed', async () => {
     const load = vi.fn(async () => ({ data: options, meta: { total: 2, page: 1, pageSize: 5 } }))
-    const view = mountLookup({ model: null, load, searchParameters: { parentId: 'parent' } })
-    await flush()
+    const view = mountLookup({ model: 'one', load, loadDetail: async () => options[0]!, searchParameters: { parentId: 'parent' }, closed: true })
+    await vi.waitFor(() => expect(view.display()).toBe('Option one'))
+    expect(load).not.toHaveBeenCalled()
 
+    view.open()
+    await vi.waitFor(() => expect(view.row(0)?.textContent).toBe('Option one'))
+    expect(load).toHaveBeenCalledOnce()
     expect(load).toHaveBeenCalledWith({
-      query: { page: 1, limit: 5 },
+      query: { page: 1, pageSize: 5 },
       searchParameters: { parentId: 'parent' },
       signal: expect.any(AbortSignal),
     })
-    expect(view.display()).toBe('Pilih')
-    expect(view.host.querySelector('.lookup-options')?.getAttribute('data-total')).toBe('2')
   })
 
   it('cancels stale option loads when contextual search parameters change', async () => {
@@ -201,7 +176,7 @@ describe('LookupInput selection labels', () => {
     let firstSignal: AbortSignal | undefined
     const first = new Promise<CollectionResult<Option>>((resolve) => { resolveFirst = resolve })
     const load = vi.fn(({ searchParameters, signal }: CollectionLoadContext) => {
-      if (searchParameters.parentId === 'first') {
+      if (searchParameters?.parentId === 'first') {
         firstSignal = signal
         return first
       }
@@ -216,7 +191,7 @@ describe('LookupInput selection labels', () => {
     await flush()
 
     expect(firstSignal?.aborted).toBe(true)
-    expect(view.host.querySelector('.lookup-options .lookup-row')?.textContent).toBe('Option two')
+    expect(view.content()?.querySelector('.lookup-options .lookup-row')?.textContent).toBe('Option two')
   })
 
   it('emits selected multi records without scalar conversion', async () => {
@@ -225,6 +200,7 @@ describe('LookupInput selection labels', () => {
       multi: true,
     })
 
+    await flush()
     view.row(0).click()
     view.save().click()
     await flush()
@@ -258,6 +234,7 @@ describe('LookupInput selection labels', () => {
     const loadDetail = vi.fn(async () => options[0])
     const view = mountLookup({ model: null, loadDetail })
 
+    await flush()
     view.row(0).click()
     view.save().click()
     await flush()
@@ -331,26 +308,12 @@ describe('LookupInput selection labels', () => {
     expect(view.display()).toBe('Option two')
   })
 
-  it('keeps a staged choice when the current committed value hydrates late', async () => {
-    const detail = deferred<Option>()
-    const view = mountLookup({ model: 'one', loadDetail: () => detail.promise })
-    await flush()
-
-    view.row(1).click()
-    detail.resolve(options[0]!)
-    await flush()
-    view.save().click()
-    await flush()
-
-    expect(view.model.value).toBe('two')
-    expect(view.display()).toBe('Option two')
-  })
-
   it('keeps a cleared staged choice when hydration resolves', async () => {
     const detail = deferred<Option>()
     const view = mountLookup({ model: 'one', loadDetail: () => detail.promise })
     await flush()
 
+    await flush()
     view.row(0).click()
     detail.resolve(options[0]!)
     await flush()
@@ -358,27 +321,7 @@ describe('LookupInput selection labels', () => {
     await flush()
 
     expect(view.model.value).toBeNull()
-    expect(view.display()).toBe('Pilih')
+    expect(view.display()).toBe('Select')
   })
 
-  it('replaces staged and pending detail work when the parent selects another ID', async () => {
-    const first = deferred<Option>()
-    const second = deferred<Option>()
-    const loadDetail = vi.fn(({ id }: { id: string | number }) => id === 'one' ? first.promise : second.promise)
-    const view = mountLookup({ model: 'one', loadDetail })
-    await flush()
-
-    view.row(1).click()
-    view.model.value = 'two'
-    await flush()
-    first.resolve(options[0]!)
-    second.resolve(options[1]!)
-    await flush()
-    view.save().click()
-    await flush()
-
-    expect(loadDetail).toHaveBeenCalledTimes(2)
-    expect(view.model.value).toBe('two')
-    expect(view.display()).toBe('Option two')
-  })
 })

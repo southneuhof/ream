@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue'
 import { z } from 'zod/v4'
-import '@vuepic/vue-datepicker/dist/main.css'
+import { page, userEvent } from 'vitest/browser'
 import { FrameworkPlugin } from '../../../adapters/plugin'
-import { createFrameworkQueryClient } from '../../../query'
+import { createFrameworkQueryClient } from '../../../query/client'
 import { defineForm } from '../../../forms/defineForm'
 import Form from '../../core/Form.vue'
 
@@ -53,31 +53,18 @@ describe('TimeInput form confirmation', () => {
     host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
     await vi.waitFor(() => expect(host.textContent).toContain('Choose a time.'))
 
-    const input = host.querySelector<HTMLInputElement>('input[id$="-field-time"]')!
-    input.closest('.dp__main')?.querySelector<HTMLElement>('.dp__input_icon')?.click()
-    await frame()
-
-    const select = document.querySelector<HTMLButtonElement>('.dp__action_select')
-    expect(select).not.toBeNull()
+    const trigger = page.getByRole('button', {name: 'Choose time'})
+    await trigger.click()
+    const dialog = page.getByRole('dialog', {name: 'Select time'})
     const updateCount = updates.length
 
-    const chooseOverlayValue = async (control: 'hours' | 'minutes', value: string) => {
-      document.querySelector<HTMLButtonElement>(`[data-test-id="${control}-toggle-overlay-btn-0"]`)!.click()
-      await frame()
-      const option = [...document.querySelectorAll<HTMLElement>('.dp__overlay[role="dialog"] [role="gridcell"]')]
-        .find((cell) => cell.textContent?.trim() === value || cell.textContent?.trim() === String(Number(value)))
-      expect(option).not.toBeUndefined()
-      option!.click()
-      await frame()
-    }
-
-    await chooseOverlayValue('hours', '09')
-    await chooseOverlayValue('minutes', '30')
-    await frame()
+    await dialog.getByRole('button', {name: /keyboard/i}).click()
+    await userEvent.fill(dialog.getByRole('textbox', {name: /hour/i}), '09')
+    await userEvent.fill(dialog.getByRole('textbox', {name: /minute/i}), '30')
     expect(model.value.time).toBe('')
     expect(updates).toHaveLength(updateCount)
 
-    select!.click()
+    await dialog.getByRole('button', {name: 'OK', exact: true}).click()
     await frame()
 
     const confirmed = updates.at(-1)?.time

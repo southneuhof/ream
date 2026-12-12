@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, defineComponent, h, type App } from 'vue'
 import { FrameworkPlugin } from '../../../adapters/plugin'
-import { createFrameworkQueryClient } from '../../../query'
+import { createFrameworkQueryClient } from '../../../query/client'
 import { testAssetAdapter } from '../../inputs/__tests__/harness'
 import FileComponent from '../FileComponent.vue'
 

@@ -3,8 +3,8 @@ import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { useLoader } from '../loader'
 import { collectionKey, recordKey } from '../keys'
+import { createPageReadiness } from '../readiness'
 import { createFrameworkQueryClient, invalidateResourceData } from '../client'
-import { withWriteRefreshFeedbackSuppressed } from '../feedback'
 import { recordCacheKey } from '../../components/core/useCoreData'
 import type { CollectionLoadContext, CollectionResult, RecordLoadContext } from '../../contracts'
 import { deferred, flush, withApp } from './harness'
@@ -19,6 +19,40 @@ interface Role extends Record<string, unknown> {
 const context = { query: {}, searchParameters: {} }
 
 describe('internal loader', () => {
+  it('tracks a reused loader during a new navigation even when it has cached data', async () => {
+    const page = document.createElement('main')
+    const readiness = createPageReadiness(page)
+    const pending = deferred<CollectionResult<Role>>()
+    const load = vi.fn<() => Promise<CollectionResult<Role>>>()
+      .mockResolvedValueOnce({ data: [{ id: 1, name: 'Admin' }] })
+      .mockImplementationOnce(() => pending.promise)
+    readiness.begin()
+    const { result, app } = withApp(() => useLoader<CollectionLoadContext, CollectionResult<Role>>({
+      key: collectionKey({ resource: 'readiness' }),
+      context,
+      load,
+    }), { readiness, queryClient: createFrameworkQueryClient({ retry: 0 }) })
+    try {
+      readiness.settle()
+      await vi.waitFor(() => expect(page.dataset.pageState).toBe('ready'))
+
+      readiness.begin()
+      readiness.settle()
+      const refresh = result.refresh().catch((error: unknown) => error)
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      })
+      expect(page.dataset.pageState).toBe('loading')
+
+      pending.reject(new Error('Could not load roles.'))
+      expect(await refresh).toMatchObject({ message: 'Could not load roles.' })
+      await vi.waitFor(() => expect(page.dataset.pageState).toBe('error'))
+      expect(page.dataset.pageError).toBe('Could not load roles.')
+    } finally {
+      app.unmount()
+    }
+  })
+
   it('accepts synchronous, offline values through the same contract', async () => {
     const { result, app } = withApp(() =>
       useLoader<CollectionLoadContext, CollectionResult<Role>>({
@@ -494,9 +528,7 @@ describe('internal loader', () => {
     })
 
     let settled = false
-    const refresh = withWriteRefreshFeedbackSuppressed(queryClient, 'roles', undefined, () =>
-      invalidateResourceData(queryClient, { resource: 'roles' }),
-    ).then(
+    const refresh = invalidateResourceData(queryClient, { resource: 'roles' }, true).then(
       () => ({ status: 'resolved' as const }),
       (error: unknown) => ({ status: 'rejected' as const, error }),
     ).finally(() => { settled = true })
@@ -593,8 +625,8 @@ describe('internal loader', () => {
           load: syllabusLoad,
         }),
         materials: useLoader({
-          key: collectionKey({ resource: materialResource, query: { page: 1, limit: 100 }, searchParameters: { categoryId, syllabusId } }),
-          context: { query: { page: 1, limit: 100 }, searchParameters: { categoryId, syllabusId } },
+          key: collectionKey({ resource: materialResource, query: { page: 1, pageSize: 100 }, searchParameters: { categoryId, syllabusId } }),
+          context: { query: { page: 1, pageSize: 100 }, searchParameters: { categoryId, syllabusId } },
           load: materialLoad,
         }),
         privateActionQuery: useLoader({

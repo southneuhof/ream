@@ -1,15 +1,20 @@
 import { defineConfig } from 'vitest/config'
 import { playwright } from '@vitest/browser-playwright'
+import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
-import { fileURLToPath, URL } from 'node:url'
 
 const pointerStarts = new Map<string, { x: number; y: number; scaleX: number }>()
 
 export default defineConfig({
-  plugins: [vue()],
-  resolve: { alias: { '@southneuhof/loom': fileURLToPath(new URL('./src', import.meta.url)) } },
+  plugins: [vue(), tailwindcss()],
+  optimizeDeps: {
+    entries: ['src/**/*.browser.spec.ts'],
+    include: ['vue', 'tailwind-merge'],
+  },
   test: {
-    include: ['src/components/core/__tests__/Form.browser.spec.ts', 'src/components/composites/__tests__/TableInput.browser.spec.ts', 'src/components/core/__tests__/Table.browser.spec.ts', 'src/components/core/__tests__/TreeTable.browser.spec.ts', 'src/components/views/__tests__/ListView.browser.spec.ts', 'src/components/base/__tests__/primitives.browser.spec.ts', 'src/components/inputs/__tests__/FileInput.browser.spec.ts', 'src/components/inputs/__tests__/SelectInput.browser.spec.ts', 'src/components/composites/__tests__/LookupInput.browser.spec.ts', 'src/components/inputs/__tests__/DateInput.browser.spec.ts', 'src/components/inputs/__tests__/TimeInput.browser.spec.ts', 'src/components/inputs/__tests__/RichTextInput.browser.spec.ts', 'src/components/composites/__tests__/DialogForm.browser.spec.ts'],
+    include: ['src/**/*.browser.spec.ts'],
+    isolate: false,
+    fileParallelism: false,
     browser: {
       enabled: true,
       headless: true,

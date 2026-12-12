@@ -115,13 +115,13 @@ async function open({ role, permissions, viewport }) {
 const panel = (page, name) => page.getByRole('region', { name, exact: true })
 const heading = (page, name) => page.getByRole('heading', { name, level: 1 })
 const navigationQuery = page => new URL(page.url()).searchParams
-const filter = (page, name) => page.getByLabel(name, { exact: true })
+const filter = (page, name) => page.getByRole('textbox', { name, exact: true })
 const card = (page, label) => page.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).first()
 const breakdown = (page, name) => page.getByRole('tab', { name, exact: true })
 const filterArea = page => panel(page, 'Report filters')
 async function chooseOption(page, area, current, next) {
-  await area.getByText(current, { exact: true }).click()
-  await page.getByRole('dialog').getByText(next, { exact: true }).click()
+  await area.getByRole('combobox').filter({ hasText: current }).or(area.getByPlaceholder(current)).click()
+  await page.getByRole('option', { name: next, exact: true }).click()
 }
 const moreFilters = page => page.getByRole('group', { name: 'More filters', exact: true })
 async function openMoreFilters(page) {
@@ -144,7 +144,7 @@ try {
   const sidebar = page.getByRole('navigation', { name: 'Main navigation' })
   const dashboard = sidebar.locator('section').first()
   await dashboard.getByRole('button', { name: 'Dashboard', exact: true }).waitFor()
-  await sidebar.getByRole('link', { name: 'Pages', exact: true }).locator('.ri-file-list-3-line').waitFor()
+  await sidebar.getByRole('link', { name: 'Pages', exact: true }).locator('.ri-file-copy-2-line').waitFor()
   assert.equal(await dashboard.getByRole('link', { name: 'Search Performance' }).getAttribute('href'), '/admin/dashboard/search')
   assert.equal(await dashboard.getByRole('link', { name: 'Acquisition & Conversions' }).getAttribute('href'), '/admin/dashboard/acquisition')
   const rowActions = page.getByRole('row').filter({ has: shortcut }).locator('[aria-label]')
@@ -184,11 +184,11 @@ try {
   assert.equal((await moreButton.innerText()).trim(), '')
   const dateRange = filter(page, 'Date range')
   assert.equal(await dateRange.inputValue(), '19 Nov 2026 - 20 Nov 2026')
-  const calendar = page.locator('.dp__menu')
+  const calendar = page.getByRole('application')
   await dateRange.click()
   assert.equal(await calendar.getByRole('button', { name: 'Open time picker' }).count(), 0)
   assert.equal(await calendar.getByRole('button', { name: 'Select', exact: true }).count(), 0)
-  await calendar.locator('[data-test-id="dp-2026-11-18"]').click()
+  await calendar.getByText('18', { exact: true }).click()
   assert.equal(navigationQuery(page).has('startDate'), false)
   const requestedRange = page.waitForResponse(response => {
     const url = new URL(response.url())
@@ -196,9 +196,10 @@ try {
       && url.searchParams.get('startDate') === '2026-11-18'
       && url.searchParams.get('endDate') === '2026-11-20'
   })
-  await calendar.locator('[data-test-id="dp-2026-11-20"]').click()
+  await calendar.getByText('20', { exact: true }).click()
   assert.equal((await requestedRange).status(), 200)
   await calendar.waitFor({ state: 'hidden' })
+  await dateRange.blur()
   assert.equal(await dateRange.inputValue(), '18 Nov 2026 - 20 Nov 2026')
   await openMoreFilters(page)
   await chooseOption(page, moreFilters(page), 'All languages', 'English')

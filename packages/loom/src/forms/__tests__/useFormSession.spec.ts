@@ -6,6 +6,9 @@ import Form from '../../components/core/Form.vue'
 import Table from '../../components/core/Table.vue'
 import Detail from '../../components/core/Detail.vue'
 import { deferred, flush, mountCore } from '../../components/core/__tests__/harness'
+import DetailView from '../../components/views/DetailView.vue'
+import ListView from '../../components/views/ListView.vue'
+import { useResource } from '../../resources/useResource'
 import { defineResource } from '../../resources/defineResource'
 import { useFrameworkQueryClient } from '../../query/client'
 
@@ -81,10 +84,19 @@ describe('useFormSession loading and identity', () => {
   })
 
   it('recomputes derived fields from the current draft before submission', async () => {
-    const submitResult = vi.fn(async (value: { name: string; slug: string }) => value)
+    const submitResult = vi.fn(async (value: { name: string; slug: string; url: string }) => value)
     const view = mount(Form, {
-      schema: z.object({ name: z.string(), slug: z.string() }),
+      schema: z.object({ name: z.string(), slug: z.string(), url: z.string() }),
       fields: {
+        url: {
+          renderer: 'text',
+          behavior: {
+            derived: ({ draft }: { draft: { slug?: string; name?: string } }) => {
+              if (draft.slug !== draft.name?.trim().toLowerCase()) throw new Error('The URL read a stale slug.')
+              return `/users/${draft.slug}`
+            },
+          },
+        },
         name: { renderer: 'text' },
         slug: { renderer: 'text', behavior: { derived: ({ draft }: { draft: { name?: string | null } }) => draft.name?.trim().toLowerCase() ?? '' } },
       },
@@ -100,7 +112,23 @@ describe('useFormSession loading and identity', () => {
     await callExposed(view, 'submit')
 
     expect(fieldInput(view, 'slug').value).toBe('grace')
-    expect(submitResult).toHaveBeenCalledWith({ name: ' Grace ', slug: 'grace' }, expect.objectContaining({ context: {} }))
+    expect(submitResult).toHaveBeenCalledWith({ name: ' Grace ', slug: 'grace', url: '/users/grace' }, expect.objectContaining({ context: {} }))
+  })
+
+  it('reports a derived value that cannot settle', () => {
+    const update = vi.fn()
+    expect(() => mount(Form, {
+      schema: z.object({ counter: z.number() }),
+      modelValue: { counter: 0 },
+      fields: {
+        counter: {
+          renderer: 'number',
+          behavior: { derived: ({ value }: { value: number }) => value + 1 },
+        },
+      },
+      'onUpdate:modelValue': update,
+    })).toThrow('Form behavior did not converge')
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('blocks every submit entry after an uncertain post-write failure', async () => {
@@ -168,30 +196,36 @@ describe('useFormSession loading and identity', () => {
     })
     const serverWrite = deferred<RecordRow>()
     const submit = vi.fn((_input: { name: string }) => serverWrite.promise)
-    const resource = defineResource({
+    const definition = defineResource({
       key: 'confirmed-form-recovery',
       identity: (record: RecordRow) => record.id,
       list: {
         permission: null,
-        table: { schema: rowSchema, columns: { name: {} }, load: read },
+        schema: rowSchema,
+        columns: { name: {} },
+        load: read,
       },
       create: {
         permission: null,
-        form: { schema: draftSchema, fields: { name: { renderer: 'text' } }, initialData: { name: 'Grace' }, submit },
+        schema: draftSchema,
+        fields: { name: { renderer: 'text' } },
+        initialData: { name: 'Grace' },
+        submit,
       },
     })
     const toastWarning = vi.spyOn(toast, 'warning').mockImplementation(() => '')
     const submitted: Array<[unknown, unknown?]> = []
     const Host = defineComponent({
       setup(_, { expose }) {
+        const resource = useResource(definition)
         const form = ref<Record<string, unknown> | null>(null)
         expose({ form })
         return () => h('div', [
-          h(Table as Component, resource.list().table),
+          h(ListView as Component, { resource: definition }),
           h(Form, {
-            ...resource.create().form,
+            schema: draftSchema, fields: { name: { renderer: 'text' } }, initialData: { name: 'Grace' }, submit: (output: { name: string }) => resource.save('create', () => submit(output)),
             ref: form,
-            onSubmitted: (result: unknown, refreshError?: unknown) => submitted.push([result, refreshError]),
+            onSubmitted: ({ result, refreshError }: { result: unknown; refreshError?: unknown }) => submitted.push([result, refreshError]),
           }),
         ])
       },
@@ -247,25 +281,29 @@ describe('useFormSession loading and identity', () => {
         ? recoveryRead.promise
         : Promise.reject(new Error('The collection could not be refreshed.'))
     })
-    const resource = defineResource({
+    const definition = defineResource({
       key: 'confirmed-form-cancel',
       identity: (record: RecordRow) => record.id,
-      list: { permission: null, table: { schema: rowSchema, columns: { name: {} }, load: read } },
+      list: { permission: null, schema: rowSchema, columns: { name: {} }, load: read },
       create: {
         permission: null,
-        form: { schema: draftSchema, fields: { name: { renderer: 'text' } }, initialData: { name: 'Grace' }, submit: async (input: { name: string }) => ({ id: '2', ...input }) },
+        schema: draftSchema,
+        fields: { name: { renderer: 'text' } },
+        initialData: { name: 'Grace' },
+        submit: async (input: { name: string }) => ({ id: '2', ...input }),
       },
     })
     const toastWarning = vi.spyOn(toast, 'warning').mockImplementation(() => '')
     let queryClient: ReturnType<typeof useFrameworkQueryClient> | undefined
     const Host = defineComponent({
       setup(_, { expose }) {
+        const resource = useResource(definition)
         const form = ref<Record<string, unknown> | null>(null)
         queryClient = useFrameworkQueryClient()
         expose({ form })
         return () => h('div', [
-          h(Table as Component, resource.list().table),
-          h(Form, { ...resource.create().form, ref: form }),
+          h(ListView as Component, { resource: definition }),
+          h(Form, { schema: draftSchema, fields: { name: { renderer: 'text' } }, initialData: { name: 'Grace' }, submit: (output: { name: string }) => resource.save('create', () => ({ id: '2', ...output })), ref: form }),
         ])
       },
     })
@@ -306,35 +344,39 @@ describe('useFormSession loading and identity', () => {
       return id === 'one' ? oldRecovery.promise : newRecovery.promise
     })
     const writes: Array<{ id: string; name: string }> = []
-    const resource = defineResource({
+    const definition = defineResource({
       key: 'targeted-form-recovery',
       identity: (record: RecordRow) => record.id,
       detail: {
         permission: null,
-        detail: () => ({ schema: rowSchema, fields: { name: {} }, load: detailLoad }),
+        schema: rowSchema,
+        fields: { name: {} },
+        load: detailLoad,
       },
       update: {
         permission: null,
-        form: ({ id }) => ({
-          schema: draftSchema,
-          fields: { name: { renderer: 'text' } },
-          load: async () => ({ name: `Row ${id}` }),
-          submit: async (input: { name: string }) => {
+        load: async ({ id }) => ({ id: String(id), name: `Row ${id}`, status: 'new' }),
+        schema: draftSchema,
+        fields: { name: { renderer: 'text' } },
+        submit: async (input: { name: string }, { id }) => {
             writes.push({ id, ...input })
             return { id, ...input }
           },
-        }),
       },
     })
     const Host = defineComponent({
       setup(_, { expose }) {
+        const resource = useResource(definition)
         const target = ref('one')
         const form = ref<Record<string, unknown> | null>(null)
         expose({ setTarget: (id: string) => { target.value = id }, form })
         return () => h('div', [
-          h(Detail as Component, resource.detail({ id: 'one' }).detail),
-          h(Detail as Component, resource.detail({ id: 'two' }).detail),
-          h(Form, { ...resource.update({ id: target.value }).form, ref: form }),
+          h(DetailView as Component, { resource: definition, id: 'one' }),
+          h(DetailView as Component, { resource: definition, id: 'two' }),
+          h(Form, { schema: draftSchema, fields: { name: { renderer: 'text' } }, initialData: { name: `Row ${target.value}` }, id: target.value, resource: definition.key, submit: (input: { name: string }) => {
+            const id = target.value
+            return resource.save('update', () => { writes.push({ id, ...input }); return { id, ...input } }, id)
+          }, ref: form }),
         ])
       },
     })
@@ -469,7 +511,7 @@ describe('useFormSession loading and identity', () => {
     await callExposed(view, 'submit')
 
     expect(submit).toHaveBeenCalledTimes(2)
-    expect(submitted).toHaveBeenCalledWith('saved')
+    expect(submitted).toHaveBeenCalledWith({ result: 'saved', values: { name: 'Ada' } })
   })
 
   it('ignores a late post-write error from the earlier target', async () => {
@@ -514,7 +556,7 @@ describe('useFormSession loading and identity', () => {
 
     expect(submit).toHaveBeenCalledTimes(2)
     expect(errors).toHaveLength(0)
-    expect(submitted).toHaveBeenCalledWith('saved')
+    expect(submitted).toHaveBeenCalledWith({ result: 'saved', values: { name: 'Ada' } })
     expect(exposedForm(view).postWriteError).toBeUndefined()
   })
 
@@ -567,7 +609,7 @@ describe('useFormSession loading and identity', () => {
     expect(load).toHaveBeenCalledTimes(2)
     first.resolve({ name: 'stale record' })
     await flush()
-    expect(view.text()).toContain('Loading')
+    expect(view.find('[role="progressbar"]')?.getAttribute('aria-label')).toBe('Loading…')
     second.resolve({ name: 'current record' })
     await flush(12)
 

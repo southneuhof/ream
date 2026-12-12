@@ -1,40 +1,23 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { Checkbox as M3Checkbox } from '@southneuhof/loom-m3-vue'
 import BaseInput from './BaseInput.vue'
+import { useFieldAttrs } from './useFieldAttrs'
 import { commonProps } from './commonprops'
 
+defineOptions({ inheritAttrs: false })
+
 const props = defineProps({
-  onToggle: {
-    type: Function,
-    required: false,
-    default: () => {},
-  },
-  onActive: {
-    type: Function,
-    required: false,
-    default: () => {},
-  },
-  onDeactive: {
-    type: Function,
-    required: false,
-    default: () => {},
-  },
-  description: {
-    type: String,
-    required: false,
-    default: '',
-  },
-  checked: {
-    type: Boolean,
-    default: false,
-  },
-  static: {
-    type: Boolean,
-    default: false,
-  },
+  onToggle: { type: Function, default: () => {} },
+  onActive: { type: Function, default: () => {} },
+  onDeactive: { type: Function, default: () => {} },
+  description: { type: String, default: '' },
+  checked: { type: Boolean, default: false },
+  static: { type: Boolean, default: false },
   ...commonProps,
 })
 
+const emit = defineEmits<{ (event: 'validation:touch'): void }>()
 const modelValue = defineModel<boolean | 'Y' | 'N'>()
 if (modelValue.value === 'Y') modelValue.value = true
 else if (modelValue.value === 'N') modelValue.value = false
@@ -49,8 +32,9 @@ if (props.static)
     { immediate: true }
   )
 
-function handleClick() {
-  inputValue.value = !inputValue.value
+function setChecked(value: boolean | 'indeterminate') {
+  if (props.disabled || typeof value !== 'boolean') return
+  inputValue.value = value
   props.onToggle(inputValue.value)
   if (inputValue.value) props.onActive()
   else props.onDeactive()
@@ -61,13 +45,25 @@ watch(
   () => modelValue.value,
   (value) => (inputValue.value = value === true || value === 'Y')
 )
+const { fieldProps, nativeAttrs } = useFieldAttrs(props)
+
 </script>
 
 <template>
-  <BaseInput v-bind="props" :label="''" v-slot="{ controlBindings }">
-    <div @click="handleClick" class="group/checkbox flex cursor-default flex-row items-center gap-2">
-      <input v-bind="controlBindings" type="checkbox" class="h-4 w-4 cursor-pointer rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" :checked="inputValue || checked" @change="handleClick" @click.stop />
-      <div v-if="label || description">{{ label || description }}</div>
+  <BaseInput
+    v-bind="fieldProps()"
+    v-slot="{ controlBindings }"
+    @validation:touch="emit('validation:touch')"
+  >
+    <div class="flex w-fit items-center gap-2" @click.stop>
+      <M3Checkbox
+        v-bind="{ ...nativeAttrs(), ...controlBindings }"
+        :model-value="inputValue || checked"
+        :label="props.label ? undefined : props.description"
+        :error="Boolean(error)"
+        @update:model-value="setChecked"
+      />
+      <span v-if="props.label && props.description" class="text-sm text-on-surface-variant">{{ props.description }}</span>
     </div>
   </BaseInput>
 </template>

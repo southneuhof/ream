@@ -1,22 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { TreeTableContent, type CollectionSlotProps } from '@southneuhof/loom'
-import type { PageTreeRow } from '@carta/contracts'
-import { pageTable } from '../resources'
+import { TableContent, type CollectionSlotProps } from '@southneuhof/loom'
+import { pages, pageTable, type PageRecord } from '../resources'
 
 const props = defineProps<{
-  collection: CollectionSlotProps<PageTreeRow>
+  collection: CollectionSlotProps<PageRecord>
   visibleColumns: readonly string[]
-  columnSizing: Readonly<Record<string, number>>
 }>()
-const emit = defineEmits<{ 'update:columnSizing': [sizes: Record<string, number>] }>()
 
 const byParent = computed(() => {
-  const groups = new Map<string | null, PageTreeRow[]>()
+  const groups = new Map<string | null, PageRecord[]>()
   for (const page of props.collection.records) {
-    const siblings = groups.get(page.parentId)
+    const parent = page.parentId ?? null
+    const siblings = groups.get(parent)
     if (siblings) siblings.push(page)
-    else groups.set(page.parentId, [page])
+    else groups.set(parent, [page])
   }
   return groups
 })
@@ -30,24 +28,22 @@ function setExpanded(keys: readonly string[]) {
 </script>
 
 <template>
-  <TreeTableContent
+  <TableContent
     v-bind="pageTable"
+    :max-column-width="160"
+    :namespace="pages.key"
     :records="byParent.get(null) ?? []"
-    :children="page => byParent.get(page.id) ?? []"
     :loading="collection.loading"
     :empty="collection.empty"
     :query="collection.query"
     :visible-columns="visibleColumns"
-    :column-sizing="columnSizing"
-    :expanded-keys="expanded"
-    row-key="id"
-    tree-column="title"
+    :tree="{ rowKey: 'id', treeColumn: 'title', children: page => byParent.get(page.id) ?? [], expandedKeys: expanded }"
+    :pagination="false"
     @update:expanded-keys="setExpanded"
     @update:query="collection.updateQuery"
-    @update:column-sizing="emit('update:columnSizing', $event)"
   >
     <template #row-actions="{ record }">
       <slot name="row-actions" :record="record" />
     </template>
-  </TreeTableContent>
+  </TableContent>
 </template>

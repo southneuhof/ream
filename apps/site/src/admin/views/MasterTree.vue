@@ -1,84 +1,61 @@
 <script setup lang="ts">
-import type { MasterKind, masterFamily } from '@carta/contracts'
-import { TreeTableContent, type CollectionSlotProps } from '@southneuhof/loom'
-import { computed, ref, watch } from 'vue'
-import type { z } from 'zod'
-import { masterTable } from '../master-resources'
+import type { MasterKind } from '@carta/contracts'
+import { TableContent, type CollectionSlotProps } from '@southneuhof/loom'
+import { computed } from 'vue'
+import { masterTable, type MasterRow } from '../master-resources'
 import MasterTranslationActions from './MasterTranslationActions.vue'
 
-type Family = z.output<typeof masterFamily>
 const props = defineProps<{
   kind: MasterKind
-  collection: CollectionSlotProps<Family>
+  collection: CollectionSlotProps<MasterRow>
   language: (locale: string) => string
   visibleColumns: readonly string[]
-  columnSizing: Readonly<Record<string, number>>
+  namespace: string
 }>()
-const emit = defineEmits<{ 'update:columnSizing': [sizes: Record<string, number>] }>()
-defineSlots<{ 'row-actions': (scope: { record: Family }) => unknown }>()
+defineSlots<{ 'row-actions': (scope: { record: MasterRow }) => unknown }>()
 
-const toggled = ref<string[]>([])
-const searching = computed(() => Boolean(props.collection.query.search))
-watch(() => props.collection.query.search, () => { toggled.value = [] })
-const families = computed(() => new Map(props.collection.records.map(family => [family.id, family])))
-const rowKey = (record: Family) => JSON.stringify([record.id, record.locale])
-const branches = computed(() => props.collection.records
-  .filter(family => family.variants.length || family.missingLocales.length).map(rowKey))
-const expanded = computed(() => branches.value.filter(key => searching.value !== toggled.value.includes(key)))
+type TreeRow = MasterRow & { missingSource?: MasterRow }
+const rowKey = (record: MasterRow) => JSON.stringify([record.id, record.locale])
+const tree = computed(() => ({
+  rowKey, children, treeColumn: 'title',
+  defaultExpandedKeys: props.collection.query.search ? props.collection.records.map(rowKey) : [],
+}))
 
-function setExpanded(keys: string[]) {
-  toggled.value = [
-    ...toggled.value.filter(key => !branches.value.includes(key)),
-    ...branches.value.filter(key => searching.value !== keys.includes(key)),
-  ]
-}
-
-function children(record: Family): Family[] {
+function children(record: MasterRow): TreeRow[] {
   return [
-    ...record.variants.map(variant => ({ ...variant, variants: [], missingLocales: [] })),
-    ...record.missingLocales.map(locale => ({
-      id: record.id, locale, title: props.language(locale), slug: '', urlPath: null,
-      modified: false, published: false, categoryTitles: [], variants: [], missingLocales: [],
+    ...(record.variants ?? []),
+    ...(record.missingLocales ?? []).map(locale => ({
+      missingSource: record, id: record.id, locale, title: props.language(locale), slug: '', urlPath: null,
+      modified: false, published: false, categoryTitles: [],
     })),
   ]
-}
-
-function missingSource(record: Family) {
-  const family = families.value.get(record.id)
-  return family?.missingLocales.includes(record.locale) ? family : undefined
 }
 </script>
 
 <template>
-  <TreeTableContent
+  <TableContent
+    :key="String(collection.query.search)"
     v-bind="masterTable(kind)"
     :records="collection.records"
     :visible-columns="visibleColumns"
-    :column-sizing="columnSizing"
-    :meta="collection.meta"
-    :loading="collection.loading"
-    :empty="collection.empty"
-    :error="collection.error"
-    :refresh="collection.refresh"
+    :namespace="namespace"
+    :loading="false"
+    :empty="false"
+    :pagination="false"
     :query="collection.query"
-    :children="children"
-    :row-key="rowKey"
-    :expanded-keys="expanded"
-    tree-column="title"
+    :tree="tree"
     @update:query="collection.updateQuery"
-    @update:column-sizing="emit('update:columnSizing', $event)"
-    @update:expanded-keys="setExpanded"
   >
     <template #cell:locale="{ record }">{{ language(record.locale) }}</template>
-    <template #cell:published="{ record, value }">{{ missingSource(record) ? 'Missing' : value }}</template>
+    <template #cell:published="{ record, value }">{{ record.missingSource ? 'Missing' : value }}</template>
     <template #row-actions="{ record }">
       <MasterTranslationActions
-        v-if="missingSource(record)"
+        v-if="record.missingSource"
         :kind="kind"
-        :record="missingSource(record)!"
+        :record="record.missingSource"
         :locale="record.locale"
       />
       <slot v-else name="row-actions" :record="record" />
     </template>
-  </TreeTableContent>
+  </TableContent>
 </template>

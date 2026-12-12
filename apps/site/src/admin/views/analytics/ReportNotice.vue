@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import Button from '@southneuhof/loom/components/base/Button.vue'
+import { Button } from '@southneuhof/loom-m3-vue'
 
 defineProps<{ loading: boolean; invalidLink: boolean; failed: boolean }>()
 defineEmits<{ reset: []; retry: [] }>()

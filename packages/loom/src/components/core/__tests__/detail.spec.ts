@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { z } from 'zod'
 import DetailComponent from '../Detail.vue'
+import { defineDetail } from '../../../details/defineDetail'
 import { deferred, flush, mountCore } from './harness'
 
 const recordSchema = z.object({ name: z.string(), rel_section_name: z.string() })
@@ -42,12 +43,11 @@ describe('Detail core', () => {
     expect(view.all('td:not([aria-hidden])').map((node) => node.textContent)).toEqual(['Admin', 'Ruas 1'])
     expect(view.all('dt, dd')).toHaveLength(0)
     view.unmount()
-  })
 
-  it('rejects supplying both data and load', () => {
-    expect(() => mountCore(Detail, { fields, data: record, load: () => record })).toThrow(
-      '[loom][SURFACE_DATA_SOURCE_INVALID] Detail requires exactly one of "data" or "load".',
-    )
+    const multiline = mountCore(Detail, { fields, data: { name: 'Line one\nLine two', rel_section_name: 'Ruas 1' } })
+    await flush()
+    expect(multiline.find('td span.whitespace-pre-line')?.textContent).toBe('Line one\nLine two')
+    multiline.unmount()
   })
 
   it('loads by record identity and exposes reload', async () => {
@@ -94,10 +94,10 @@ describe('Detail core', () => {
   it('renders loading, missing, and error states', async () => {
     const pending = deferred<typeof record | undefined>()
     const loading = mountCore(Detail, { fields, load: () => pending.promise })
-    expect(loading.text()).toContain('Memuat')
+    expect(loading.find('[role="progressbar"]')?.getAttribute('aria-label')).toBe('Loading…')
     pending.resolve(undefined)
     await flush()
-    expect(loading.text()).toContain('tidak ditemukan')
+    expect(loading.text()).toContain('Record not found.')
     loading.unmount()
 
     const failing = mountCore(Detail, {
@@ -139,6 +139,24 @@ describe('Detail core', () => {
     await flush()
 
     expect(view.text()).toContain('Admin')
+    view.unmount()
+  })
+
+  it('renders sections inside one table', async () => {
+    const defined = defineDetail({
+      schema: recordSchema,
+      fields,
+      sections: [
+        { title: 'Identity', fields: ['name'] },
+        { title: 'Assignment', description: 'Operational zone', fields: ['section'] },
+      ],
+    })
+    const view = mountCore(DetailComponent, { ...defined, data: record })
+    await flush()
+
+    expect(view.all('table')).toHaveLength(1)
+    expect(view.all('th[scope="colgroup"]').map((node) => node.textContent)).toEqual(['Identity', 'AssignmentOperational zone'])
+    expect(view.all('th[scope="row"]').map((node) => node.textContent)).toEqual(['Nama', 'Ruas'])
     view.unmount()
   })
 })

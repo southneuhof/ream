@@ -1,13 +1,10 @@
+import "@southneuhof/loom-m3-core/styles/core.css";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, nextTick, ref } from "vue";
-import Button from "../Button.vue";
-import Dialog from "../Dialog.vue";
-import Disclosure from "../Disclosure.vue";
 import ImagePreview from "../ImagePreview.vue";
-import Menu from "../Menu.vue";
-import Popover from "../Popover.vue";
-import ChipFilter from "../../composites/ChipFilter.vue";
-import Tabs from "../../composites/Tabs.vue";
+import ImagePreviewMulti from "../ImagePreviewMulti.vue";
+import ViewTabs from "../../composites/ViewTabs.vue";
 
 const apps: Array<ReturnType<typeof createApp>> = [];
 
@@ -15,23 +12,6 @@ async function settle() {
   await nextTick();
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   await nextTick();
-}
-
-function visible(element: Element | null) {
-  if (!(element instanceof HTMLElement)) return false;
-  let current: HTMLElement | null = element;
-  while (current) {
-    const style = getComputedStyle(current);
-    if (
-      current.hidden ||
-      style.display === "none" ||
-      style.visibility === "hidden" ||
-      style.opacity === "0"
-    )
-      return false;
-    current = current.parentElement;
-  }
-  return true;
 }
 
 function mount(
@@ -53,199 +33,86 @@ afterEach(() => {
 });
 
 describe("shared primitive browser behavior", () => {
-  it("keeps ImagePreview mounted while its close transition runs", async () => {
-    const host = mount(ImagePreview, {
-      imageURL: "/full.png",
-      thumbnailURL: "/thumb.png",
+  it("dismisses ImagePreview and returns focus to its trigger", async () => {
+    mount(ImagePreview, {
+      imageURL: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
     });
 
-    host.querySelector("button")!.click();
-    await settle();
+    const trigger = page.getByRole("button", { name: "Preview image" });
+    const dialog = page.getByRole("dialog");
+    await trigger.click();
+    await expect.element(dialog).toBeVisible();
 
-    const close = document.body.querySelector('[data-testid="image-preview-close"]') as HTMLButtonElement;
-    close.click();
-    await nextTick();
-
-    const dialog = document.body.querySelector('[role="dialog"]');
-    expect(dialog).not.toBeNull();
-    expect(dialog?.getAttribute("data-state")).toBe("closed");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
   });
 
-  it("opens the dialog in the body and closes it from the close control", async () => {
-    const host = mount(
-      Dialog,
-      {},
-      {
-        trigger: () => h("button", { type: "button" }, "Open dialog"),
-        title: () => "Dialog title",
-        description: () => "Dialog description",
-        content: () => h("p", "Dialog content"),
-      },
-    );
-
-    host.querySelector("button")!.click();
-    await settle();
-
-    const dialog = document.body.querySelector('[role="dialog"]');
-    expect(dialog).not.toBeNull();
-    expect(host.contains(dialog)).toBe(false);
-    expect(dialog?.textContent).toContain("Dialog title");
-    expect(dialog?.textContent).toContain("Dialog content");
-    expect(visible(dialog)).toBe(true);
-
-    const close = Array.from(dialog!.querySelectorAll("button")).find(
-      (button) => button.textContent?.includes("Close"),
-    );
-    expect(close).not.toBeUndefined();
-    close!.click();
-    await settle();
-
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it("dismisses ordinary dialogs from outside and Escape", async () => {
-    const host = mount(Dialog, {}, {
-      trigger: () => h("button", { type: "button" }, "Open dialog"),
-      title: () => "Dismissible dialog",
-      content: () => h("p", "Content"),
+  it("opens a custom image preview from its caption and returns focus to the trigger", async () => {
+    mount(ImagePreview, {}, {
+      trigger: () => [h("span", "Thumbnail"), h("span", "Caption")],
     });
-    host.querySelector("button")!.click();
-    await settle();
-    expect(document.body.querySelector('[role="dialog"]')?.getAttribute("data-state")).toBe("open");
-    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-    await settle();
-    expect(document.body.querySelector('[role="dialog"]')?.getAttribute("data-state")).not.toBe("open");
-    host.querySelector("button")!.click();
-    await settle();
-    expect(document.body.querySelector('[role="dialog"]')?.getAttribute("data-state")).toBe("open");
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    await settle();
-    expect(document.body.querySelector('[role="dialog"]')?.getAttribute("data-state")).not.toBe("open");
+
+    const trigger = page.getByRole("button", { name: /Thumbnail\s*Caption/ });
+    await page.getByText("Caption", { exact: true }).click();
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(trigger).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("dialog")).toBeVisible();
   });
 
-  it("opens the popover in the body and closes it from outside", async () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    const outside = document.createElement("button");
-    outside.type = "button";
-    outside.textContent = "Outside";
-    document.body.append(outside);
+  it("opens a multi-image preview from the keyboard and follows open prop changes", async () => {
     const open = ref(false);
-    const app = createApp({
-      render: () =>
-        h(
-          Popover,
-          {
-            modelValue: open.value,
-            "onUpdate:modelValue": (value: boolean) => (open.value = value),
-          },
-          {
-            trigger: () => h("button", { type: "button" }, "Open popover"),
-            content: () => h("p", { role: "status" }, "Popover content"),
-          },
-        ),
+    mount({
+      render: () => h(ImagePreviewMulti, {
+        images: [{ url: "/one.png", alt: "First image" }],
+        isOpen: open.value,
+        disableControls: true,
+      }),
     });
-    app.mount(host);
-    apps.push(app);
 
-    host.querySelector("button")!.click();
-    await settle();
-
-    const content = document.body.querySelector('[role="status"]');
-    expect(content).not.toBeNull();
-    expect(host.contains(content)).toBe(false);
-    expect(visible(content)).toBe(true);
-
-    outside.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-    outside.click();
-    await settle();
-    expect(document.body.querySelector('[role="status"]')).toBeNull();
+    const trigger = page.getByRole("button", { name: "Preview image" });
+    await userEvent.tab();
+    await expect.element(trigger).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+    await page.getByRole("button", { name: "Close image preview" }).click();
+    open.value = true;
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+    open.value = false;
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("opens the menu and runs its action", async () => {
-    const action = vi.fn();
-    const host = mount(
-      Menu,
-      { items: [{ name: "Archive", action }] },
-      { trigger: () => h("button", { type: "button" }, "Open menu") },
-    );
+  it("holds the first image while idle and lets the user move in both directions", async () => {
+    const url = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      mount(ImagePreviewMulti, {
+        images: [{ url, alt: "First image" }, { url: `${url}#second`, alt: "Second image" }],
+        disableControls: true,
+      });
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(page.getByRole("img", { name: "First image" }).element()).toBeVisible();
 
-    host.querySelector("button")!.click();
-    await settle();
-
-    const item = document.body.querySelector('[role="menuitem"]');
-    expect(item?.textContent).toContain("Archive");
-    expect(visible(item)).toBe(true);
-    item!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await settle();
-
-    expect(action).toHaveBeenCalledOnce();
+      await page.getByRole("button", { name: "Preview image" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Next image" }).click();
+      await expect.element(dialog.getByRole("img", { name: "Second image" })).toBeVisible();
+      await dialog.getByRole("button", { name: "Previous image" }).click();
+      await expect.element(dialog.getByRole("img", { name: "First image" })).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("keeps disclosure content mounted while toggling its visibility", async () => {
-    const host = mount(
-      Disclosure,
-      { title: "Advanced", description: "More filters" },
-      { default: () => h("p", { role: "region" }, "Disclosure content") },
-    );
-    await settle();
-    const trigger = host.querySelector("button")!;
-    const content = host.querySelector('[role="region"]');
-
-    expect(content).not.toBeNull();
-    expect(visible(content)).toBe(false);
-
-    trigger.click();
-    await settle();
-    expect(visible(content)).toBe(true);
-
-    trigger.click();
-    await settle();
-    expect(host.contains(content)).toBe(true);
-    expect(visible(content)).toBe(false);
-  });
-
-  it("opens and closes the split-button menu through its slot callback", async () => {
-    const host = mount(
-      Button,
-      { kind: "split", type: "button", menuAriaLabel: "More save options" },
-      {
-        default: () => "Save",
-        menu: ({ open, close }: { open: boolean; close: () => void }) =>
-          h(
-            "button",
-            { type: "button", onClick: close },
-            open ? "Menu open" : "Menu closed",
-          ),
-      },
-    );
-    const trailing = host.querySelectorAll("button")[1];
-
-    expect(trailing.getAttribute("aria-expanded")).toBe("false");
-    trailing.click();
-    await settle();
-
-    expect(trailing.getAttribute("aria-expanded")).toBe("true");
-    const menu = Array.from(document.body.querySelectorAll("button")).find(
-      (button) => button.textContent === "Menu open",
-    );
-    expect(menu).not.toBeUndefined();
-    expect(host.contains(menu!)).toBe(false);
-    expect(visible(menu!)).toBe(true);
-
-    menu!.click();
-    await settle();
-    expect(trailing.getAttribute("aria-expanded")).toBe("false");
-    expect(document.body.contains(menu!)).toBe(false);
-  });
-
-  it("selects a tab through its accessible state and bound model", async () => {
+  it("moves focus and selects the next tab with the keyboard", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     const model = ref("qa");
     const app = createApp({
       render: () =>
-        h(Tabs, {
+        h(ViewTabs, {
           modelValue: model.value,
           "onUpdate:modelValue": (value: string) => (model.value = value),
           items: [{ value: "qa", label: "QA" }, { value: "hsse", label: "HSSE" }],
@@ -256,46 +123,11 @@ describe("shared primitive browser behavior", () => {
     apps.push(app);
     await settle();
 
-    const tabs = host.querySelectorAll('[role="tab"]');
-    expect(tabs).toHaveLength(2);
-    tabs[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    await settle();
-
-    expect(model.value).toBe("hsse");
-    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
-  });
-
-  it("clears optional chips and keeps required chips selected", async () => {
-    const optional = ref<string | null>("one");
-    const required = ref<string | null>("one");
-    const host = document.createElement("div");
-    document.body.append(host);
-    const app = createApp({
-      render: () => h("div", [
-        h(ChipFilter, {
-          modelValue: optional.value,
-          "onUpdate:modelValue": (value: string | null) => (optional.value = value),
-          items: [{ id: "one", label: "One" }],
-          selection: "optional",
-        }),
-        h(ChipFilter, {
-          modelValue: required.value,
-          "onUpdate:modelValue": (value: string | null) => (required.value = value),
-          items: [{ id: "one", label: "One" }],
-          selection: "required",
-        }),
-      ]),
-    });
-    app.mount(host);
-    apps.push(app);
-    await settle();
-
-    const chips = host.querySelectorAll(".cursor-pointer");
-    (chips[0] as HTMLElement).click();
-    (chips[1] as HTMLElement).click();
-    await settle();
-
-    expect(optional.value).toBeNull();
-    expect(required.value).toBe("one");
+    const first = page.getByRole("tab", { name: "QA" });
+    const next = page.getByRole("tab", { name: "HSSE" });
+    await first.click();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(next).toHaveFocus();
+    await expect.element(next).toHaveAttribute("aria-selected", "true");
   });
 });

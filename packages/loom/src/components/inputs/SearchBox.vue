@@ -1,55 +1,60 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, useAttrs, watch } from 'vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
+import { SearchBar } from '@southneuhof/loom-m3-vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 
 defineOptions({ inheritAttrs: false })
 
-const props = defineProps({
-  debounced: {
-    type: Boolean,
-    default: true,
-  },
-  placeholder: {
-    type: String,
-    default: 'Search...',
-  },
+const props = withDefaults(defineProps<{
+  debounced?: boolean
+  placeholder?: string
+  clearable?: boolean
+  ariaLabel?: string
+  'aria-label'?: string
+}>(), {
+  debounced: true,
+  placeholder: 'Search...',
+  clearable: true,
 })
 
 const modelValue = defineModel<string>({ default: '' })
-const attrs = useAttrs()
-
-function wrapperAttrs(): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(attrs).filter(([key]) => key === 'class' || key === 'style'))
-}
-
-function inputAttrs(): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(attrs).filter(([key]) => key !== 'class' && key !== 'style'))
-}
-
-const value = ref<string>(modelValue.value)
+const value = ref(modelValue.value)
 let debounceTimer: ReturnType<typeof setTimeout> | undefined
 
-function debouncedSetValue() {
+function updateValue(next: string) {
+  value.value = next
   clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(() => (modelValue.value = value.value), 300)
+  if (next === modelValue.value) return
+  if (props.debounced) {
+    debounceTimer = setTimeout(() => { modelValue.value = next }, 300)
+  } else {
+    modelValue.value = next
+  }
 }
 
-watch(value, () => {
-  if (value.value === modelValue.value) return
-  if (!props.debounced) modelValue.value = value.value
-  else debouncedSetValue()
-})
-
-watch(modelValue, () => {
+function clear() {
   clearTimeout(debounceTimer)
-  value.value = modelValue.value
+  modelValue.value = ''
+}
+
+watch(modelValue, (next) => {
+  clearTimeout(debounceTimer)
+  value.value = next
 })
 onBeforeUnmount(() => clearTimeout(debounceTimer))
 </script>
 
 <template>
-  <div v-bind="wrapperAttrs()" class="flex flex-row gap-4 rounded-full py-3 pl-4 outline outline-1 outline-outline/[24%] transition-all ease-linear">
-    <Icon class="text-primary" name="search"></Icon>
-    <input v-bind="inputAttrs()" class="w-full bg-transparent focus-visible:outline-none" :placeholder="placeholder" v-model="value" />
-  </div>
+  <SearchBar
+    :model-value="value"
+    :placeholder="placeholder"
+    :clearable="clearable"
+    :ariaLabel="ariaLabel"
+    @update:model-value="updateValue"
+    @clear="clear"
+    v-bind="$attrs"
+  >
+    <template v-if="$slots.leading" #leading><slot name="leading" /></template>
+    <template v-if="$slots.trailing" #trailing><slot name="trailing" /></template>
+    <template v-if="$slots['clear-icon']" #clear-icon><slot name="clear-icon" /></template>
+  </SearchBar>
 </template>

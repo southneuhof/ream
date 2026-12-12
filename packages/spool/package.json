@@ -9,7 +9,8 @@
   },
   "scripts": {
     "type-check": "tsc --noEmit",
-    "build": "node build.mjs",
+    "build": "pnpm run type-check",
+    "test": "vitest run --environment jsdom",
     "prepack": "npm run build"
   },
   "dependencies": {
@@ -20,8 +21,9 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "esbuild": "^0.28.0",
+    "jsdom": "^20.0.3",
     "typescript": "^6.0.2",
+    "vitest": "4.1.10",
     "vue": "^3.5.39"
   },
   "main": "./src/index.ts",

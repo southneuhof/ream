@@ -8,6 +8,7 @@ export interface WorkbookCell {
   columnSpan?: number
   numberFormat?: string
   hyperlink?: string
+  hyperlinkText?: string
   style?: {
     fontName?: string; fontSize?: number; bold?: boolean; italic?: boolean
     color?: string; background?: string
@@ -40,9 +41,14 @@ export interface WorkbookDocument {
   diagnostics: { code: string; message: string; sheet: string; cell?: string }[]
 }
 
-export function serializeXlsxValue(value: XlsxValue): string {
+export function checkXlsxValue(value: XlsxValue): void {
   if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('XLSX numeric values must be finite.')
   if (typeof value === 'object' && value !== null && !(value instanceof Date) && typeof value.result === 'number' && !Number.isFinite(value.result)) throw new Error('XLSX formula results must be finite.')
+  if (value instanceof Date && !Number.isFinite(value.getTime())) throw new Error('XLSX dates must be valid.')
+}
+
+export function serializeXlsxValue(value: XlsxValue): string {
+  checkXlsxValue(value)
   return JSON.stringify(value instanceof Date ? { date: value.toISOString() } : value)
 }
 

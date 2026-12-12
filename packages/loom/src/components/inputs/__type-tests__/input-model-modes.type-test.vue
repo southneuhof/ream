@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { h, ref } from 'vue'
+import { ref } from 'vue'
 import type { AssetValue } from '../../../assets/contracts'
-import type { FileInputPublicProps } from '../fileInput.types'
 import FileInput from '../FileInput.vue'
 import ImageInput from '../ImageInput.vue'
 import TextareaInput from '../TextareaInput.vue'
@@ -15,19 +14,6 @@ const dynamicMulti = ref<boolean>(false)
 const dynamicMode = ref<'asset' | 'file'>('asset')
 const textOrNumber = ref<string | number | undefined>('draft')
 
-const validDefaultAsset = h(FileInput, { modelValue: asset })
-const validExplicitAsset: FileInputPublicProps<'asset'> = { mode: 'asset', modelValue: asset }
-const validLocalFile: FileInputPublicProps<'file'> = { mode: 'file', modelValue: localFile }
-const validLocalFiles: FileInputPublicProps<'file', true> = { mode: 'file', multi: true, modelValue: localFiles }
-const validDynamic: FileInputPublicProps<'asset' | 'file', boolean> = { mode: dynamicMode.value, multi: dynamicMulti.value, modelValue: dynamicModel.value }
-// @ts-expect-error File mode accepts local File values.
-const invalidAssetInFileMode: FileInputPublicProps<'file'> = { mode: 'file', modelValue: asset }
-// @ts-expect-error Asset mode accepts canonical stored values.
-const invalidFileInAssetMode: FileInputPublicProps<'asset'> = { mode: 'asset', modelValue: localFile }
-// @ts-expect-error A multi file model uses an array.
-const invalidMultiCardinality: FileInputPublicProps<'file', true> = { mode: 'file', multi: true, modelValue: localFile }
-// @ts-expect-error Local mode does not accept asset upload settings.
-const invalidLocalUpload: FileInputPublicProps<'file'> = { mode: 'file', modelValue: localFile, destination: 'images' }
 </script>
 
 <template>
@@ -36,6 +22,10 @@ const invalidLocalUpload: FileInputPublicProps<'file'> = { mode: 'file', modelVa
   <TextareaInput :model-value="12" :constraint="['text']" />
   <ImageInput :model-value="assets" mode="asset" :multi="true" />
   <ImageInput :model-value="localFiles" mode="file" :multi="true" />
+  <FileInput :model-value="asset" />
+  <FileInput :model-value="asset" mode="asset" />
+  <FileInput :model-value="localFile" mode="file" />
+  <FileInput :model-value="localFiles" mode="file" :multi="true" />
   <FileInput v-model="dynamicModel" :mode="dynamicMode" :multi="dynamicMulti" />
   <!-- @vue-expect-error File mode requires a local File value. -->
   <FileInput mode="file" :model-value="asset" />

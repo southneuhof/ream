@@ -1,163 +1,83 @@
 <script setup lang="ts">
-import Datepicker from '@vuepic/vue-datepicker'
+import { DatePicker } from '@southneuhof/loom-m3-vue'
+import { computed, type PropType } from 'vue'
 import BaseInput from './BaseInput.vue'
-import DatepickerControlInput from './DatepickerControlInput.vue'
-import DatepickerInputIcon from './DatepickerInputIcon.vue'
-import { useFrameworkUi } from '../../adapters/projectAdapters'
+import { parseLocalDate, serializeLocalDate } from './dateInput.utils'
+import TimeInput from './TimeInput.vue'
+import { useFrameworkUiDefaults } from '../../defaults/uiDefaults'
 import { commonProps } from './commonprops'
-import { ref, watch, type PropType } from 'vue'
-import { isValid, lightFormat, parse } from 'date-fns'
-import { datepickerPopupClass, datepickerPopupConfig, datepickerTeleportProp } from './datepickerPopup'
+import { datepickerTeleportProp } from './datepickerPopup'
 
 const props = defineProps({
   placeholder: String,
-  locale: {
-    type: String,
-    default: 'id-ID',
-  },
-  inline: {
-    type: Boolean,
-    default: false,
-  },
-  withTimePicker: {
-    type: Boolean,
-    default: false,
-  },
-  defaultToCurrent: {
-    type: Boolean,
-    default: false,
-  },
-  minDate: {
-    type: Object as PropType<Date>,
-  },
-  teleport: {
-    ...datepickerTeleportProp,
-  },
+  locale: String,
+  inline: Boolean,
+  withTimePicker: Boolean,
+  defaultToCurrent: Boolean,
+  minDate: Object as PropType<Date>,
+  teleport: datepickerTeleportProp,
   ...commonProps,
 })
 
 const emit = defineEmits<{
-  (event: 'validation:touch'): void
-  (event: 'validation:error', message: string | undefined): void
+  'validation:touch': []
+  'validation:error': [message: string | undefined]
 }>()
 const modelValue = defineModel<string | null | undefined>()
-const internalValue = ref<Date | null>(null)
-const modelUpdated = ref(false)
-const dateFormat = props.withTimePicker ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd'
-
-const parseModelValue = (value: string | null | undefined) => {
-  if (!value) return null
-  const parsedDate = new Date(value)
-  if (Number.isNaN(parsedDate.getTime())) return null
-  return parsedDate
-}
-
+const uiDefaults = useFrameworkUiDefaults()
+const locale = computed(() => props.locale ?? uiDefaults.locale)
 if (props.defaultToCurrent && !modelValue.value) {
-  modelValue.value = lightFormat(new Date(), dateFormat)
+  modelValue.value = serializeLocalDate(new Date(), props.withTimePicker ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd')
 }
 
-watch(
-  () => modelValue.value,
-  (newValue) => {
-    const parsedDate = parseModelValue(newValue)
-    const hasChanged = (parsedDate?.getTime() ?? null) !== (internalValue.value?.getTime() ?? null)
-    if (hasChanged) internalValue.value = parsedDate
-  },
-  { immediate: true }
-)
+const modelDate = computed(() => parseLocalDate(modelValue.value))
+const dateValue = computed(() => serializeLocalDate(modelDate.value))
+const timeValue = computed(() => serializeLocalDate(modelDate.value, 'HH:mm:ss'))
+const minimumDate = computed(() => serializeLocalDate(props.minDate))
+const displayValue = computed(() => modelDate.value?.toLocaleDateString(locale.value, {
+  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+}))
 
-watch(
-  internalValue,
-  (newValue) => {
-    if (!newValue) {
-      if (modelValue.value != null) modelValue.value = null
-      return
-    }
-    const formattedValue = lightFormat(newValue, dateFormat)
-    if (modelValue.value !== formattedValue) modelValue.value = formattedValue
-  },
-  { immediate: props.defaultToCurrent }
-)
-
-function displayFormatter(date: Date) {
-  if (!(date instanceof Date) || !isValid(date)) return ''
-  return date.toLocaleDateString(props.locale, {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: props.withTimePicker ? 'numeric' : undefined,
-    minute: props.withTimePicker ? 'numeric' : undefined,
-    second: props.withTimePicker ? 'numeric' : undefined,
-  })
+function updateDate(date: string | undefined) {
+  modelValue.value = date
+    ? props.withTimePicker ? `${date} ${timeValue.value ?? '00:00:00'}` : date
+    : null
 }
 
-function parseTextInput(value: string): Date | null {
-  const parsedDate = parse(value, dateFormat, new Date())
-  return isValid(parsedDate) && lightFormat(parsedDate, dateFormat) === value ? parsedDate : null
+function updateTime(time: string | undefined) {
+  if (dateValue.value && time) modelValue.value = `${dateValue.value} ${time}`
 }
 
-function handleTextInput(input: string | Event) {
-  const value = typeof input === 'string' ? input : (input.target as HTMLInputElement | null)?.value
-  if (value === undefined) return
-  emit('validation:error', value === '' || parseTextInput(value) ? undefined : 'Enter a valid date.')
-}
-
-function markInvalidDate() {
-  emit('validation:error', 'Enter a valid date.')
-}
-
-function markModelUpdated() {
-  modelUpdated.value = true
-  emit('validation:error', undefined)
-}
-
-function handleBlur() {
-  const wasUpdated = modelUpdated.value
-  modelUpdated.value = false
-  if (!wasUpdated) emit('validation:touch')
-}
 </script>
 
 <template>
   <BaseInput v-bind="props" v-slot="{ controlBindings }">
-    <Datepicker
-      :class="datepickerPopupClass"
-      v-model="internalValue"
-      :disabled="controlBindings.disabled"
-      :required="controlBindings.required"
-      :placeholder="props.placeholder"
-      :minDate="minDate"
-      auto-apply
-      :inline="inline"
-      :format="displayFormatter"
-      :dark="useFrameworkUi().colorPreference().value === 'dark'"
-      :teleport="teleport"
-      :prevent-min-max-navigation="true"
-      :enable-time-picker="withTimePicker"
-      :config="datepickerPopupConfig"
-      :text-input="{ format: parseTextInput }"
-      @focusout.stop
-      @update:model-value="markModelUpdated"
-      @invalid-date="markInvalidDate"
-      @text-input="handleTextInput"
-      @blur="handleBlur"
-    >
-      <template #dp-input="{ value, isMenuOpen, onInput, onBlur, onFocus, onKeypress, onPaste }">
-        <DatepickerControlInput
-          :control-bindings="controlBindings"
-          :value="value"
-          :is-menu-open="isMenuOpen"
-          input-mode="text"
-          :placeholder="props.placeholder"
-          :on-input="onInput"
-          :on-blur="onBlur"
-          :on-focus="onFocus"
-          :on-keypress="onKeypress"
-          :on-paste="onPaste"
-        />
-      </template>
-      <template #input-icon><DatepickerInputIcon /></template>
-    </Datepicker>
+    <div class="grid gap-3" @focusout.stop>
+      <DatePicker
+        v-bind="{ ...controlBindings, ...(label ? { 'aria-label': label } : {}) }"
+        :model-value="dateValue"
+        :mode="inline ? 'inline' : 'docked'"
+        :confirm-docked="false"
+        :locale="locale"
+        :placeholder="placeholder"
+        :min-value="minimumDate"
+        :display-value="displayValue"
+        :error="Boolean(error)"
+        :teleport="teleport"
+        @update:model-value="updateDate"
+        @invalid="emit('validation:error', $event ? 'Enter a valid date.' : undefined)"
+        @blur="emit('validation:touch')"
+      />
+      <TimeInput
+        v-if="withTimePicker && dateValue"
+        :model-value="timeValue"
+        :disabled="controlBindings.disabled"
+        :locale="locale"
+        :teleport="teleport"
+        label="Time"
+        @update:model-value="updateTime"
+        @validation:touch="emit('validation:touch')"
+      />
+    </div>
   </BaseInput>
 </template>

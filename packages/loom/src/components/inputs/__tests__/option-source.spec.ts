@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import { toast } from 'vue-sonner'
 import CheckboxGroupInput from '../CheckboxGroupInput.vue'
 import RadioGroupInput from '../RadioGroupInput.vue'
 import SelectInput from '../SelectInput.vue'
 import type { SelectModelValue } from '../selectInput.types'
-import { defineResource, type CollectionLoadContext, type CollectionResult } from '../../..'
+import { defineResource, useResource, type CollectionLoadContext, type CollectionResult } from '../../..'
 import { mountInput } from './harness'
-import { createFrameworkQueryClient } from '../../../query'
+import { createFrameworkQueryClient } from '../../../query/client'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -25,10 +24,10 @@ describe('explicit option sources', () => {
     await mounted.flush()
     expect(mounted.model.value).toBe(false)
     expect(touch).not.toHaveBeenCalled()
-    mounted.host.querySelectorAll<HTMLElement>('.group\\/radio')[1]?.click()
+    mounted.host.querySelectorAll<HTMLElement>('[role="radio"]')[1]?.click()
     await mounted.flush()
     expect(mounted.model.value).toBe(true)
-    mounted.host.querySelectorAll<HTMLElement>('.group\\/radio')[0]?.click()
+    mounted.host.querySelectorAll<HTMLElement>('[role="radio"]')[0]?.click()
     await mounted.flush()
     expect(mounted.model.value).toBe(false)
     expect(touch).toHaveBeenCalledTimes(2)
@@ -43,24 +42,11 @@ describe('explicit option sources', () => {
       data: [{ id: 1, name: 'A' }],
       meta: { total: 1, totalPage: 1 },
     }))
-    const resource = defineResource({
-      key: 'test-options',
-      identity: (record: Option) => record.id,
-      list: {
-        permission: null,
-        table: {
-          schema: z.object({ id: z.number(), name: z.string() }),
-          columns: { name: {} },
-          load,
-        },
-      },
-    })
-    const list = resource.list()
     const searchParameters = { active: true }
     const mounted = mountInput(CheckboxGroupInput, {
       model: [],
       props: {
-        load: list.table.load,
+        source: { key: 'test-options', operation: 'list', load },
         searchParameters,
       },
     })
@@ -126,19 +112,19 @@ describe('explicit option sources', () => {
     const b = { id: 2, name: 'B' }
     const c = { id: 3, name: 'C' }
     const mounted = mountInput(CheckboxGroupInput, { model: [a, b], props: { data: [a, b, c] } })
-    const inputs = mounted.host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')
+    const inputs = mounted.host.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')
 
-    inputs[2].parentElement!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    inputs[2].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await mounted.flush()
     expect(mounted.model.value).toEqual([a, b, c])
 
-    inputs[0].parentElement!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    inputs[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await mounted.flush()
     expect(mounted.model.value).toEqual([b, c])
 
     mounted.model.value = [a]
     await mounted.flush()
-    inputs[2].parentElement!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    inputs[2].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await mounted.flush()
     expect(mounted.model.value).toEqual([a, c])
     mounted.cleanup()
@@ -150,7 +136,7 @@ describe('explicit option sources', () => {
       model: [existing],
       props: { data: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }], uniqueIDAs: 'choiceId' },
     })
-    mounted.host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[1].parentElement!
+    mounted.host.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')[1]
       .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await mounted.flush()
     expect(mounted.model.value).toEqual([existing, { name: 'B', choiceId: 2 }])
@@ -225,7 +211,7 @@ describe('explicit option sources', () => {
     expect(mounted.model.value).toBeUndefined()
     expect(touch).not.toHaveBeenCalled()
 
-    mounted.host.querySelector<HTMLElement>('.group\\/radio')?.click()
+    mounted.host.querySelector<HTMLElement>('[role="radio"]')?.click()
     await mounted.flush()
     expect(mounted.model.value).toBe('south')
     expect(touch).toHaveBeenCalledOnce()
@@ -271,35 +257,14 @@ describe('explicit option sources', () => {
       data: [{ id: 'standalone', name: 'Standalone' }],
       meta: { total: 1, page: 1, pageSize: 10 },
     }))
-    const roles = defineResource({
-      key: 'roles-option-cache',
-      identity: (record: Option) => record.id,
-      list: {
-        permission: null,
-        table: {
-          schema: z.object({ id: z.string(), name: z.string() }),
-          columns: { name: {} },
-          load: rolesLoad,
-        },
-      },
-    })
-    const teams = defineResource({
-      key: 'teams-option-cache',
-      identity: (record: Option) => record.id,
-      list: {
-        permission: null,
-        table: {
-          schema: z.object({ id: z.string(), name: z.string() }),
-          columns: { name: {} },
-          load: teamsLoad,
-        },
-      },
-    })
+    const roles = defineResource({ key: 'roles-option-cache', identity: (record: Option) => record.id })
+    const rolesSource = { key: roles.key, operation: 'list', load: rolesLoad }
+    const teamsSource = { key: 'teams-option-cache', operation: 'list', load: teamsLoad }
     const queryClient = createFrameworkQueryClient({ retry: 0, staleTime: Infinity })
     const rolesInput = mountInput(SelectInput, {
       model: 'selected',
       props: {
-        load: roles.list().table.load,
+        source: rolesSource,
         searchable: false,
       },
       queryClient,
@@ -307,7 +272,7 @@ describe('explicit option sources', () => {
     const teamsInput = mountInput(SelectInput, {
       model: 'team',
       props: {
-        load: teams.list().table.load,
+        source: teamsSource,
         searchable: false,
       },
       queryClient,
@@ -333,7 +298,7 @@ describe('explicit option sources', () => {
     })
 
     roleOptions = [{ id: 'selected', name: 'Administrator' }]
-    await roles.invalidate()
+    await rolesInput.app.runWithContext(() => useResource(roles)).invalidate()
     await vi.waitFor(() => expect(rolesLoad).toHaveBeenCalledTimes(2))
     await rolesInput.flush()
 
@@ -348,12 +313,12 @@ describe('explicit option sources', () => {
 
     rolesInput.cleanup()
     roleOptions = [{ id: 'selected', name: 'Senior administrator' }]
-    await roles.invalidate({ id: 'selected' })
+    await teamsInput.app.runWithContext(() => useResource(roles)).invalidate('selected')
 
     const remountedRolesInput = mountInput(SelectInput, {
       model: 'selected',
       props: {
-        load: roles.list().table.load,
+        source: rolesSource,
         searchable: false,
       },
       queryClient,

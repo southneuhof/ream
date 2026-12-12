@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
-import Spinner from '@southneuhof/loom/components/base/Spinner.vue'
+import { Loader, useResource } from '@southneuhof/loom'
 import { editorFrameUrl } from '../editor'
 import { masters } from '../master-resources'
 import { pages } from '../resources'
@@ -18,6 +18,8 @@ const props = defineProps<{ article?: { id: string; path: string } }>()
 const emit = defineEmits<{ locale: [name: string] }>()
 const route = useRoute()
 const router = useRouter()
+const pageData = useResource(pages)
+const articleData = useResource(masters.articles)
 const frame = ref<HTMLIFrameElement>()
 const src = computed(() => editorFrameUrl(props.article?.path ?? route.query.path, window.location.origin))
 const state = ref<'loading' | 'ready' | 'error'>('loading')
@@ -72,7 +74,7 @@ async function leave() {
   if (!editor) return true
   try {
     if (await editor.leave()) {
-      void Promise.allSettled([pages.invalidate(), masters.articles.invalidate()])
+      void Promise.allSettled([pageData.invalidate(), articleData.invalidate()])
       return true
     }
   } catch {}
@@ -102,7 +104,7 @@ onBeforeRouteUpdate((to, from) => to.query.path === from.query.path || leave())
       />
       <div v-if="state === 'loading'" role="status" class="absolute inset-0 grid place-items-center bg-surface-container-lowest text-on-surface-variant">
         <div class="flex flex-col items-center gap-3 text-sm font-medium">
-          <Spinner class="w-9" aria-hidden="true" />
+          <Loader />
           <span>Opening Editor…</span>
         </div>
       </div>

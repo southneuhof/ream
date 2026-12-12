@@ -1,39 +1,35 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, type PropType } from 'vue'
-import type { OptionLoad, QueryNamespace } from '../../contracts'
-import { useOptionSource } from './useOptionSource'
+import { computed, ref, watch, type PropType } from 'vue'
+import { createReusableTemplate } from '@vueuse/core'
+import type { OptionReadSource } from './useOptionSource'
+import type { OptionLoad } from '../../contracts/load'
+import type { QueryNamespace } from '../../query/contracts'
+import { hasOptionSelection, sameOptionKeys, sameOptionSourceContext, useOptionSelection, useOptionSource } from './useOptionSource'
 import { commonProps } from './commonprops'
 import type { SelectModelValue } from './selectInput.types'
 import BaseInput from './BaseInput.vue'
-import Popover from '@southneuhof/loom/components/base/Popover.vue'
-import SearchBox from '@southneuhof/loom/components/inputs/SearchBox.vue'
-import Card from '@southneuhof/loom/components/base/Card.vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
+import { useFieldAttrs } from './useFieldAttrs'
+import {
+  Button, IconButton,
+  Combobox, ComboboxAnchor, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxTrigger,
+  Select, SelectContent, SelectItem, SelectTrigger,
+} from '@southneuhof/loom-m3-vue'
+import Icon from '../base/Icon.vue'
+import LoadingState from '../base/LoadingState.vue'
+import { useFrameworkUiDefaults } from '../../defaults/uiDefaults'
+
+defineOptions({ inheritAttrs: false })
+
+const SearchCombobox = Combobox<string, boolean>
 
 type Option = Record<string, unknown>
-type SelectionContext = {
-  mode: 'data' | 'load' | 'none'
-  load: OptionLoad<Option> | undefined
-  resource: string | undefined
-  namespace: QueryNamespace | undefined
-  searchParameters: unknown
-  pick: string
-  multi: boolean
-  asWhole: boolean
-  identityTransform: Readonly<Record<string, string>>
-  optionIdentities: readonly string[]
-}
-type SelectedIdentity = { kind: 'record' | 'value'; value: unknown }
-type ModelIdentity =
-  | { kind: 'empty' }
-  | { kind: 'single'; value: SelectedIdentity }
-  | { kind: 'multiple'; values: readonly SelectedIdentity[] }
-
+type SelectionContext = ReturnType<typeof readContext>
 const props = defineProps({
-  placeholder: { type: String, default: 'Pilih' },
+  placeholder: String,
   data: Array as PropType<readonly Option[]>,
   load: Function as PropType<OptionLoad<Option>>,
-  resource: String as PropType<string>,
+  source: Object as PropType<OptionReadSource<Option>>,
+  resource: String,
   namespace: String as PropType<QueryNamespace>,
   searchParameters: { type: Object as PropType<Record<string, unknown>>, default: () => ({}) },
   defaultToFirst: { type: Boolean, default: false },
@@ -43,331 +39,200 @@ const props = defineProps({
   searchable: { type: Boolean, default: true },
   asWhole: { type: Boolean, default: false },
   transform: Object as PropType<Record<string, string>>,
-  onSelect: { type: Function as PropType<(selection: Option | Option[] | null) => void>, default: () => {} },
+  onSelect: Function as PropType<(selection: Option | Option[] | null) => void>,
   clearable: { type: Boolean, default: true },
   ...commonProps,
 })
 const modelValue = defineModel<SelectModelValue>()
 const emit = defineEmits<{ (event: 'validation:touch'): void }>()
-const source = useOptionSource(props)
-const loading = source.loading
-const sourceError = source.error
-const query = ref('')
-const selected = ref<Option | Option[] | null>(null)
+const { fieldProps, nativeAttrs } = useFieldAttrs(props)
+const uiDefaults = useFrameworkUiDefaults()
+const resolvedPlaceholder = computed(() => props.placeholder ?? uiDefaults.selectPlaceholder)
+const source = useOptionSource(props, (options) => transform(options).map((item) => keyOf(item)))
+const { loading, error: sourceError } = source
+const query = ref<string | null>(null)
+const comboboxOpen = ref(false)
 let suppressDefault = false
-
-function isRecord(value: unknown): value is Option {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+const isRecord = (value: unknown): value is Option => typeof value === 'object' && value !== null && !Array.isArray(value)
+const identity = (value: unknown, pick = props.pick) => isRecord(value) ? value[pick] : value
+const keyOf = (value: unknown) => {
+  const id = identity(value)
+  return id == null || id === '' ? undefined : String(id)
 }
+const itemLabel = (item: Option) => String(item[props.view] ?? '')
 
-function transformedOptions(values: readonly Option[]): Option[] {
-  if (!props.transform) return [...values]
-  return values.map((value) => {
+function transform(values: readonly Option[]) {
+  const mapping = Object.entries(props.transform ?? {})
+  return mapping.length ? values.map((value) => {
     const item = { ...value }
-    for (const [from, to] of Object.entries(props.transform ?? {})) {
+    for (const [from, to] of mapping) {
       item[to] = item[from]
       delete item[from]
     }
     return item
-  })
+  }) : values
 }
 
-const data = computed(() => transformedOptions(source.options.value))
-const filteredData = computed(() => {
-  const search = query.value.toLowerCase()
-  if (!search) return data.value
-  return data.value.filter((item) => String(item[props.view] ?? '').toLowerCase().includes(search))
-})
-
-function identity(value: unknown, pick = props.pick): unknown {
-  return isRecord(value) ? value[pick] : value
-}
-
-function normalizedIdentity(value: unknown): string | null {
-  return value == null || value === '' ? null : String(value)
-}
-
-function modelIdentity(value: SelectModelValue | undefined, context: SelectionContext): ModelIdentity {
-  if (value == null || value === '') return { kind: 'empty' }
-  if (Array.isArray(value)) {
-    return {
-      kind: 'multiple',
-      values: value.map((item) => ({
-        kind: isRecord(item) ? 'record' : 'value',
-        value: identity(item, context.pick),
-      })),
-    }
-  }
-  if (isRecord(value)) {
-    return { kind: 'single', value: { kind: 'record', value: identity(value, context.pick) } }
-  }
-  return { kind: 'single', value: { kind: 'value', value } }
-}
-
-function sameModelIdentity(left: ModelIdentity, right: ModelIdentity): boolean {
-  if (left.kind !== right.kind) return false
-  if (left.kind === 'empty' || right.kind === 'empty') return true
-  if (left.kind === 'single' && right.kind === 'single') {
-    return left.value.kind === right.value.kind && Object.is(left.value.value, right.value.value)
-  }
-  if (left.kind === 'multiple' && right.kind === 'multiple') {
-    return left.values.length === right.values.length && left.values.every((value, index) => (
-      value.kind === right.values[index]?.kind && value.value === right.values[index]?.value
-    ))
-  }
-  return false
-}
-
-function readContext(): SelectionContext {
-  const mode = props.data !== undefined ? 'data' : props.load ? 'load' : 'none'
-  const staticOptions = mode === 'data' ? transformedOptions(props.data ?? []) : []
-  return {
-    mode,
-    load: source.externalContext.value.load,
-    resource: source.externalContext.value.resource,
-    namespace: source.externalContext.value.namespace,
-    searchParameters: source.externalContext.value.searchParameters,
-    pick: props.pick,
-    multi: props.multi,
-    asWhole: props.asWhole,
-    identityTransform: Object.fromEntries(Object.entries(props.transform ?? {})
-      .filter(([from, to]) => from === props.pick || to === props.pick)),
-    optionIdentities: staticOptions.map((item) => normalizedIdentity(item[props.pick]) ?? 'null'),
-  }
-}
-
-function sameContext(left: SelectionContext, right: SelectionContext): boolean {
-  if (left.mode !== right.mode || left.pick !== right.pick || left.multi !== right.multi || left.asWhole !== right.asWhole) return false
-  if (left.mode === 'data' && right.mode === 'data') {
-    return left.optionIdentities.length === right.optionIdentities.length
-      && left.optionIdentities.every((value, index) => value === right.optionIdentities[index])
-  }
-  if (left.mode !== 'load' || right.mode !== 'load') return true
-  return left.load === right.load
-    && left.resource === right.resource
-    && left.namespace === right.namespace
-    && JSON.stringify(left.searchParameters) === JSON.stringify(right.searchParameters)
-    && JSON.stringify(left.identityTransform) === JSON.stringify(right.identityTransform)
-}
-
-function modelOption(value: unknown, options = data.value): Option | undefined {
-  const valueIdentity = normalizedIdentity(identity(value))
-  return options.find((item) => normalizedIdentity(item[props.pick]) === valueIdentity)
-}
-
-function pickSelected(): void {
+const data = computed(() => transform(source.options.value))
+const keyedOptions = computed(() => data.value.flatMap((item) => {
+  const key = keyOf(item)
+  return key === undefined ? [] : [{ key, item }]
+}))
+const selected = computed(() => {
   const value = modelValue.value
-  if (props.multi) {
-    if (Array.isArray(value) && value.length > 0) {
-      selected.value = data.value.filter((item) => value.some((modelItem) => (
-        normalizedIdentity(identity(modelItem)) === normalizedIdentity(item[props.pick])
-      )))
-    } else {
-      selected.value = !suppressDefault && props.defaultToFirst && data.value[0] ? [data.value[0]] : []
-    }
-    return
-  }
-  if (Array.isArray(value)) {
-    selected.value = data.value.filter((item) => value.some((modelItem) => (
-      normalizedIdentity(identity(modelItem)) === normalizedIdentity(item[props.pick])
-    )))
-    return
-  }
-  if (value == null || value === '') {
-    selected.value = !suppressDefault && props.defaultToFirst && data.value[0] ? data.value[0] : null
-    return
-  }
-  selected.value = modelOption(value) ?? null
-}
-
-const currentPicked = computed(() => props.multi ? null : identity(modelValue.value))
+  const keys = (Array.isArray(value) ? value : [value]).map(keyOf)
+  return keyedOptions.value.filter(({ key }) => keys.includes(key))
+})
+const controlValue = computed(() => props.multi ? selected.value.map(({ key }) => key) : selected.value[0]?.key)
 const displayValue = computed(() => {
-  if (Array.isArray(selected.value)) {
-    const labels = selected.value.slice(0, 2).map((item) => String(item[props.view] ?? ''))
-    return labels.join(', ') + (selected.value.length > 2 ? `, dan ${selected.value.length - 2} lainnya` : '')
+  const items = props.multi ? selected.value : selected.value.slice(0, 1)
+  const labels = items.slice(0, 2).map(({ item }) => itemLabel(item)).join(', ')
+  return items.length > 2 ? `${labels}, +${items.length - 2} more` : labels
+})
+const inputValue = computed(() => query.value ?? (props.multi ? '' : displayValue.value))
+const showClear = computed(() => !props.disabled && props.clearable && hasOptionSelection(modelValue.value))
+const filteredData = computed(() => {
+  const search = query.value?.toLowerCase()
+  return search ? keyedOptions.value.filter(({ item }) => itemLabel(item).toLowerCase().includes(search)) : keyedOptions.value
+})
+const [DefineOptions, RenderOptions] = createReusableTemplate<{ searchable: boolean }>()
+const [DefineClear, RenderClear] = createReusableTemplate<{ overlay?: boolean }>()
+
+function readContext() {
+  const sourceContext = source.externalContext.value
+  return {
+    source: sourceContext, pick: props.pick,
+    keys: [props.pick, props.multi, props.asWhole, sourceContext.mode === 'load' && JSON.stringify(
+      Object.entries(props.transform ?? {}).filter(([from, to]) => from === props.pick || to === props.pick),
+    )],
   }
-  return selected.value ? String(selected.value[props.view] ?? '') : ''
+}
+const { setModelValue, watchSelection } = useOptionSelection({
+  model: modelValue, readContext,
+  sameContext: (left, right) => sameOptionSourceContext(left.source, right.source) && sameOptionKeys(left.keys, right.keys),
+  isStatic: (context) => context.source.mode === 'data',
+  identify(value, { pick }: SelectionContext) {
+    const items = Array.isArray(value) ? value : hasOptionSelection(value) ? [value] : []
+    return [Array.isArray(value), ...items.flatMap((item) => [isRecord(item), identity(item, pick)])]
+  },
+  sameIdentity: sameOptionKeys,
 })
 
-function readModelIdentity(context = readContext()): ModelIdentity {
-  return modelIdentity(modelValue.value, context)
-}
-
-let previousContext = readContext()
-let previousModelIdentity = readModelIdentity(previousContext)
-let initialState = true
-
-function setModelValue(value: SelectModelValue): void {
-  const context = readContext()
-  const nextIdentity = modelIdentity(value, context)
-  if (sameModelIdentity(readModelIdentity(context), nextIdentity)) return
-  modelValue.value = value
-  previousModelIdentity = nextIdentity
-}
-
-function reconcileStaticSelection(value: SelectModelValue | undefined): void {
-  const staticOptions = transformedOptions(props.data ?? [])
-  if (props.multi) {
-    if (!Array.isArray(value)) {
-      if (value != null && value !== '') {
-        suppressDefault = true
-        setModelValue([])
-      }
-      selected.value = []
-      return
-    }
-    const surviving = value.filter((item) => staticOptions.some((option) => (
-      normalizedIdentity(option[props.pick]) === normalizedIdentity(identity(item))
-    )))
-    selected.value = staticOptions.filter((option) => surviving.some((item) => (
-      normalizedIdentity(option[props.pick]) === normalizedIdentity(identity(item))
-    )))
-    if (surviving.length !== value.length) {
-      suppressDefault = true
-      setModelValue(surviving)
-    }
-    return
-  }
-  if (Array.isArray(value)) {
-    if (value.length > 0) {
-      suppressDefault = true
-      setModelValue(null)
-    }
-    selected.value = null
-    return
-  }
-  if (value == null || value === '') return
-  if (!staticOptions.some((option) => normalizedIdentity(option[props.pick]) === normalizedIdentity(identity(value)))) {
-    suppressDefault = true
-    selected.value = null
-    setModelValue(null)
-  }
-}
-
-function hasSelection(value: SelectModelValue | undefined): boolean {
-  return Array.isArray(value) ? value.length > 0 : value != null && value !== ''
-}
-
-function handleContextChange(nextContext: SelectionContext, modelChanged: boolean): void {
-  if (nextContext.mode === 'data') {
-    reconcileStaticSelection(modelValue.value)
-    return
-  }
-  if (modelChanged || !hasSelection(modelValue.value)) return
-  suppressDefault = true
-  selected.value = props.multi ? [] : null
-  setModelValue(props.multi ? [] : null)
-}
-
-function selectionModelValue(): SelectModelValue {
-  if (props.multi) return Array.isArray(selected.value) ? selected.value : []
-  if (!selected.value || Array.isArray(selected.value)) return null
-  return props.asWhole ? selected.value : selected.value[props.pick] as string | number
-}
-
-function updateModelValue(): void {
-  setModelValue(selectionModelValue())
-}
-
-function handleItemClick(item: Option | null, setOpen: (value: boolean) => void): void {
+const singleValue = (item: Option) => props.asWhole ? item : item[props.pick] as string | number
+function commitSelection(selection: Option | Option[] | null) {
   if (props.disabled) return
-  if (item === null) {
-    selected.value = props.multi ? [] : null
-    setOpen(false)
-  } else if (!props.multi) {
-    selected.value = item
-    setOpen(false)
-  } else {
-    const current = Array.isArray(selected.value) ? selected.value : []
-    const exists = current.some((entry) => normalizedIdentity(entry[props.pick]) === normalizedIdentity(item[props.pick]))
-    selected.value = exists
-      ? current.filter((entry) => normalizedIdentity(entry[props.pick]) !== normalizedIdentity(item[props.pick]))
-      : [...current, item]
-  }
-  suppressDefault = false
-  updateModelValue()
-  props.onSelect(selected.value)
+  query.value = null
+  suppressDefault = !hasOptionSelection(selection)
+  setModelValue(!selection || Array.isArray(selection) ? selection : singleValue(selection))
+  props.onSelect?.(selection)
   emit('validation:touch')
 }
-
-watch(() => ({ context: readContext(), model: modelValue.value }), ({ context, model }) => {
-  const modelChanged = !sameModelIdentity(previousModelIdentity, modelIdentity(model, previousContext))
-  const contextChanged = !sameContext(previousContext, context)
-  const isInitialState = initialState
-  initialState = false
-  previousContext = context
-  previousModelIdentity = modelIdentity(model, context)
-  if (isInitialState && context.mode === 'data') reconcileStaticSelection(model)
-  else if (contextChanged) handleContextChange(context, modelChanged)
-  else if (modelChanged) suppressDefault = false
-  pickSelected()
-}, { immediate: true, deep: true, flush: 'pre' })
-
-watch([data, loading], () => {
-  pickSelected()
-  if (loading.value || suppressDefault || hasSelection(modelValue.value)) return
-  if (props.multi) {
-    if (!Array.isArray(modelValue.value)) setModelValue([])
-  } else if (props.defaultToFirst && data.value[0]) {
-    selected.value = data.value[0]
-    updateModelValue()
-  }
-}, { immediate: true })
-
-onMounted(() => {
-  if (props.multi && modelValue.value == null) {
-    selected.value = []
-    setModelValue([])
-  }
+function handleControlValueChange(value: string | string[] | null | undefined) {
+  const byKey = new Map(keyedOptions.value.map(({ key, item }) => [key, item]))
+  commitSelection(Array.isArray(value) ? value.map((key) => byKey.get(key)).filter((item) => item !== undefined) : byKey.get(value ?? '') ?? null)
+}
+function clearStale(value: SelectModelValue) {
+  suppressDefault = true
+  setModelValue(value)
+}
+watchSelection(({ change, model }) => {
+  if (change === 'model') suppressDefault = false
+  if (change === 'stale') clearStale(props.multi ? [] : null)
+  if (change !== 'static' || !hasOptionSelection(model)) return
+  const keys = new Set(transform(props.data ?? []).map(keyOf))
+  if (props.multi && Array.isArray(model)) {
+    const remaining = model.filter((item) => keys.has(keyOf(item)))
+    if (remaining.length !== model.length) clearStale(remaining)
+  } else if (props.multi || Array.isArray(model) || !keys.has(keyOf(model))) clearStale(props.multi ? [] : null)
 })
+watch([data, loading], () => {
+  if (suppressDefault || hasOptionSelection(modelValue.value)) return
+  if (props.multi) setModelValue([])
+  else if (!loading.value && props.defaultToFirst && data.value[0]) setModelValue(singleValue(data.value[0]))
+}, { immediate: true })
 </script>
 
 <template>
-  <BaseInput v-bind="props" v-slot="{ controlBindings }">
-    <div class="w-full min-w-0 max-w-full">
-      <Popover :class="$attrs.class" :disabled="disabled" contentClass="p-0">
-        <template #trigger>
-          <div
-            v-bind="controlBindings"
-            :class="`flex w-full min-w-0 max-w-full flex-row items-center justify-between gap-2 overflow-hidden rounded-lg bg-transparent px-4 py-2 outline outline-1 outline-outline/[24%] transition-[outline-color,box-shadow] duration-150 ease-out focus-within:outline-secondary focus-within:ring-1 focus-within:ring-secondary/30 ${
-              disabled ? 'pointer-events-none cursor-not-allowed opacity-60 ' : ''
-            } ${$attrs.class || ''}`"
-          >
-            <p v-if="displayValue" class="min-w-0 max-w-full flex-1 truncate text-start">{{ displayValue }}</p>
-            <p v-else class="text-muted">{{ placeholder }}</p>
-            <Icon v-if="disabled || !modelValue || !clearable" name="arrow-down-s" />
-            <button v-else-if="clearable" @click="() => handleItemClick(null, () => {})" class="flex items-center justify-center">
-              <Icon name="close" />
-            </button>
-          </div>
-        </template>
-        <template #content="{ setOpen }">
-          <Card variant="outlined" color="surfaceContainerHigh" class="p-0 max-h-80 max-w-screen-sm gap-1 shadow-sm">
-            <div v-if="props.searchable" class="sticky top-0 z-10 border-b border-outline-variant bg-surface-container-high p-4">
-              <SearchBox v-model="query" :debounced="false" placeholder="Cari..." />
-            </div>
-            <p v-if="loading" class="p-2 text-xs text-muted">Memuat data...</p>
-            <div v-else-if="sourceError" class="flex items-center gap-2 p-2 text-xs text-error">
-              <span>{{ sourceError.message }}</span>
-              <button type="button" @click="source.refresh">Coba lagi</button>
-            </div>
-            <div v-else-if="filteredData.length" class="h-full overflow-y-auto">
-              <Card
-                v-for="item in filteredData"
-                color="surfaceContainerHigh"
-                class="flex flex-row items-center justify-between gap-4"
-                style="padding: 8px 16px"
-                @click="() => handleItemClick(item, setOpen)"
-              >
-                <div class="">{{ item[view] }}</div>
-                <Icon v-if="multi && Array.isArray(modelValue)" :class="modelValue.map((item) => item[pick]).includes(item[pick]) ? 'opacity-100' : 'opacity-0'" name="check"></Icon>
-                <Icon v-else :class="String(currentPicked) === String(item[pick]) ? 'opacity-100' : 'opacity-0'" name="check"></Icon>
-              </Card>
-            </div>
-            <p v-else class="p-2 text-xs text-muted">Tidak ada data</p>
-          </Card>
-        </template>
-      </Popover>
+  <DefineOptions v-slot="{ searchable }">
+    <LoadingState v-if="loading" size="sm" />
+    <div v-else-if="sourceError" role="alert" class="flex items-center justify-between gap-2 px-4 py-3 text-xs text-error">
+      <span>{{ sourceError.message }}</span>
+      <Button type="button" variant="text" @click="source.refresh">{{ uiDefaults.retryLabel }}</Button>
     </div>
+    <template v-else-if="(searchable ? filteredData : keyedOptions).length">
+      <component
+        :is="searchable ? ComboboxItem : SelectItem"
+        v-for="{ key, item } in searchable ? filteredData : keyedOptions"
+        :key="key"
+        :value="key"
+        @select="controlValue === key && commitSelection(item)"
+      >{{ itemLabel(item) }}</component>
+    </template>
+    <component :is="searchable ? ComboboxEmpty : 'p'" v-else class="px-4 py-3 text-xs text-muted">
+      {{ uiDefaults.emptyOptionsLabel }}
+    </component>
+  </DefineOptions>
+
+  <DefineClear v-slot="{ overlay }">
+    <IconButton
+      v-if="showClear"
+      variant="standard"
+      type="button"
+      :ariaLabel="uiDefaults.clearSelectionLabel"
+      :class="overlay ? 'absolute end-1 top-1/2 -translate-y-1/2' : undefined"
+      @click="commitSelection(props.multi ? [] : null)"
+    >
+      <Icon name="close" />
+    </IconButton>
+  </DefineClear>
+
+  <BaseInput v-bind="fieldProps()" class="w-full min-w-0 max-w-full" v-slot="{ controlBindings }">
+    <div v-if="!props.searchable" class="relative min-w-0">
+      <Select :model-value="controlValue ?? ''" :multiple="props.multi" :disabled="props.disabled" @update:model-value="handleControlValueChange">
+        <SelectTrigger
+          v-bind="{ ...nativeAttrs(), ...controlBindings }"
+          :error="Boolean(error)"
+          :disabled="props.disabled"
+          :placeholder="resolvedPlaceholder"
+          :class="showClear ? 'pe-12' : undefined"
+        >
+          <span class="min-w-0 truncate" :class="{ 'text-muted': !displayValue }">{{ displayValue || resolvedPlaceholder }}</span>
+          <template v-if="showClear" #trailing-icon><span /></template>
+        </SelectTrigger>
+        <SelectContent align="start" :side-offset="4" class="max-h-80 min-w-[var(--m3-trigger-width)]">
+          <RenderOptions :searchable="false" />
+        </SelectContent>
+      </Select>
+      <RenderClear :overlay="true" />
+    </div>
+    <SearchCombobox
+      v-else
+      :model-value="controlValue ?? null"
+      :open="comboboxOpen"
+      :multiple="props.multi"
+      :disabled="props.disabled"
+      :ignore-filter="true"
+      :open-on-click="true"
+      :reset-search-term-on-blur="false"
+      :reset-search-term-on-select="false"
+      @update:model-value="handleControlValueChange"
+      @update:open="(open) => { comboboxOpen = Boolean(open); if (!open) query = null }"
+    >
+      <ComboboxAnchor :error="Boolean(error)" :disabled="props.disabled" class="pe-2">
+        <ComboboxInput
+          v-bind="{ ...nativeAttrs(), ...controlBindings, required: undefined, placeholder: (props.multi && displayValue) || resolvedPlaceholder }"
+          :model-value="inputValue"
+          :display-value="() => displayValue"
+          :class="['truncate', props.multi && displayValue && 'placeholder:text-on-surface']"
+          @update:model-value="(value) => { if (query !== null || value !== displayValue) query = value }"
+          @keydown.enter="comboboxOpen && $event.preventDefault()"
+        />
+        <RenderClear />
+        <ComboboxTrigger v-bind="{ type: 'button' }" />
+      </ComboboxAnchor>
+      <ComboboxContent align="start" :side-offset="4" class="max-h-80">
+        <RenderOptions :searchable="true" />
+      </ComboboxContent>
+    </SearchCombobox>
   </BaseInput>
 </template>

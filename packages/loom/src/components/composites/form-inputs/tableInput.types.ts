@@ -1,6 +1,7 @@
 import type { FormRenderer } from '../../../renderers/formContracts'
-import type { FormDefinition, FormDraft } from '../../../contracts/forms'
-import type { TableColumnEntry, TableDefinition, TableProps } from '../../../contracts'
+import type { TableProps } from '../../core/contracts'
+import type { FormDefinition, FormDraft } from '../../../forms/contracts'
+import type { TableColumnEntry, TableDefinition } from '../../../tables/contracts'
 
 export type TableInputTable<TRow extends object, TContext extends object = Readonly<Record<string, unknown>>> = Omit<
   TableDefinition<TRow, Readonly<Record<string, TableColumnEntry<NoInfer<TRow>, TContext>>>, TContext>,
@@ -28,7 +29,7 @@ type TableInputBase<TInput extends object, TRow extends object, TContext extends
   mode?: 'dialog'
   fields?: never
   createRow?: never
-  addLabel?: never
+  addLabel?: string
   table: TableInputTable<TRow, TContext>
   disabled?: boolean
   field?: string
@@ -61,7 +62,8 @@ type TableInputReordering<TRow extends object> =
       rowKey?: TableProps<TRow>['rowKey']
     }
 
-export interface InlineArrayField {
+export interface InlineArrayInputField {
+  kind?: 'input'
   renderer: FormRenderer
   label: string
   props?: Readonly<Record<string, unknown>>
@@ -70,15 +72,30 @@ export interface InlineArrayField {
   span?: number
 }
 
-export type InlineArrayFields<TRow extends object> = Partial<Record<Extract<keyof TRow, string>, InlineArrayField>>
+export interface InlineArrayDisplayField<TRow extends object = Record<string, unknown>> {
+  kind: 'display'
+  label: string
+  read?: (row: TRow, index: number) => unknown
+  format?: (value: unknown, row: TRow, index: number) => string
+  align?: 'start' | 'center' | 'end'
+  visible?: boolean
+  span?: number
+}
 
-type TableInputInline<TRow extends object, TContext extends object> = Omit<TableInputBase<TRow, TRow, TContext>, 'mode' | 'fields' | 'createRow' | 'table' | 'addLabel'> & {
+export type InlineArrayField<TRow extends object = Record<string, unknown>> =
+  | InlineArrayInputField
+  | InlineArrayDisplayField<TRow>
+
+export type InlineArrayFields<TRow extends object> =
+  Partial<Record<Extract<keyof TRow, string>, InlineArrayField<TRow>>> &
+  Record<string, InlineArrayField<TRow> | undefined>
+
+type TableInputInline<TRow extends object, TContext extends object> = Omit<TableInputBase<TRow, TRow, TContext>, 'mode' | 'fields' | 'createRow' | 'table'> & {
   reorderable?: boolean
   rowKey?: TableProps<TRow>['rowKey']
   mode: 'inline'
   fields: InlineArrayFields<TRow> | ((row: TRow, index: number) => InlineArrayFields<TRow>)
   createRow: () => TRow
-  addLabel?: string
   table?: never
   form?: never
   toDraft?: never
@@ -89,5 +106,5 @@ export type TableInputCoreProps<TInput extends object, TRow extends object, TCon
   | TableInputInline<TRow, TContext>
 
 export type TableInputProps<TInput extends object, TRow extends object, TContext extends object = Readonly<Record<string, unknown>>> = TableInputCoreProps<TInput, TRow, TContext> & {
-  modelValue: TRow[]
+  modelValue?: TRow[]
 }

@@ -54,7 +54,3 @@ export type DrawingCanvasProps<TMode extends FileInputMode = 'asset'> = CameraIn
   width?: number
   height?: number
 }
-
-export type FileInputPublicProps<TMode extends FileInputMode = 'asset', TMulti extends boolean = false> = FileInputProps<TMode, TMulti> & {
-  modelValue?: FileInputModelValue<TMode, TMulti>
-}

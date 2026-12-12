@@ -41,10 +41,10 @@
   flex-shrink: 0;
 }
 
-.is-table tbody tr[class~='hover:bg-primary-hover']:hover {
+.is-table tbody tr[class~='hover:bg-primary/8']:hover {
   background-color: rgb(17 34 51);
 }
 
-.is-table tbody tr[class~='focus-within:bg-primary-active']:focus-within {
+.is-table tbody tr[class~='focus-within:bg-primary/10']:focus-within {
   background-color: rgb(34 51 68);
 }

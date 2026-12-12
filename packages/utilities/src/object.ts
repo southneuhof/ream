@@ -12,8 +12,9 @@ export const MIME_TYPE_NAMES: Record<string, string> = {
   'image/jpg': 'JPG',
 }
 
-export function getFileExtension(fileName: string) {
-  return fileName?.split('.').pop()?.toLowerCase() || ''
+export function getFileExtension(fileName: string): string {
+  const dot = fileName.lastIndexOf('.')
+  return dot === -1 ? '' : fileName.slice(dot + 1).toLowerCase()
 }
 
 export function isPreviewableExtension(ext: string) {
@@ -55,15 +56,17 @@ export function sumArray(numbers: any[]): number {
   return numbers.reduce((sum, num) => sum + num, 0)
 }
 
-export function indexCompare(mode: 'moreThan' | 'lessThan' | 'moreThanOrEqual' | 'lessThanOrEqual', arr: any[], value: any, isMoreThan: any) {
+export function indexCompare<T>(mode: 'moreThan' | 'lessThan' | 'moreThanOrEqual' | 'lessThanOrEqual', values: readonly T[], value: T, reference: T): boolean {
+  const index = values.findIndex(item => item === value)
+  const referenceIndex = values.findIndex(item => item === reference)
   switch (mode) {
     case 'moreThan':
-      return arr.findIndex((item: any) => item === value) > arr.findIndex((item: any) => item === isMoreThan)
+      return index > referenceIndex
     case 'lessThan':
-      return arr.findIndex((item: any) => item === value) < arr.findIndex((item: any) => item === isMoreThan)
+      return index < referenceIndex
     case 'moreThanOrEqual':
-      return arr.findIndex((item: any) => item === value) >= arr.findIndex((item: any) => item === isMoreThan)
+      return index >= referenceIndex
     case 'lessThanOrEqual':
-      return arr.findIndex((item: any) => item === value) <= arr.findIndex((item: any) => item === isMoreThan)
+      return index <= referenceIndex
   }
 }

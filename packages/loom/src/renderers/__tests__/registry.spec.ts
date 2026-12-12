@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
+import { DrawingCanvas, mediaRenderers } from '@southneuhof/loom/inputs/media'
 import { createRendererRegistries, createRendererRegistry, useRendererRegistries } from '../registry'
 import { FrameworkPlugin } from '../../adapters/plugin'
 import TextInput from '../../components/inputs/TextInput.vue'
@@ -29,12 +30,6 @@ function mountWithRenderers(renderers: Parameters<typeof createRendererRegistrie
 }
 
 describe('renderer registry', () => {
-  it('uses number for currency amounts without a second renderer', () => {
-    const registry = createRendererRegistries().form
-    expect(registry.has('number')).toBe(true)
-    expect(registry.has('currency')).toBe(false)
-  })
-
   it('uses TextInput with its Vue model and component-owned validity event', async () => {
     const updated: unknown[] = []
     const host = document.createElement('div')
@@ -55,7 +50,6 @@ describe('renderer registry', () => {
 
     const wrapper = host.firstElementChild!
     const input = host.querySelector<HTMLInputElement>('input')!
-    const control = input.parentElement!
     expect(input.value).toBe('Admin')
     expect(input.id).toBe('field-name')
     expect(input.getAttribute('aria-invalid')).toBe('true')
@@ -64,14 +58,7 @@ describe('renderer registry', () => {
     expect(input.getAttribute('aria-describedby')?.split(/\s+/)).toEqual(expect.arrayContaining(['error-name', error.id]))
     expect(input.classList.contains('custom-control')).toBe(false)
     expect(wrapper.classList.contains('custom-control')).toBe(true)
-    expect(control.classList.contains('outline-error')).toBe(true)
-    expect(control.classList.contains('bg-transparent')).toBe(true)
-    expect(control.classList.contains('outline-1')).toBe(true)
-    expect(control.classList.contains('focus-within:outline-error')).toBe(true)
-    expect(control.classList.contains('focus-within:ring-error/30')).toBe(true)
-    expect(control.classList.contains('transition-[outline-color,box-shadow]')).toBe(true)
-    expect(wrapper.classList.contains('bg-surface-variant/50')).toBe(false)
-    expect(control.classList.contains('cursor-not-allowed')).toBe(true)
+    expect(input.disabled).toBe(true)
 
     input.value = 'Editor'
     input.dispatchEvent(new Event('input'))
@@ -93,7 +80,6 @@ describe('renderer registry', () => {
     const registry = createRendererRegistry('form', { text: Chip })
 
     expect(() => registry.require('date')).toThrow('No form renderer registered for "date". Registered: text.')
-    expect(() => createRendererRegistry('table').require('chip')).toThrow('Registered: none.')
   })
 
   it('lets a later display registration override an earlier one', () => {
@@ -106,6 +92,7 @@ describe('renderer registry', () => {
   it('keeps surfaces independent', () => {
     const registries = createRendererRegistries({ display: { chip: Chip }, form: { text: ProjectChip } })
 
+    expect(registries.form.keys()).toEqual(['text'])
     expect(registries.display.has('text')).toBe(false)
     expect(registries.form.has('chip')).toBe(false)
   })
@@ -127,11 +114,14 @@ describe('renderer registry', () => {
   })
 
   it('isolates registries between apps', () => {
-    const first = mountWithRenderers({ display: { chip: Chip } })
+    const first = mountWithRenderers({ display: { chip: Chip }, form: mediaRenderers })
     const second = mountWithRenderers({ display: { chip: ProjectChip } })
 
     expect(first.registries.display.get('chip')).toBe(Chip)
     expect(second.registries.display.get('chip')).toBe(ProjectChip)
+    expect(first.registries.form.get('text')).toBe(TextInput)
+    expect(first.registries.form.get('canvas')).toBe(DrawingCanvas)
+    expect(second.registries.form.has('canvas')).toBe(false)
 
     first.registries.display.register('extra', Chip)
     expect(second.registries.display.has('extra')).toBe(false)

@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
 import { createApp, defineComponent, h, nextTick, ref, type App, type Component } from 'vue'
 import '@vuepic/vue-datepicker/dist/main.css'
 import DateInput from '../DateInput.vue'
+import DateRangeInput from '../DateRangeInput.vue'
 import MonthInput from '../MonthInput.vue'
+import YearInput from '../YearInput.vue'
 import { FrameworkPlugin } from '../../../adapters/plugin'
 
 const apps: App[] = []
@@ -17,26 +19,8 @@ async function frame(times = 4) {
   }
 }
 
-function mountDate(initial: string | null) {
-  const model = ref<string | null>(initial)
-  const host = document.createElement('div')
-  document.body.append(host)
-  const app = createApp(defineComponent({
-    setup: () => () => h(DateInput, {
-      inline: true,
-      teleport: false,
-      modelValue: model.value,
-      'onUpdate:modelValue': (value: string | null) => { model.value = value },
-    }),
-  }))
-  app.use(FrameworkPlugin)
-  app.mount(host)
-  apps.push(app)
-  return { host, model }
-}
-
-function mountPicker(component: Component, props: Record<string, unknown>) {
-  const model = ref<unknown>(null)
+function mountPicker<T>(component: Component, props: Record<string, unknown>, initial: T) {
+  const model = ref<unknown>(initial)
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp(defineComponent({
@@ -57,89 +41,128 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('DateInput real calendar', () => {
+function calendarDay(container: ParentNode, day: string) {
+  const button = [...container.querySelectorAll<HTMLElement>('[data-slot="date-picker-cell"]:not([data-outside-view]):not([data-disabled])')]
+    .find(cell => cell.textContent?.trim() === day)
+  if (!button) throw new Error(`Calendar day ${day} is unavailable`)
+  return button
+}
+
+describe('Loom date picker inputs', () => {
   it('shows an initial edit value and commits a picked day', async () => {
-    const view = mountDate('2026-02-15')
-    await frame(6)
-
-    expect(view.host.querySelector('.dp__menu, .dp__calendar')).not.toBeNull()
-    expect(view.host.querySelector('.dp__active_date')?.textContent?.trim()).toBe('15')
-
-    const day = [...view.host.querySelectorAll<HTMLElement>('.dp__cell_inner:not(.dp__cell_offset):not(.dp__cell_disabled)')]
-      .find((cell) => cell.textContent?.trim() === '20')!
-    expect(day).not.toBeUndefined()
-    day.click()
+    const view = mountPicker(DateInput, {inline: true}, '2026-02-15')
     await frame()
 
-    expect(view.model.value).toBe('2026-02-20')
-    expect(view.host.querySelector('.dp__active_date')?.textContent?.trim()).toBe('20')
+    expect(calendarDay(view.host, '15').hasAttribute('data-selected')).toBe(true)
+    await userEvent.click(calendarDay(view.host, '20'))
+    await vi.waitFor(() => expect(view.model.value).toBe('2026-02-20'))
+    expect(calendarDay(view.host, '20').hasAttribute('data-selected')).toBe(true)
   })
-
   it('keeps an empty model empty until a calendar day commits', async () => {
-    const view = mountDate(null)
-    await frame(6)
+    const view = mountPicker(DateInput, {inline: true}, null)
+    await frame()
 
     expect(view.model.value).toBeNull()
-
-    const header = [...view.host.querySelectorAll<HTMLElement>('.dp__month_year_row, .dp__month_year_row *, .dp__inner_nav')]
-    expect(header.length).toBeGreaterThan(0)
-    const day = [...view.host.querySelectorAll<HTMLElement>('.dp__cell_inner:not(.dp__cell_offset):not(.dp__cell_disabled)')]
-      .find((cell) => cell.textContent?.trim() === '20')
-    day?.click()
-    await frame()
-
-    expect(view.model.value).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    await userEvent.click(calendarDay(view.host, '20'))
+    await vi.waitFor(() => expect(view.model.value).toMatch(/^\d{4}-\d{2}-\d{2}$/))
   })
 
-  it('keeps text entry, focus, and the calendar affordance on a date input', async () => {
+  it('keeps editable date text, the form label, and the docked calendar', async () => {
+    const validation = vi.fn()
     const view = mountPicker(DateInput, {
       id: 'date-control',
       label: 'Date',
       placeholder: 'Enter a date',
       helperMessage: 'Use year-month-day format.',
-    })
-    await frame(6)
+      'onValidation:error': validation,
+    }, null)
+    await frame()
 
     const input = view.host.querySelector<HTMLInputElement>('#date-control')!
-    expect(input.inputMode).toBe('text')
+    expect(input.readOnly).toBe(false)
     expect(input.placeholder).toBe('Enter a date')
-    expect(input.classList.contains('dp__input')).toBe(true)
-    expect(input.classList.contains('dp__input_icon_pad')).toBe(true)
+    expect(view.host.querySelector('label[for="date-control"]')?.textContent).toContain('Date')
     const helper = view.host.querySelector<HTMLElement>('[id$="-helper"]')!
     expect(input.getAttribute('aria-describedby')).toContain(helper.id)
-    const calendarIcon = view.host.querySelector<HTMLElement>('.dp__input_icon')
-    expect(calendarIcon).not.toBeNull()
-    calendarIcon!.click()
-    await frame()
-    expect(document.querySelector('.dp__menu')).not.toBeNull()
+    const calendar = view.host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!
+    await userEvent.click(calendar)
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="date-picker-calendar"]')).not.toBeNull())
+    await userEvent.keyboard('{Escape}')
 
-    input.focus()
-    expect(document.activeElement).toBe(input)
-    await frame()
-    expect(input.classList.contains('dp__input_focus')).toBe(true)
-    await userEvent.type(input, '2026-03-20')
-    await frame()
-    expect(view.model.value).toBe('2026-03-20')
+    await userEvent.fill(input, '2026-02-31')
+    expect(view.model.value).toBeNull()
+    expect(validation).toHaveBeenLastCalledWith('Enter a valid date.')
+    await userEvent.fill(input, '2026-03-20')
+    await vi.waitFor(() => expect(view.model.value).toBe('2026-03-20'))
+    expect(validation).toHaveBeenLastCalledWith(undefined)
   })
 
-  it('keeps the month placeholder and stock read-only input affordances', async () => {
-    const view = mountPicker(MonthInput, {
-      id: 'month-control',
-      label: 'Month',
-      placeholder: 'Choose a month',
-    })
-    await frame(6)
-
-    const input = view.host.querySelector<HTMLInputElement>('#month-control')!
-    expect(input.placeholder).toBe('Choose a month')
-    expect(input.inputMode).toBe('none')
-    expect(input.readOnly).toBe(true)
-    expect(input.classList.contains('dp__input_readonly')).toBe(true)
-    expect(input.classList.contains('dp__input_reg')).toBe(true)
-    expect(view.host.querySelector('.dp__input_icon')).not.toBeNull()
-
-    view.host.querySelector<HTMLElement>('.dp__input_icon')!.click()
+  it('commits both local range endpoints together', async () => {
+    const view = mountPicker(DateRangeInput, {inline: true, locale: 'en-US'}, ['2026-11-10', '2026-11-12'])
     await frame()
-    expect(document.querySelector('.dp__menu')).not.toBeNull()
+
+    await userEvent.click(calendarDay(view.host, '15'))
+    expect(view.model.value).toEqual(['2026-11-10', '2026-11-12'])
+    await userEvent.click(calendarDay(view.host, '20'))
+    await vi.waitFor(() => expect(view.model.value).toEqual(['2026-11-15', '2026-11-20']))
+  })
+
+  it('keeps a locale-aligned week as two date-only endpoints', async () => {
+    const view = mountPicker(DateRangeInput, {inline: true, unit: 'week', locale: 'en-GB'}, ['2026-11-09', '2026-11-15'])
+    await frame()
+
+    await userEvent.click(calendarDay(view.host, '18'))
+    await vi.waitFor(() => expect(view.model.value).toEqual(['2026-11-16', '2026-11-22']))
+  })
+
+})
+
+describe.each([
+  { label: 'Month', component: MonthInput, initial: '2026-02-01', choice: /^Apr(?:il)?$/, expected: '2026-04-01' },
+  { label: 'Year', component: YearInput, initial: 2026, choice: /^2027$/, expected: 2027 },
+])('$label picker', ({ label, component, initial, choice, expected }) => {
+  it('opens a read-only control by keyboard and validates when the popup is dismissed', async () => {
+    const touch = vi.fn()
+    const placeholder = `Choose a ${label.toLowerCase()}`
+    const view = mountPicker(component, { label, placeholder, 'onValidation:touch': touch }, null)
+    const input = page.getByRole('textbox', { name: label })
+    const dialog = page.getByRole('dialog').first()
+
+    await userEvent.tab()
+    await expect.element(input).toHaveFocus()
+    await expect.element(input).toHaveAttribute('readonly')
+    await expect.element(input).toHaveAttribute('placeholder', placeholder)
+    await userEvent.keyboard('{Enter}')
+    await expect.element(dialog).toHaveFocus()
+    expect(view.host.querySelector('[role="dialog"]')).toBeNull()
+    expect(touch).not.toHaveBeenCalled()
+
+    await userEvent.keyboard('{Escape}')
+    await expect.element(dialog).not.toBeInTheDocument()
+    expect(view.model.value).toBeNull()
+    expect(touch).toHaveBeenCalledOnce()
+  })
+
+  it('renders in the requested target and commits the selected period without validating on close', async () => {
+    const target = document.createElement('div')
+    target.id = 'picker-root'
+    document.body.append(target)
+    const touch = vi.fn()
+    const view = mountPicker(component, { label, locale: 'en-US', teleport: '#picker-root', 'onValidation:touch': touch }, initial)
+    const input = page.getByRole('textbox', { name: label })
+    await input.click()
+
+    const popup = page.elementLocator(target)
+    const option = popup.getByRole('gridcell', { name: choice })
+    await option.click()
+    expect(view.model.value).toBe(initial)
+    await popup.getByRole('button', { name: 'Select', exact: true }).click()
+    await expect.element(popup.getByRole('dialog').first()).not.toBeInTheDocument()
+    expect(view.model.value).toBe(expected)
+    expect(touch).not.toHaveBeenCalled()
+
+    await input.click()
+    await popup.getByRole('button', { name: 'Cancel', exact: true }).click()
+    expect(touch).toHaveBeenCalledOnce()
   })
 })

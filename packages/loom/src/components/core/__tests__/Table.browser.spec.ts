@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
 import { createApp, h, nextTick, ref } from 'vue'
 import { z } from 'zod'
 import Table from '../Table.vue'
 import { FrameworkPlugin } from '../../../adapters/plugin'
-import { createFrameworkQueryClient } from '../../../query'
+import { createFrameworkQueryClient } from '../../../query/client'
 import './browser.css'
 
 declare module 'vitest/browser' {
@@ -74,12 +74,43 @@ afterEach(async () => {
 })
 
 describe('Table browser interactions', () => {
-  it('resizes from physical header geometry and commits once on mouseup', async () => {
+  it('aligns a keyed footer with the same cells as a draggable row', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const app = createApp({
+      render: () => h(Table, {
+        schema: z.object({ name: z.string(), status: z.string() }),
+        columns: { name: { label: 'Name' }, status: { label: 'Status', align: 'end' } },
+        data: [{ name: 'First', status: 'open' }],
+        reorderable: true,
+        rowKey: 'name',
+        footerRows: [{ key: 'total', cells: { status: { text: 'One open' }, name: { text: 'Total' } } }],
+      }, {
+        'row-prefix': () => h('span', 'Select'),
+        'row-actions': () => h('button', 'Open'),
+      }),
+    })
+    app.use(FrameworkPlugin)
+    app.mount(host)
+    apps.push(app)
+    const row = await vi.waitFor(() => {
+      const row = host.querySelector<HTMLTableRowElement>('tbody tr[data-draggable]')
+      if (!row) throw new Error('Expected a draggable table row.')
+      return row
+    })
+    const footer = host.querySelector<HTMLTableRowElement>('tfoot tr')
+    expect(Array.from(row?.cells ?? [], (cell) => cell.textContent)).toEqual(['Select', 'First', 'open', 'Open'])
+    expect(Array.from(footer?.cells ?? [], (cell) => cell.textContent)).toEqual(['', 'Total', 'One open', ''])
+    expect(footer?.cells[2].getBoundingClientRect().left).toBe(row?.cells[2].getBoundingClientRect().left)
+    expect(footer?.cells[2].style.textAlign).toBe('end')
+  })
+
+  it('resizes an auto-sized column from its rendered width and commits once on mouseup', async () => {
     const { host, commits } = mount({ controlled: true })
     await frame()
     const [first] = headers(host)
     const start = first!.getBoundingClientRect().width
-    expect(start).toBeGreaterThan(0)
+    expect(start).toBeGreaterThan(230)
 
     await commands.pointerAction('down')
     await commands.pointerAction('move', 80)
@@ -89,7 +120,7 @@ describe('Table browser interactions', () => {
     expect(commits).toHaveLength(0)
     await commands.pointerAction('up', 80)
     expect(commits).toHaveLength(1)
-    expect(commits[0]?.name).toBeGreaterThan(start)
+    expect(commits[0]?.name).toBeCloseTo(start + 80, 0)
     expect(Object.keys(commits[0] ?? {})).toEqual(['name'])
   })
 

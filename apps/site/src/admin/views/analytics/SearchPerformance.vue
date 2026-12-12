@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import SelectInput from '@southneuhof/loom/components/inputs/SelectInput.vue'
-import type { SelectModelValue } from '@southneuhof/loom/components/inputs/selectInput.types'
+import { SelectInput } from '@southneuhof/loom'
 import type { SearchMetrics } from '@carta/contracts'
 import { api } from '../../framework/apostrophe/actions'
 import { dashboardReports } from '../../manifest/navigation'
@@ -51,7 +50,7 @@ watch(report, value => {
   if (value && !comparable.value) sort.value = 'clicks'
 })
 
-function changeSort(value: SelectModelValue | undefined) {
+function changeSort(value: unknown) {
   if (typeof value === 'string') sort.value = value
 }
 

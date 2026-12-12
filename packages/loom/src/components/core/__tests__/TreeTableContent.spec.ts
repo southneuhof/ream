@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { z } from 'zod'
-import TreeTableContent from '../TreeTableContent.vue'
+import TableContent from '../TableContent.vue'
 import { flush, mountCore } from './harness'
 
 type Node = { id: string; name: string; children: Node[] }
@@ -19,18 +19,20 @@ const contentProps = {
   loading: false,
   empty: false,
   query: {},
-  rowKey: 'id',
-  children: (record: Node) => record.children,
-  treeColumn: 'name',
+  tree: {
+    rowKey: 'id',
+    children: (record: Node) => record.children,
+    treeColumn: 'name',
+  },
   pagination: false,
 }
 
-describe('TreeTableContent', () => {
+describe('TableContent', () => {
   it('renders the loaded tree through the shared table and exposes local expansion commands', async () => {
     const emitted: string[][] = []
     const refresh = vi.fn()
     const updateQuery = vi.fn()
-    const view = mountCore(TreeTableContent, {
+    const view = mountCore(TableContent, {
       ...contentProps,
       refresh,
       updateQuery,
@@ -61,21 +63,27 @@ describe('TreeTableContent', () => {
     view.unmount()
   })
 
-  it('does not accept loader or source attributes', () => {
-    expect(() => mountCore(TreeTableContent, { ...contentProps, load: vi.fn() })).toThrow(
-      '[loom][SURFACE_OPTION_INVALID] TreeTable content accepts loaded records and cannot receive data, load, or resourceLoader.'
-    )
-    expect(() => mountCore(TreeTableContent, { ...contentProps, data: [root] })).toThrow(
-      '[loom][SURFACE_OPTION_INVALID] TreeTable content accepts loaded records and cannot receive data, load, or resourceLoader.'
-    )
-    expect(() => mountCore(TreeTableContent, { ...contentProps, 'resource-loader': vi.fn() })).toThrow(
-      '[loom][SURFACE_OPTION_INVALID] TreeTable content accepts loaded records and cannot receive data, load, or resourceLoader.'
-    )
+  it('spans all rendered columns for a full-width footer on a loaded tree', async () => {
+    const view = mountCore(TableContent, {
+      ...contentProps,
+      footerRows: [{ key: 'total', fullWidth: { text: 'Tree total' } }],
+    }, {
+      slots: {
+        'row-prefix': () => h('span', 'Prefix'),
+        'row-actions': () => h('button', 'Open'),
+      },
+    })
+    await flush()
+
+    const footer = view.find<HTMLTableCellElement>('tfoot td')
+    expect(footer?.colSpan).toBe(3)
+    expect(footer?.textContent).toBe('Tree total')
+    view.unmount()
   })
 
   it('forwards collection loading and error states to the existing content slots', async () => {
     const loading = mountCore(
-      TreeTableContent,
+      TableContent,
       { ...contentProps, loading: true },
       {
         slots: { loading: () => h('p', 'Tree loading') },
@@ -85,7 +93,7 @@ describe('TreeTableContent', () => {
     loading.unmount()
 
     const error = mountCore(
-      TreeTableContent,
+      TableContent,
       {
         ...contentProps,
         records: [],
@@ -103,14 +111,14 @@ describe('TreeTableContent', () => {
   })
 
   it('keeps ordinary cell content inside the owned disclosure and label structure', async () => {
-    const view = mountCore(TreeTableContent, contentProps, {
+    const view = mountCore(TableContent, contentProps, {
       slots: {
         'cell:name': ({ value }) => h('span', { class: 'custom-label' }, `Name: ${String(value)}`),
       },
     })
     await flush()
 
-    const control = view.find<HTMLButtonElement>('button[aria-label="Luaskan Root"]')!
+    const control = view.find<HTMLButtonElement>('button[aria-label="Expand Root"]')!
     expect(control.closest('.is-tree-table-cell')?.querySelector('.custom-label')?.textContent).toBe('Name: Root')
     expect(control.getAttribute('aria-expanded')).toBe('false')
     view.unmount()

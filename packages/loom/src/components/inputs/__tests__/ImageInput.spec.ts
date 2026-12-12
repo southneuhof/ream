@@ -25,6 +25,7 @@ describe('ImageInput upload surface', () => {
 
     selectFile(view.host.querySelector<HTMLInputElement>('input[type="file"]')!, first)
     await view.flush()
+    await vi.dynamicImportSettled()
     expect(view.host.querySelector<HTMLImageElement>('img')?.getAttribute('src')).toBe('blob:first')
     expect(createUrl).toHaveBeenCalledWith(first)
 
@@ -57,6 +58,7 @@ describe('ImageInput upload surface', () => {
     selectFile(view.host.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['single'], 'single.png', { type: 'image/png' }))
     await view.flush()
 
+    await vi.dynamicImportSettled()
     expect(view.model.value).toEqual(uploaded)
     expect(view.host.querySelector('.outline-dashed')).toBeNull()
     const remove = view.host.querySelector<HTMLButtonElement>('[aria-label="Remove image"]')
@@ -83,6 +85,7 @@ describe('ImageInput upload surface', () => {
     })
     await view.flush()
 
+    await vi.dynamicImportSettled()
     expect(view.host.querySelector('.outline-dashed')).not.toBeNull()
     const remove = view.host.querySelector<HTMLButtonElement>('[aria-label="Remove image"]')
     expect(remove).not.toBeNull()
@@ -118,6 +121,7 @@ describe('ImageInput upload surface', () => {
     selectFile(view.find<HTMLInputElement>('input[type="file"]')!, new File(['first'], 'first.png', { type: 'image/png' }))
     await flush()
 
+    await vi.dynamicImportSettled()
     expect(model.value).toEqual([uploaded])
     expect(view.find<HTMLImageElement>('img')?.getAttribute('src')).toBe('https://files.test/first.png')
     view.unmount()
@@ -164,6 +168,7 @@ describe('ImageInput upload surface', () => {
     })
     await flush()
 
+    await vi.dynamicImportSettled()
     expect(view.find<HTMLImageElement>('img')?.getAttribute('src')).toBe(`/thumb${current.url}`)
     expect(model.value).toEqual(current)
     expect(update).not.toHaveBeenCalled()
@@ -223,6 +228,7 @@ describe('ImageInput upload surface', () => {
     const view = mountCore(host, {}, { adapters: { assets: { ...testAssetAdapter, upload } } })
     await flush()
 
+    await vi.dynamicImportSettled()
     const drop = new Event('drop', { bubbles: true, cancelable: true }) as DragEvent
     Object.defineProperty(drop, 'dataTransfer', { value: { files: [new File(['old'], 'old.png', { type: 'image/png' })] } })
     view.host.querySelector<HTMLElement>('.cursor-move')!.dispatchEvent(drop)
@@ -252,6 +258,7 @@ describe('ImageInput upload surface', () => {
     const view = mountCore(host, {})
     await flush()
 
+    await vi.dynamicImportSettled()
     view.host.querySelector<HTMLButtonElement>('button[aria-label="Remove image"]')!.click()
     await flush()
 

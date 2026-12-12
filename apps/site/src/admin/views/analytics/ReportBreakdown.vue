@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import Tabs from '@southneuhof/loom/components/composites/Tabs.vue'
-import type { TabsItem } from '@southneuhof/loom/components/composites/tabs'
+import { ViewTabs, type ViewTabsItem } from '@southneuhof/loom'
 
-const props = defineProps<{ options: readonly TabsItem[]; initial: string; label: string }>()
+const props = defineProps<{ options: readonly ViewTabsItem[]; initial: string; label: string }>()
 const selected = defineModel<string>()
 defineSlots<{
   default(props: { active: string }): unknown
@@ -16,7 +15,7 @@ const active = computed(() => props.options.find(item => item.value === selected
 <template>
   <section class="report-breakdown min-w-0" :aria-label="label">
     <div class="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <Tabs
+      <ViewTabs
         :items="options"
         :label="label"
         :model-value="active"
@@ -30,6 +29,8 @@ const active = computed(() => props.options.find(item => item.value === selected
 </template>
 
 <style scoped>
+@reference "../../assets/main.css";
+
 .report-breakdown :deep([role='tablist']) {
   @apply flex-wrap;
 }

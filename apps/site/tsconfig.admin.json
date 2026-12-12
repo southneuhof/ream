@@ -13,9 +13,6 @@
     ],
     "noEmit": true,
     "paths": {
-      "@southneuhof/loom/*": [
-        "../../packages/loom/src/*"
-      ],
       "vue3-google-map": [
         "../../node_modules/vue3-google-map/dist/types/index.d.ts"
       ],

@@ -1,10 +1,11 @@
+import type { AriaAttributes, InputHTMLAttributes } from 'vue'
 import type { Component, FunctionalComponent } from 'vue'
+import type { builtInFormRenderers } from './form'
 import type { TableInputProps } from '../components/composites/form-inputs/tableInput.types'
-import type { LookupInputProps } from '../components/composites/form-inputs/lookupInput.types'
-import type { TextInputDataAttributes } from '../components/inputs/textInput.types'
+import type { LookupInputBaseProps, LookupInputSource, LookupTable } from '../components/composites/form-inputs/lookupInput.types'
+import type { TextInputConstraint, TextInputDataAttributes, TextInputModelValue, TextareaInputConstraint, TextareaInputModelValue } from '../components/inputs/textInput.types'
+import type { CheckboxGroupInputModelValue, OptionFromProps, RadioInputModelValue, SelectInputModelValue } from '../components/inputs/selectInput.types'
 import type { DrawingCanvasProps, FileInputMode, FileInputModelValue, FileInputProps, ImageInputProps } from '../components/inputs/fileInput.types'
-
-export type RichTextFormInput = typeof import('../components/inputs/RichTextInput.vue').default
 
 type PublicFormProps<T> = T extends abstract new (...args: infer _TArgs) => infer TInstance
   ? TInstance extends { $props: infer TProps }
@@ -14,34 +15,7 @@ type PublicFormProps<T> = T extends abstract new (...args: infer _TArgs) => infe
     ? TProps
     : never
 
-export interface BuiltInFormRendererComponents {
-  text: typeof import('../components/inputs/TextInput.vue').default
-  textarea: typeof import('../components/inputs/TextareaInput.vue').default
-  password: typeof import('../components/inputs/PasswordInput.vue').default
-  number: typeof import('../components/inputs/NumberInput.vue').default
-  select: typeof import('../components/inputs/SelectInput.vue').default
-  radio: typeof import('../components/inputs/RadioGroupInput.vue').default
-  date: typeof import('../components/inputs/DateInput.vue').default
-  daterange: typeof import('../components/inputs/DateRangeInput.vue').default
-  month: typeof import('../components/inputs/MonthInput.vue').default
-  year: typeof import('../components/inputs/YearInput.vue').default
-  time: typeof import('../components/inputs/TimeInput.vue').default
-  checkbox: typeof import('../components/inputs/CheckboxInput.vue').default
-  'checkbox-group': typeof import('../components/inputs/CheckboxGroupInput.vue').default
-  switch: typeof import('../components/inputs/Switch.vue').default
-  file: typeof import('../components/inputs/FileInput.vue').default
-  image: typeof import('../components/inputs/ImageInput.vue').default
-  tag: typeof import('../components/inputs/TagInput.vue').default
-  color: typeof import('../components/inputs/ColorInput.vue').default
-  lookup: typeof import('../components/composites/form-inputs/LookupInput.vue').default
-  location: typeof import('../components/composites/form-inputs/LocationInput.vue').default
-  'multi-location': typeof import('../components/composites/form-inputs/MultiLocationInput.vue').default
-  'rich-text': typeof import('../components/inputs/RichTextInput.vue').default
-  'icon-select': typeof import('../components/inputs/IconSelectInput.vue').default
-  table: Component
-  separator: typeof import('../components/composites/form-inputs/FormSeparator.vue').default
-  canvas: typeof import('../components/inputs/DrawingCanvas.vue').default
-}
+type BuiltInFormRendererComponents = typeof builtInFormRenderers
 
 export interface FormRendererComponents extends BuiltInFormRendererComponents {}
 
@@ -69,10 +43,14 @@ type FormOwnedProp =
   | 'validation:touch'
   | 'validation:error'
 
+type LookupFormProps<TContext extends object> = Omit<LookupInputBaseProps<object, TContext>, 'table'> & LookupInputSource<object> & {
+  table: Omit<LookupTable<never, TContext>, 'schema'> & Pick<LookupTable<object, TContext>, 'schema'>
+}
+
 export type FormRendererPropBag<TRenderer extends FormRenderer, TContext extends object = Readonly<Record<string, unknown>>> = TRenderer extends 'table'
   ? TableInputProps<object, object, TContext>
   : TRenderer extends 'lookup'
-    ? LookupInputProps<object, TContext>
+    ? LookupFormProps<TContext>
     : TRenderer extends 'file'
       ? FileInputProps<FileInputMode, boolean>
       : TRenderer extends 'image'
@@ -85,10 +63,9 @@ export type FormRendererPropBag<TRenderer extends FormRenderer, TContext extends
 
 type WithoutFormOwnedProps<TProps> = TProps extends object ? Omit<TProps, FormOwnedProp> : never
 
-export type FormRendererProps<TRenderer extends FormRenderer, TContext extends object = Readonly<Record<string, unknown>>> = (TRenderer extends 'table'
-  ? WithoutFormOwnedProps<FormRendererPropBag<TRenderer, TContext>>
-  : Omit<FormRendererPropBag<TRenderer, TContext>, FormOwnedProp>) &
-  (TRenderer extends 'text' | 'password' ? TextInputDataAttributes : {})
+export type FormRendererProps<TRenderer extends FormRenderer, TContext extends object = Readonly<Record<string, unknown>>> =
+  WithoutFormOwnedProps<FormRendererPropBag<TRenderer, TContext>> &
+  (TRenderer extends 'text' | 'password' ? TextInputDataAttributes & AriaAttributes & Pick<InputHTMLAttributes, 'id' | 'role' | 'inputmode' | 'minlength' | 'pattern' | 'title' | 'tabindex'> : {})
 
 type RequiredKeys<TObject> = TObject extends object
   ? {
@@ -118,7 +95,7 @@ type MatchingModelValue<TComponent> = [Exclude<FormComponentModelInput<TComponen
   : never
 
 export type FormRendererModelValue<TRenderer extends FormRenderer> = TRenderer extends 'table'
-  ? TableInputProps<object, object>['modelValue']
+  ? Exclude<TableInputProps<object, object>['modelValue'], undefined>
   : TRenderer extends 'file' | 'image'
     ? FileInputModelValue<FileInputMode, boolean>
     : TRenderer extends 'canvas'
@@ -126,3 +103,46 @@ export type FormRendererModelValue<TRenderer extends FormRenderer> = TRenderer e
       : TRenderer extends FormRendererKey
         ? MatchingModelValue<FormRendererComponents[TRenderer]>
         : ModelUpdateValue<TRenderer>
+
+type Mode<TProps> = 'mode' extends keyof TProps ? TProps extends { mode?: infer TMode extends FileInputMode }
+  ? TMode | (undefined extends TProps['mode'] ? 'asset' : never) : 'asset' : 'asset'
+type Multi<TProps> = 'multi' extends keyof TProps ? TProps extends { multi?: infer TMulti extends boolean } ? TMulti | Extract<TProps['multi'], undefined> : false : false
+type LookupOptions<TProps> = TProps extends { source: { load: infer TLoad } } ? TProps & { load: TLoad } : TProps
+
+type WidenedStringOptions<TModel, TValue, TProps> = [TValue] extends [never] ? never
+  : [TModel | TValue] extends [string] ? string extends TModel ? unknown : never
+  : TProps extends { multi: true }
+    ? [TModel | TValue] extends [readonly string[]] ? string[] extends TModel ? unknown : never : never
+    : never
+
+export type ConfiguredFormModel<TRenderer extends FormRenderer, TProps> =
+  TRenderer extends 'text' ? TextInputModelValue<TProps extends { constraint: infer C extends readonly TextInputConstraint[] } ? C : readonly ['decimal', 'text']>
+  : TRenderer extends 'textarea' ? TextareaInputModelValue<'constraint' extends keyof TProps ? Extract<TProps['constraint'], readonly TextareaInputConstraint[] | undefined> : undefined>
+  : TRenderer extends 'lookup' ? SelectInputModelValue<LookupOptions<TProps>>
+  : TRenderer extends 'select' ? SelectInputModelValue<TProps>
+  : TRenderer extends 'radio' ? RadioInputModelValue<TProps>
+  : TRenderer extends 'checkbox-group' ? CheckboxGroupInputModelValue<TProps>
+  : TRenderer extends 'file' | 'image' ? FileInputModelValue<Mode<TProps>, Multi<TProps>>
+  : TRenderer extends 'canvas' ? FileInputModelValue<Mode<TProps>, false>
+  : TRenderer extends 'table' ? TProps extends { mode: 'inline'; createRow: () => infer TRow extends object } ? TRow[] : FormRendererModelValue<TRenderer>
+  : FormRendererModelValue<TRenderer>
+
+export type FormModelOptions<TRenderer extends FormRenderer, TProps, TValue> =
+  [NonNullable<ConfiguredFormModel<TRenderer, TProps>>] extends [NonNullable<TValue>]
+    ? TRenderer extends FormRendererKey ? unknown
+      : [ConfiguredFormModel<TRenderer, TProps>] extends [never] ? never
+      : [NonNullable<TValue>] extends [NonNullable<FormComponentModelInput<TRenderer>>] ? unknown : never
+    : TRenderer extends 'select' | 'radio' | 'lookup'
+      ? WidenedStringOptions<NonNullable<ConfiguredFormModel<TRenderer, TProps>>, NonNullable<TValue>, TProps>
+      : never
+
+export type FormPropOptions<TRenderer extends FormRenderer, TProps, TContext extends object> =
+  TProps extends FormRendererProps<TRenderer, TContext>
+    ? Exclude<keyof TProps, keyof FormRendererProps<TRenderer, TContext> | { [K in keyof TProps]-?: TProps[K] extends undefined ? K : never }[keyof TProps]> extends never
+      ? TRenderer extends 'file' | 'image' | 'canvas'
+        ? Mode<TProps> extends 'asset' ? unknown : { destination?: never; upload?: never } extends Pick<TProps, Extract<keyof TProps, 'destination' | 'upload'>> ? unknown : never
+        : TRenderer extends 'lookup'
+          ? TProps extends { table: Pick<LookupTable<Extract<OptionFromProps<LookupOptions<TProps>>, object>, TContext>, 'columns'> } ? unknown : never
+          : unknown
+      : never
+    : never

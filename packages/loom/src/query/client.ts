@@ -1,36 +1,30 @@
-/**
- * Internal cache runtime.
- *
- * TanStack Query is an implementation detail: it is installed by the framework
- * plugin, one client per Vue application, and never surfaces through public
- * component or resource APIs.
- */
-import { inject, type InjectionKey } from 'vue'
-import { CancelledError, isCancelledError, QueryClient, useQueryClient } from '@tanstack/vue-query'
-import { defaultQueryRuntimeDefaults, type QueryRuntimeDefaults } from '../adapters/projectAdapters'
-import { selectResourceQueries } from './feedback'
-import { recordKey, isSameKey, resourceOptionsKeyPrefix } from './keys'
-import type { QueryKey, RecordIdentity } from '../contracts'
+import { CancelledError, isCancelledError, QueryClient, useQueryClient, type InvalidateQueryFilters, type Query } from '@tanstack/vue-query'
+import type { QueryRuntimeDefaults } from '../adapters/projectAdapters'
+import type { RecordIdentity } from '../contracts/load'
+import { withWriteRefreshFeedbackSuppressed } from './feedback'
+import { collectionKeyPrefix, recordKeyPrefix, resourceKey, resourceOptionsKeyPrefix } from './keys'
 
-export const frameworkQueryClientKey: InjectionKey<QueryClient> = Symbol.for('loom-query-client')
+export { useQueryClient as useFrameworkQueryClient }
+export const missingReadResult = Symbol('loom-missing-result')
 
-export function createFrameworkQueryClient(defaults: QueryRuntimeDefaults = defaultQueryRuntimeDefaults): QueryClient {
-  const resolved = { ...defaultQueryRuntimeDefaults, ...defaults }
+export function createFrameworkQueryClient({ retry = 1, ...defaults }: QueryRuntimeDefaults = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: resolved.staleTime,
-        retry: resolved.retry,
-        refetchOnWindowFocus: resolved.refetchOnWindowFocus,
+        staleTime: 60_000,
+        refetchOnWindowFocus: false,
+        ...defaults,
+        retry(failureCount, error) {
+          if (failureCount >= retry) return false
+          if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number') {
+            return error.status >= 500 && error.status < 600
+          }
+          const cause: unknown = error instanceof Error ? error.cause ?? error : error
+          return cause instanceof TypeError || cause instanceof Error && cause.name === 'NetworkError'
+        },
       },
     },
   })
-}
-
-export function useFrameworkQueryClient(): QueryClient {
-  const client = inject(frameworkQueryClientKey, null)
-  if (client) return client
-  return useQueryClient()
 }
 
 export interface ResourceInvalidation {
@@ -39,31 +33,31 @@ export interface ResourceInvalidation {
   outcome?: 'refresh' | 'removed'
 }
 
-export async function invalidateResourceOptions(client: QueryClient, resource: string): Promise<void> {
-  await client.invalidateQueries({ queryKey: resourceOptionsKeyPrefix(resource) }, { throwOnError: true })
-}
+export async function invalidateResourceData(client: QueryClient, { resource, id, outcome }: ResourceInvalidation, suppressFeedback = false): Promise<void> {
+  const collections = id === undefined ? [resourceKey(resource)] : [collectionKeyPrefix(resource), resourceOptionsKeyPrefix(resource)]
+  const filters: InvalidateQueryFilters[] = collections.map(queryKey => ({ queryKey, refetchType: 'active' }))
+  if (id !== undefined) {
+    const queryKey = recordKeyPrefix(resource, id)
+    if (outcome === 'removed') {
+      await client.cancelQueries({ queryKey })
+      client.setQueriesData({ queryKey }, missingReadResult)
+      client.removeQueries({ queryKey })
+    } else filters.push({ queryKey, refetchType: 'active' })
+  }
 
-export async function invalidateResourceData(client: QueryClient, { resource, id, outcome = 'refresh' }: ResourceInvalidation): Promise<void> {
-  const selection = selectResourceQueries(client, resource, id)
-  const retires = (key: QueryKey): boolean => outcome === 'removed'
-    && id !== undefined
-    && isSameKey(key, recordKey({ resource, id, variant: 'display' }).slice(0, 4))
-  const retiredQueries = new Set(selection.groups.filter((group) => retires(group.key)).flatMap((group) => group.queries))
-  const activeQueries = new Map(selection.queries
-    .filter((query) => !retiredQueries.has(query))
-    .filter((query) => query.isActive() && !query.isStatic())
-    .map((query) => [query, query.state.dataUpdateCount]))
-  const invalidations = selection.groups.flatMap((group) => {
-    const refetchType = retires(group.key) ? 'none' as const : 'active' as const
-    return group.queries.length > 0
-      ? group.queries.map((query) => client.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType }, { throwOnError: true }))
-      : [client.invalidateQueries({ queryKey: group.key, refetchType }, { throwOnError: true })]
+  const active = new Map<Query, number>()
+  const targets = filters.flatMap(filter => {
+    const queries = client.getQueryCache().findAll(filter)
+    if (!queries.length) return [filter]
+    return queries.map(query => {
+      if (query.isActive() && !query.isStatic()) active.set(query, query.state.dataUpdateCount)
+      return { queryKey: query.queryKey, exact: true, refetchType: filter.refetchType }
+    })
   })
-  const results = await Promise.allSettled(invalidations)
-  const errors = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : [])
-  const failedRead = errors.findIndex((error) => !isCancelledError(error))
-  if (failedRead >= 0) throw errors[failedRead]
-  const canceledRead = errors.some(isCancelledError)
-    || [...activeQueries].some(([query, dataUpdateCount]) => query.state.dataUpdateCount === dataUpdateCount)
-  if (canceledRead) throw new CancelledError()
+  const refresh = () => Promise.allSettled(targets.map(filter => client.invalidateQueries(filter, { throwOnError: true })))
+  const results = await (suppressFeedback ? withWriteRefreshFeedbackSuppressed(client, [...active.keys()], refresh) : refresh())
+  const failures = results.filter(result => result.status === 'rejected')
+  const failure = failures.find(result => !isCancelledError(result.reason))
+  if (failure) throw failure.reason
+  if (failures.length || [...active].some(([query, count]) => query.state.dataUpdateCount === count)) throw new CancelledError()
 }

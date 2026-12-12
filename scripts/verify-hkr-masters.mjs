@@ -34,7 +34,7 @@ export async function verifyLocalizedMasters({ browser, origin, adminUrl, publis
     }
     await searchFor(localTitle)
     const parent = tab.getByRole('row').filter({ has: tab.getByText(localTitle, { exact: true }) })
-    const branch = parent.getByRole('button', { name: /^(Ciutkan|Luaskan) / })
+    const branch = parent.getByRole('button', { name: /^(Collapse|Expand) / })
     const missing = tab.getByRole('row').filter({ has: tab.getByRole('cell', { name: alternate.label, exact: true }) })
     const createDraft = missing.getByRole('button', { name: 'Create draft', exact: true })
     await branch.click()
@@ -79,7 +79,7 @@ export async function verifyLocalizedMasters({ browser, origin, adminUrl, publis
 
     await tab.goto(adminUrl + '/masters/projects/new?aposLocale=' + alternate.name)
     await title.fill('Localized project')
-    await tab.getByText('Pilih', { exact: true }).click()
+    await tab.getByRole('main').getByRole('combobox', { name: /Business category/ }).click()
     await tab.getByText(translatedTitle, { exact: true }).click()
     await tab.getByRole('button', { name: 'Save and publish', exact: true }).click()
     await tab.waitForURL(url => url.origin + url.pathname === adminUrl + '/masters/projects' && url.searchParams.get('aposLocale') === alternate.name)

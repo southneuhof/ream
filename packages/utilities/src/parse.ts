@@ -3,38 +3,41 @@ import { formatCurrency, formatDate, formatDateTime, formatDelta, formatHour, fo
 export type Formatter = (value: any) => any
 
 export interface ParserConfig {
+  locale?: string
+  currency?: string
   dictionary?: Record<string, Record<string, string>>
   formatters?: Record<string, Formatter>
 }
 
-const defaultFormatters: Record<string, Formatter> = {
-  number: formatNumber,
-  largeNumber: formatLargeNumber,
-  currency: formatCurrency,
-  month: formatMonth,
-  date: formatDate,
-  time: formatTime,
-  datetime: formatDateTime,
-  hour: formatHour,
-  delta: formatDelta,
-}
-
-let parserConfig: Required<ParserConfig> = {
-  dictionary: {},
-  formatters: { ...defaultFormatters },
-}
-
-export function configureParser(options: ParserConfig) {
-  parserConfig = {
-    dictionary: { ...parserConfig.dictionary, ...(options.dictionary || {}) },
-    formatters: { ...parserConfig.formatters, ...(options.formatters || {}) },
+function createDefaultFormatters(locale: string, currency: string): Record<string, Formatter> {
+  return {
+    number: (value) => formatNumber(value, locale),
+    largeNumber: (value) => formatLargeNumber(value, locale),
+    currency: (value) => formatCurrency(value, locale, currency),
+    month: (value) => formatMonth(value, undefined, locale),
+    date: (value) => formatDate(value, undefined, locale),
+    time: (value) => formatTime(value, undefined, locale),
+    datetime: (value) => formatDateTime(value, undefined, locale),
+    hour: formatHour,
+    delta: formatDelta,
   }
 }
 
-export function resetParserConfigForTests() {
+let activeLocale = 'id-ID'
+let activeCurrency = 'IDR'
+let customFormatters: Record<string, Formatter> = {}
+let parserConfig: { dictionary: Record<string, Record<string, string>>; formatters: Record<string, Formatter> } = {
+  dictionary: {},
+  formatters: createDefaultFormatters(activeLocale, activeCurrency),
+}
+
+export function configureParser(options: ParserConfig) {
+  if (options.locale) activeLocale = options.locale
+  if (options.currency) activeCurrency = options.currency
+  if (options.formatters) customFormatters = { ...customFormatters, ...options.formatters }
   parserConfig = {
-    dictionary: {},
-    formatters: { ...defaultFormatters },
+    dictionary: { ...parserConfig.dictionary, ...options.dictionary },
+    formatters: { ...createDefaultFormatters(activeLocale, activeCurrency), ...customFormatters },
   }
 }
 
@@ -43,6 +46,7 @@ export function hasFormatter(key: string): boolean {
 }
 
 export function parse(key: string, value: any): any {
-  if (!parserConfig.formatters[key]) return parserConfig.dictionary[key]?.[value] || value
-  return parserConfig.formatters[key](value)
+  if (hasFormatter(key)) return parserConfig.formatters[key](value)
+  const dictionary = Object.hasOwn(parserConfig.dictionary, key) ? parserConfig.dictionary[key] : undefined
+  return dictionary && Object.hasOwn(dictionary, value) ? dictionary[value] ?? value : value
 }

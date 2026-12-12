@@ -4,5 +4,5 @@ import { roles } from '../resources'
 </script>
 
 <template>
-  <ListView v-bind="roles.list()" title="Roles" :export="false" />
+  <ListView :resource="roles" title="Roles" :export="false" />
 </template>

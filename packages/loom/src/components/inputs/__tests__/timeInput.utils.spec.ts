@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTimeValue, parseTimeValue } from '../timeInput.utils'
+import { formatTimeValue, parseTimeValue } from '../dateInput.utils'
 
 describe('TimeInput value normalization', () => {
   it('defaults missing seconds to zero', () => {

@@ -1,15 +1,21 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { page } from 'vitest/browser'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { z } from 'zod'
 import ListView from '../ListView.vue'
+import TextInput from '../../inputs/TextInput.vue'
 import { FrameworkPlugin } from '../../../adapters/plugin'
-import { createFrameworkQueryClient } from '../../../query'
-import type { CollectionLoadContext, CollectionResult, CollectionSlotProps, QueryLocationAdapter, QueryValues, TableProps } from '../../../contracts'
-import type { ListViewActions } from '../../../contracts/views'
+import { createFrameworkQueryClient } from '../../../query/client'
+import type { CollectionLoadContext, CollectionResult } from '../../../contracts'
+import type { CollectionSlotProps, TableProps } from '../../core/contracts'
+import type { QueryLocationAdapter, QueryValues } from '../../../query/contracts'
+import type { ExportControls } from '../../../exports/contracts'
+import type { ListFilterField, ListViewActions } from '../contracts'
+import toolbarStyles from '../../../test/tailwind.browser.css?inline'
 
 type Role = { name: string }
-type RoleQuery = { page?: number; limit?: number } & Record<string, unknown>
+type RoleQuery = { page?: number; pageSize?: number } & Record<string, unknown>
 
 const apps: Array<ReturnType<typeof createApp>> = []
 
@@ -28,6 +34,121 @@ afterEach(() => {
 })
 
 describe('ListView collection presentation', () => {
+  it('aligns toolbar actions and inline filters at desktop and mobile widths', async () => {
+    const viewport = { width: window.innerWidth, height: window.innerHeight }
+    onTestFinished(() => page.viewport(viewport.width, viewport.height))
+    const host = document.createElement('div')
+    const style = document.createElement('style')
+    style.textContent = toolbarStyles
+    document.body.append(style, host)
+    const table: TableProps<Role, RoleQuery> = {
+      namespace: 'browser-list-view-toolbar',
+      schema: z.object({ name: z.string() }),
+      columns: { name: { label: 'Name' } },
+      data: [{ name: 'Administrator' }],
+    }
+    const app = createApp(defineComponent({
+      setup: () => () => h(ListView, {
+        title: 'Roles',
+        table,
+        export: { formats: ['xlsx'] },
+        filters: {
+          schema: z.object({ status: z.string().optional(), owner: z.string().optional(), depot: z.string().optional() }),
+          fields: {
+            status: { label: 'Status', renderer: 'text' },
+            owner: { label: 'Owner', renderer: 'text' },
+            depot: { label: 'Depot', renderer: 'text' },
+          },
+          inlineKeys: ['status', 'owner'],
+          queryKeys: ['status', 'owner', 'depot'],
+          toDraft: () => ({}),
+        },
+      }, {
+        'inline-filters': ({ field }: { field: (key: 'status' | 'owner') => ListFilterField<string> }) => [
+          h(TextInput, { ...field('status').input, class: 'w-32' }),
+          h(TextInput, { ...field('owner').input, class: 'w-32' }),
+        ],
+      }),
+    }))
+    app.use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] }))
+    app.use(FrameworkPlugin)
+    app.mount(host)
+    apps.push(app)
+
+    for (const width of [1280, 390]) {
+      await page.viewport(width, 720)
+      const search = page.getByRole('search').element().getBoundingClientRect()
+      expect(search.height).toBe(56)
+      let right = search.right
+      for (const name of ['Filter', 'Columns', 'Export']) {
+        const button = (await page.getByRole('button', { name, exact: true }).findElement()).getBoundingClientRect()
+        expect(button.left, `${name} at ${width}px`).toBeGreaterThanOrEqual(right)
+        expect(button.y + button.height / 2, `${name} at ${width}px`).toBeCloseTo(search.y + search.height / 2)
+        right = button.right
+      }
+      expect(right).toBeLessThanOrEqual(width)
+
+      const status = (await page.getByRole('textbox', { name: 'Status' }).findElement()).getBoundingClientRect()
+      const owner = (await page.getByRole('textbox', { name: 'Owner' }).findElement()).getBoundingClientRect()
+      expect(owner.left).toBeGreaterThan(status.right)
+      expect(owner.y + owner.height / 2).toBeCloseTo(status.y + status.height / 2)
+      expect(owner.right).toBeLessThanOrEqual(width)
+    }
+  })
+
+  it('previews a complete first page without another request and renders separate keyed totals', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const load = vi.fn(async () => ({ data: [{ name: 'Administrator' }], meta: { page: 1, total: 1 } }))
+    const app = createApp({
+      render: () => h(ListView, {
+        table: {
+          schema: z.object({ name: z.string() }),
+          columns: { name: { label: 'Name' } },
+          load,
+          footerRows: [{ key: 'total', cells: { name: { text: 'One role' } } }],
+        },
+        export: { formats: ['xlsx'], filename: 'roles.xlsx' },
+      }, {
+        'export-action': ({ exportControls }: { exportControls: ExportControls }) =>
+          h('button', { onClick: exportControls.openPreview }, 'Review workbook'),
+      }),
+    })
+    app.use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] }))
+    app.use(FrameworkPlugin, { uiDefaults: { exportPreviewLabel: 'Workbook preview', exportXlsxLabel: 'Save workbook' } })
+    app.mount(host)
+    apps.push(app)
+
+    await expect.element(page.getByRole('cell', { name: 'One role' })).toBeVisible()
+    await page.getByRole('button', { name: 'Review workbook' }).click()
+    await expect.element(page.getByRole('heading', { name: 'Workbook preview' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Save workbook' })).toBeEnabled()
+    const frames = document.querySelectorAll<HTMLIFrameElement>('iframe[title="Workbook preview"]')
+    expect(frames).toHaveLength(1)
+    expect(frames[0].contentDocument?.body.textContent).toContain('Administrator')
+    expect(load).toHaveBeenCalledOnce()
+
+    const exportFrames: Node[] = []
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        exportFrames.push(...Array.from(record.addedNodes).filter(node => node instanceof HTMLIFrameElement))
+      }
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    let filename: string | undefined
+    const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      filename = this.download
+    })
+    try {
+      await page.getByRole('button', { name: 'Save workbook' }).click()
+      await vi.waitFor(() => expect(filename).toBe('roles.xlsx'))
+      expect(exportFrames).toHaveLength(0)
+    } finally {
+      download.mockRestore()
+      observer.disconnect()
+    }
+  })
+
   it('renders its custom empty slot when loading returns no records', async () => {
     const table: TableProps<Role, RoleQuery> = {
       namespace: 'browser-list-view-empty-slot',
@@ -57,7 +178,7 @@ describe('ListView collection presentation', () => {
     document.body.append(host)
     const calls: Record<string, unknown>[] = []
     const presentation = ref<'table' | 'custom'>('table')
-    const initialQuery = { page: 1, limit: 10 }
+    const initialQuery = { page: 1, pageSize: 10 }
     const query = ref<RoleQuery>({ ...initialQuery })
     const updates: QueryValues[] = []
     let customState: (CollectionSlotProps<Role, RoleQuery> & { actions?: ListViewActions<Role> }) | undefined
@@ -116,10 +237,10 @@ describe('ListView collection presentation', () => {
     host.querySelector<HTMLButtonElement>('[data-next-page]')!.click()
     await frame()
     expect(calls).toHaveLength(2)
-    expect(calls[1]).toMatchObject({ page: 2, limit: 10 })
-    expect(updates).toEqual([{ page: 2, limit: 10 }])
-    expect(initialQuery).toEqual({ page: 1, limit: 10 })
-    expect(query.value).toEqual({ page: 2, limit: 10 })
+    expect(calls[1]).toMatchObject({ page: 2, pageSize: 10 })
+    expect(updates).toEqual([{ page: 2, pageSize: 10 }])
+    expect(initialQuery).toEqual({ page: 1, pageSize: 10 })
+    expect(query.value).toEqual({ page: 2, pageSize: 10 })
     expect(host.querySelector('[data-custom-record]')?.textContent).toBe('Role 2')
 
     await customState!.refresh()
@@ -135,8 +256,8 @@ describe('ListView collection presentation', () => {
 
   it('keeps query ownership across namespace and controlled mode changes', async () => {
     const values = new Map<string, QueryValues>([
-      ['roles-primary', { page: 2, limit: 10, search: 'primary' }],
-      ['roles-archive', { page: 4, limit: 10, search: 'archive' }],
+      ['roles-primary', { page: 2, pageSize: 10, search: 'primary' }],
+      ['roles-archive', { page: 4, pageSize: 10, search: 'archive' }],
     ])
     const listeners = new Map<string, Set<(query: QueryValues) => void>>()
     const writes: Array<{ namespace: string; query: QueryValues }> = []
@@ -160,7 +281,7 @@ describe('ListView collection presentation', () => {
     }
     const namespace = ref('roles-primary')
     const controlled = ref(false)
-    const parentQuery = ref<RoleQuery>({ page: 8, limit: 10, search: 'controlled' })
+    const parentQuery = ref<RoleQuery>({ page: 8, pageSize: 10, search: 'controlled' })
     const updates: QueryValues[] = []
     const loads: QueryValues[] = []
     let collectionState: CollectionSlotProps<Role, RoleQuery> | undefined
@@ -211,8 +332,8 @@ describe('ListView collection presentation', () => {
     await frame()
     expect(loads).toHaveLength(2)
     expect(loads[1]).toMatchObject({ page: 3, search: 'primary' })
-    expect(writes).toEqual([{ namespace: 'roles-primary', query: { page: 3, limit: 10, search: 'primary' } }])
-    expect(updates).toEqual([{ page: 3, limit: 10, search: 'primary' }])
+    expect(writes).toEqual([{ namespace: 'roles-primary', query: { page: 3, pageSize: 10, search: 'primary' } }])
+    expect(updates).toEqual([{ page: 3, pageSize: 10, search: 'primary' }])
 
     namespace.value = 'roles-archive'
     await frame()
@@ -224,7 +345,7 @@ describe('ListView collection presentation', () => {
     await frame()
     expect(loads).toHaveLength(4)
     expect(loads[3]).toMatchObject({ page: 5, search: 'archive' })
-    expect(writes.at(-1)).toEqual({ namespace: 'roles-archive', query: { page: 5, limit: 10, search: 'archive' } })
+    expect(writes.at(-1)).toEqual({ namespace: 'roles-archive', query: { page: 5, pageSize: 10, search: 'archive' } })
 
     controlled.value = true
     await frame()
@@ -236,7 +357,7 @@ describe('ListView collection presentation', () => {
     expect(loads[5]).toMatchObject({ page: 9, search: 'controlled' })
     expect(parentQuery.value).toMatchObject({ page: 9, search: 'controlled' })
     expect(writes).toHaveLength(2)
-    expect(updates.at(-1)).toEqual({ page: 9, limit: 10, search: 'controlled' })
+    expect(updates.at(-1)).toEqual({ page: 9, pageSize: 10, search: 'controlled' })
 
     controlled.value = false
     await frame()
@@ -244,11 +365,11 @@ describe('ListView collection presentation', () => {
     expect(loads[6]).toMatchObject({ page: 5, search: 'archive' })
     expect(updates).toHaveLength(3)
 
-    restore('roles-archive', { page: 6, limit: 10, search: 'back' })
+    restore('roles-archive', { page: 6, pageSize: 10, search: 'back' })
     await frame()
     expect(loads).toHaveLength(8)
     expect(loads[7]).toMatchObject({ page: 6, search: 'back' })
-    expect(updates.at(-1)).toEqual({ page: 6, limit: 10, search: 'back' })
+    expect(updates.at(-1)).toEqual({ page: 6, pageSize: 10, search: 'back' })
     expect(writes).toHaveLength(2)
     expect(host.querySelector<HTMLInputElement>('header input')?.value).toBe('back')
   })

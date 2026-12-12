@@ -8,11 +8,6 @@ const props = defineProps({
     required: false,
     default: 'info',
   },
-  defaultIcon: {
-    type: Boolean,
-    required: false,
-    default: true,
-  },
 })
 
 const colorMap = {

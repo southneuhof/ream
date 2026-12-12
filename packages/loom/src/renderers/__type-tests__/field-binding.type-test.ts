@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import '@southneuhof/loom/inputs/location'
 import { defineResource } from '../../resources/defineResource'
 import { defineForm } from '../../forms/defineForm'
 import type { FormRendererProps } from '../formContracts'
@@ -43,9 +44,14 @@ export const pins = defineResource({
   identity: (record: { id: string }) => record.id,
   update: {
     permission: null,
-    form: ({ id }) => ({
-      ...defineForm({ ...pinDraft, submit: (values) => ({ id: String(id), ...values }) }),
-      load: () => ({ name: 'Harbor', latitude: 0, longitude: 0 }),
-    }),
+    load: () => ({ id: 'pin', name: 'Harbor', latitude: 0, longitude: 0 }),
+    ...pinDraft,
+    submit: (values: z.output<typeof schema>, { id }) => ({ id, ...values }),
   },
 })
+
+// @ts-expect-error A literal binding cannot share a write key with another field.
+defineForm({ schema, fields: { ...pinDraft.fields, latitude: { renderer: 'number' } } })
+
+// @ts-expect-error A literal binding must write all declared keys.
+defineForm({ schema, fields: { location: { ...pinDraft.fields.location, binding: { ...pinDraft.fields.location.binding, write: () => ({ latitude: 0 }) } } } })

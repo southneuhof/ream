@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import Form from '../Form.vue'
 import TextInput from '../../inputs/TextInput.vue'
-import type { FormFieldContext } from '../../../contracts/forms'
-import type { FormPublisher } from '../../../forms/outputs'
+import type { FormFieldContext } from '../../../forms/contracts'
+import type { FormPublisher } from '../../../forms/draft'
 import { useFormInputPending } from '../useFormInputState'
 import { deferred, flush, mountCore } from './harness'
-import { defineFormOutput } from '../../../forms/outputs'
+import { defineForm } from '../../../forms/defineForm'
+import { defineFormOutput } from '../../../forms/draft'
 import type { FrameworkAdaptersInput } from '../../../adapters/projectAdapters'
 
 const mounted: Array<ReturnType<typeof mountCore>> = []
@@ -200,27 +201,32 @@ describe('Form session', () => {
   it('captures the first attempt values and keeps hidden fields omitted', async () => {
     const waiting = deferred<void>()
     const seen: unknown[] = []
+    const onSubmitted = vi.fn()
+    const resolveSecret = vi.fn(({ draft }: FormFieldContext<{ intent: string }>) => ({ renderer: 'text', visible: draft.intent === 'complete' }))
     const write = vi.fn(async (value: object) => {
       seen.push(value)
       await waiting.promise
-      return value
+      return 'saved'
     })
     const validator = vi.fn((_context: unknown) => undefined)
     const view = mount({
       schema: z.object({ name: z.string(), secret: z.string().optional(), intent: z.string() }),
-      fields: { name: { renderer: 'text' }, secret: { renderer: 'text', visible: false } },
+      fields: { name: { renderer: 'text' }, secret: resolveSecret },
       initialData: { name: 'Ada', secret: 'saved', intent: 'complete' },
       validators: [{ validate: validator }],
       submit: write,
+      onSubmitted,
     })
     await flush()
     const run = view.exposed().submit
     if (typeof run !== 'function') throw new Error('Missing submit')
+    resolveSecret.mockClear()
     const values = { intent: 'pending', secret: 'injected' }
     const first = run({ values })
     values.intent = 'changed'
     const second = run({ values: { intent: 'complete' } })
     await flush()
+    expect(resolveSecret).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ draft: expect.objectContaining({ intent: 'pending' }) }))
     expect(seen).toEqual([{ name: 'Ada', intent: 'pending' }])
     expect(validator.mock.calls[0]?.[0]).toMatchObject({ draft: { intent: 'pending' }, data: { intent: 'pending' } })
     expect(view.exposed().dirty).toBe(false)
@@ -228,6 +234,10 @@ describe('Form session', () => {
     waiting.resolve()
     await Promise.all([first, second])
     expect(write).toHaveBeenCalledOnce()
+    expect(onSubmitted).toHaveBeenCalledExactlyOnceWith({
+      result: 'saved',
+      values: { name: 'Ada', intent: 'pending' },
+    })
   })
 
 
@@ -515,6 +525,41 @@ describe('Form session', () => {
     expect(submitResult).toHaveBeenLastCalledWith({ amount: 15 }, expect.objectContaining({ context: { visible: true } }))
   })
 
+  it('keeps invalid number text and its error when the parent updates another field', async () => {
+    const model = ref({ name: 'Before', amount: 12 })
+    const schema = z.object({ name: z.string(), amount: z.number() })
+    const fields = { name: { renderer: 'text' }, amount: { renderer: 'number' } } as const
+    const save = vi.fn(async (data: { name: string; amount: number }) => data)
+    const Host = defineComponent({
+      setup: () => () => h(Form, { schema, fields, modelValue: model.value, submit: save }),
+    })
+    const view = mountCore(Host, {})
+    mounted.push(view)
+    const amountSelector = '[id$="-field-amount"]'
+    await vi.waitFor(() => expect(view.find(amountSelector)).not.toBeNull())
+    setText(view, 'amount', '1.2.3')
+    view.find(amountSelector)?.dispatchEvent(new FocusEvent('blur'))
+    await flush()
+    expect(view.text()).toContain('Enter a valid number.')
+
+    model.value = { name: 'After', amount: 12 }
+    await flush()
+    expect(view.find<HTMLInputElement>('[id$="-field-name"]')?.value).toBe('After')
+    expect(view.find<HTMLInputElement>(amountSelector)?.value).toBe('1.2.3')
+    expect(view.text()).toContain('Enter a valid number.')
+    submit(view)
+    await flush()
+    expect(save).not.toHaveBeenCalled()
+
+    model.value = { name: 'After', amount: 20 }
+    await flush()
+    expect(view.find<HTMLInputElement>(amountSelector)?.value).toBe('20')
+    expect(view.text()).not.toContain('Enter a valid number.')
+    submit(view)
+    await flush()
+    expect(save).toHaveBeenCalledWith({ name: 'After', amount: 20 }, expect.anything())
+  })
+
   it('invalidates submit validation when a control reports local text errors', async () => {
     const validationGate = deferred<void>()
     let validatorSignal: AbortSignal | undefined
@@ -687,7 +732,7 @@ describe('Form session', () => {
         id: id.value,
         initialData: { name: id.value },
         submit: submitResult,
-        onSubmitted: (result: string) => submitted.push(result),
+        onSubmitted: ({ result }: { result: string }) => submitted.push(result),
         onError: (error: unknown) => errors.push(error),
       }),
     })
@@ -746,5 +791,35 @@ describe('Form session', () => {
 
     expect(submitResult).toHaveBeenCalledOnce()
     expect(submitResult).toHaveBeenCalledWith({ shown: 'visible', retained: 'kept', fallback: 'schema default' }, expect.objectContaining({ context: {} }))
+  })
+
+  it('renders sections as fieldsets and collapses sections with all hidden fields', async () => {
+    const schema = z.object({
+      title: z.string(),
+      mode: z.string().optional(),
+      dueDate: z.string().optional(),
+    })
+    const defined = defineForm({
+      schema,
+      fields: {
+        title: { renderer: 'text', label: 'Title' },
+        mode: { renderer: 'text', label: 'Mode' },
+        dueDate: ({ draft }) => ({ renderer: 'text', label: 'Due Date', visible: draft.mode === 'scheduled' }),
+      },
+      sections: [
+        { title: 'Basics', description: 'Primary fields', fields: ['title', 'mode'] },
+        { title: 'Scheduling', fields: ['dueDate'] },
+      ],
+    })
+    const view = mount({ ...defined, initialData: { title: 'Pump check', mode: 'manual' }, submit: async () => undefined })
+    await flush()
+
+    expect(view.all('fieldset:not([aria-hidden="true"]) > legend').map((node) => node.textContent)).toEqual(['Basics'])
+    expect(view.text()).toContain('Primary fields')
+
+    setText(view, 'mode', 'scheduled')
+    await flush()
+
+    expect(view.all('fieldset:not([aria-hidden="true"]) > legend').map((node) => node.textContent)).toEqual(['Basics', 'Scheduling'])
   })
 })

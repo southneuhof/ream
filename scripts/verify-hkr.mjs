@@ -638,7 +638,7 @@ async function verifyMasterCrud(browser, origin, adminUrl, publisher) {
     await tab.getByRole('heading', { name: 'Create article', exact: true }).waitFor()
     await tab.getByRole('textbox', { name: /^Title\b/ }).fill(input.title)
     await tab.getByRole('textbox', { name: /^Display date\b/ }).fill(input.publishedOn)
-    await tab.getByText('Pilih', { exact: true }).click()
+    await tab.getByRole('main').getByRole('combobox', { name: /Categories/ }).click()
     await tab.getByText('Verification article category', { exact: true }).click()
     await tab.keyboard.press('Escape')
     const draftResponse = tab.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/carta/masters/articles')

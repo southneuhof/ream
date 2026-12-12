@@ -1,25 +1,19 @@
 <script setup lang="ts">
-import type { Master, masterFamily } from '@carta/contracts'
-import { ListView } from '@southneuhof/loom'
-import Chip from '@southneuhof/loom/components/base/Chip.vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
+import type { Master } from '@carta/contracts'
+import { Icon, ListView, StatusChip } from '@southneuhof/loom'
 import { RouterLink, useRoute } from 'vue-router'
-import type { z } from 'zod'
 import { formatDate } from '../../hkr/media/format-date'
 import { useContentLocale } from '../framework/content-locale'
 import { masterPublicationStatus } from '../master-data'
-import { masters } from '../master-resources'
-
-type ArticleFamily = z.output<typeof masterFamily>
+import { masters, type MasterRow } from '../master-resources'
 
 const route = useRoute()
 const { localeQuery } = useContentLocale()
-const list = masters.articles.list({ context: {} })
 
-function matchArticle(family: ArticleFamily, term: unknown): ArticleFamily {
+function matchArticle(family: MasterRow, term: unknown): MasterRow {
   const search = typeof term === 'string' ? term.trim().toLowerCase() : ''
   if (family.title.toLowerCase().includes(search)) return family
-  const match = family.variants.find(article => article.title.toLowerCase().includes(search))
+  const match = family.variants?.find(article => article.title.toLowerCase().includes(search))
   return match ? { ...family, ...match } : family
 }
 
@@ -31,11 +25,10 @@ function articleRoute(article: Master) {
 <template>
   <div class="articles-list">
     <ListView
-      v-bind="list"
+      :resource="masters.articles"
       title="Articles"
       :detail-route="false"
       :update-route="false"
-      :record-identity="record => ({ id: record.id, locale: record.locale })"
       :export="false"
     >
       <template #collection="{ records, query, rowActions }">
@@ -63,9 +56,9 @@ function articleRoute(article: Master) {
               </h2>
               <p v-if="article.excerpt" class="line-clamp-2 text-sm text-on-surface-variant">{{ article.excerpt }}</p>
               <div class="mt-auto flex items-center justify-between gap-2">
-                <Chip variant="tonal" :color="article.modified && article.published ? 'warning' : 'neutral'" class="text-xs">
+                <StatusChip variant="tonal" :color="article.modified && article.published ? 'warning' : 'neutral'" class="text-xs">
                   {{ masterPublicationStatus(article) }}
-                </Chip>
+                </StatusChip>
                 <div class="relative z-20">
                   <component :is="rowActions" :record="article" />
                 </div>

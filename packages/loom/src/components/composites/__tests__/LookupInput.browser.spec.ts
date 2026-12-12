@@ -3,11 +3,11 @@ import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue'
 import { z } from 'zod/v4'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import LookupInput from '../form-inputs/LookupInput.vue'
-import type { CollectionLoadContext, CollectionResult, Load } from '../../../contracts'
+import type { CollectionLoadContext, CollectionResult, Load, RecordLoadContext } from '../../../contracts'
 import { FrameworkPlugin } from '../../../adapters/plugin'
-import { createFrameworkQueryClient } from '../../../query'
+import { createFrameworkQueryClient } from '../../../query/client'
 import { defineTable } from '../../../tables/defineTable'
-import type { TableColumnContext } from '../../../contracts/tables'
+import type { TableColumnContext } from '../../../tables/contracts'
 
 const apps: App[] = []
 
@@ -36,7 +36,7 @@ function mountLookup(mountOptions: {
   disabled?: boolean
   multi?: boolean
   data?: readonly Option[]
-  loadDetail?: (context: { id: unknown; searchParameters: Record<string, unknown>; signal: AbortSignal }) => Promise<unknown>
+  loadDetail?: (context: RecordLoadContext) => Promise<unknown>
   load?: Load<CollectionLoadContext, CollectionResult<Option>>
 }) {
   const model = ref(mountOptions.model ?? null)
@@ -72,7 +72,7 @@ function mountLookup(mountOptions: {
 }
 
 function trigger(host: HTMLElement) {
-  return host.querySelector<HTMLElement>('.overlay')!
+  return host.querySelector<HTMLElement>('[data-slot="lookup-trigger"]')!
 }
 
 function dialog() {
@@ -84,7 +84,7 @@ function rowNamed(name: string) {
 }
 
 function saveButton() {
-  return [...dialog().querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Simpan'))!
+  return [...dialog().querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Save'))!
 }
 
 afterEach(() => {
@@ -96,13 +96,13 @@ describe('LookupInput real dialog', () => {
   it('selects a named record through the dialog and commits its scalar ID', async () => {
     const view = mountLookup({})
     await frame()
-    expect(trigger(view.host).textContent).toBe('Pilih')
+    expect(trigger(view.host).textContent).toBe('Select')
 
     trigger(view.host).click()
     await frame()
     expect(dialog().querySelector('table')).not.toBeNull()
-    expect(dialog().textContent).toContain('Pilih data')
-    expect(dialog().textContent).toContain('Pilih data dari daftar untuk mengisi nilai ini.')
+    expect(dialog().textContent).toContain('Select record')
+    expect(dialog().textContent).toContain('Choose a record from the list to fill this field.')
 
     rowNamed('Option two').click()
     await frame()
@@ -111,7 +111,7 @@ describe('LookupInput real dialog', () => {
 
     expect(view.model.value).toBe('two')
     expect(trigger(view.host).textContent).toContain('Option two')
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')).toBeNull())
   })
 
   it('keeps nested table context ahead of LookupInput context', async () => {
@@ -181,16 +181,6 @@ describe('LookupInput real dialog', () => {
     expect(dialog().textContent).toContain('Showing data 1–2 out of 11')
   })
 
-  it('shows an initial scalar ID label after loadDetail hydration', async () => {
-    const view = mountLookup({
-      model: 'one',
-      loadDetail: async ({ id }) => options.find((item) => item.id === id),
-    })
-    await frame()
-
-    expect(trigger(view.host).textContent).toContain('Option one')
-  })
-
   it('keeps a new staged row when committed detail hydration finishes later', async () => {
     const detail = deferred<Option>()
     const view = mountLookup({
@@ -228,7 +218,7 @@ describe('LookupInput real dialog', () => {
     rowNamed('Option two').click()
     await frame()
     const close = [...dialog().querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent?.includes('Close'))
+      .find((button) => button.getAttribute('aria-label') === 'Close')
     if (!close) throw new Error('Lookup dialog did not render its close action.')
     close.click()
     await frame()
@@ -249,13 +239,18 @@ describe('LookupInput real dialog', () => {
   it('keeps a parent replacement when older detail and staged work resolve', async () => {
     const firstDetail = deferred<Option>()
     const secondDetail = deferred<Option>()
-    const loadDetail = ({ id }: { id: unknown }) => id === 'one' ? firstDetail.promise : secondDetail.promise
-    const view = mountLookup({ model: 'one', loadDetail })
+    const loadDetail = vi.fn(({ id }: { id: unknown }) => id === 'one' ? firstDetail.promise : secondDetail.promise)
+    const view = mountLookup({
+      model: 'one',
+      data: [...options, { id: 'three', name: 'Option three' }],
+      loadDetail,
+    })
     await frame()
 
     trigger(view.host).click()
     await frame()
-    rowNamed('Option two').click()
+    rowNamed('Option three').click()
+    await frame()
     view.model.value = 'two'
     await frame()
     firstDetail.resolve(options[0]!)
@@ -266,6 +261,7 @@ describe('LookupInput real dialog', () => {
 
     expect(view.model.value).toBe('two')
     expect(trigger(view.host).textContent).toContain('Option two')
+    expect(loadDetail.mock.calls.map(([context]) => context.id)).toEqual(['one', 'two'])
   })
 
   it('revalidates an already displayed scalar under the new remote context', async () => {
@@ -290,7 +286,7 @@ describe('LookupInput real dialog', () => {
     const missing = mountLookup({
       model: 'one',
       load: async () => ({ data: options, meta: { total: 2, page: 1, pageSize: 5 } }),
-      loadDetail: async ({ searchParameters }) => searchParameters.divisionId ? undefined : options[0],
+      loadDetail: async ({ searchParameters }) => searchParameters?.divisionId ? undefined : options[0],
     })
     await frame()
     missing.setProps({ searchParameters: { divisionId: 'south' } })
@@ -300,7 +296,7 @@ describe('LookupInput real dialog', () => {
     const mismatched = mountLookup({
       model: 'one',
       load: async () => ({ data: options, meta: { total: 2, page: 1, pageSize: 5 } }),
-      loadDetail: async ({ searchParameters }) => searchParameters.divisionId ? options[1] : options[0],
+      loadDetail: async ({ searchParameters }) => searchParameters?.divisionId ? options[1] : options[0],
     })
     await frame()
     mismatched.setProps({ searchParameters: { divisionId: 'south' } })
@@ -309,8 +305,8 @@ describe('LookupInput real dialog', () => {
   })
 
   it('preserves a scalar when new-context detail fails and exposes the error', async () => {
-    const loadDetail = async ({ searchParameters }: { searchParameters: Record<string, unknown> }) => {
-      if (searchParameters.divisionId) throw new Error('Detail unavailable')
+    const loadDetail = async ({ searchParameters }: RecordLoadContext) => {
+      if (searchParameters?.divisionId) throw new Error('Detail unavailable')
       return options[0]
     }
     const view = mountLookup({
@@ -380,7 +376,7 @@ describe('LookupInput real dialog', () => {
     const view = mountLookup({
       model: 'one',
       load: async ({ searchParameters }) => ({
-        data: searchParameters.divisionId === 'south' ? [options[1]] : [options[0]],
+        data: searchParameters?.divisionId === 'south' ? [options[1]] : [options[0]],
         meta: { total: 1, page: 1, pageSize: 5 },
       }),
       loadDetail: async ({ id }) => options.find((item) => item.id === id),
@@ -420,7 +416,11 @@ describe('LookupInput real dialog', () => {
     view.setProps({ data: undefined, load })
     await frame()
 
-    expect(load).toHaveBeenCalled()
+    expect(load).not.toHaveBeenCalled()
     expect(view.model.value).toBeNull()
+    trigger(view.host).click()
+    await frame()
+    expect(rowNamed('Option two')).toBeDefined()
+    expect(load).toHaveBeenCalledOnce()
   })
 })

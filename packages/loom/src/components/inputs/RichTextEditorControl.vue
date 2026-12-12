@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, shallowRef, watch, type PropType } from 'vue'
 import type { Editor as TinyMCEEditor, RawEditorOptions } from 'tinymce'
 import Editor from '@tinymce/tinymce-vue'
-import type { BaseInputControlBindings } from '../../contracts/formControlBindings'
+import type { BaseInputControlBindings } from '../../forms/contracts'
 
 const props = defineProps({
   controlBindings: { type: Object as PropType<BaseInputControlBindings>, required: true },
@@ -10,6 +10,7 @@ const props = defineProps({
 })
 
 const modelValue = defineModel<string>()
+const emit = defineEmits<{ ready: [] }>()
 const editor = shallowRef<TinyMCEEditor | null>(null)
 const initializedEditor = shallowRef<TinyMCEEditor | null>(null)
 
@@ -37,6 +38,7 @@ function registerEditor(instance: TinyMCEEditor): void {
   instance.on('init', () => {
     initializedEditor.value = instance
     updateIframeAttributes(instance)
+    emit('ready')
   })
   instance.on('remove', () => {
     if (editor.value === instance) {

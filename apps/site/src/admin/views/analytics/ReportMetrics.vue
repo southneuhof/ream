@@ -22,6 +22,8 @@ const tone = { positive: 'text-success', negative: 'text-error' }
 </template>
 
 <style scoped>
+@reference "../../assets/main.css";
+
 .metric-rail > div:nth-child(even) {
   @apply border-l;
 }

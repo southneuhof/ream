@@ -1,14 +1,8 @@
-import type {
-  CollectionLoadContext,
-  CollectionResult,
-  Load,
-  QueryNamespace,
-  RecordIdentity,
-  RecordLoadContext,
-  RecordResult,
-  TableColumnEntry,
-  TableDefinition,
-} from '../../../contracts'
+import type { CollectionLoadContext, Load, RecordIdentity, RecordLoadContext } from '../../../contracts/load'
+import type { Source } from '../../../resources/source'
+import type { QueryNamespace } from '../../../query/contracts'
+import type { CollectionResult, RecordResult } from '../../../contracts/results'
+import type { TableColumnEntry, TableDefinition } from '../../../tables/contracts'
 
 export type LookupModelValue<TValue extends object> = string | number | TValue | TValue[] | null
 
@@ -36,7 +30,9 @@ export type LookupInputBaseProps<TValue extends object, TContext extends object 
 }
 
 export type LookupInputSource<TValue extends object> =
-  | { data: readonly TValue[]; load?: never }
-  | { data?: never; load: Load<CollectionLoadContext, CollectionResult<TValue>> }
+  | { data: readonly TValue[]; load?: never; source?: never }
+  | { data?: never; load: Load<CollectionLoadContext, CollectionResult<TValue>>; source?: never }
+
+  | { data?: never; load?: never; source: Source<CollectionLoadContext, CollectionResult<TValue>> }
 
 export type LookupInputProps<TValue extends object, TContext extends object = Readonly<Record<string, unknown>>> = LookupInputBaseProps<TValue, TContext> & LookupInputSource<TValue>

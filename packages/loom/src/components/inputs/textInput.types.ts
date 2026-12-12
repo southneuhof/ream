@@ -1,46 +1,18 @@
-import type { AriaAttributes, InputHTMLAttributes } from 'vue'
+import type { InputHTMLAttributes } from 'vue'
 
 export type TextInputConstraint = 'number' | 'integer' | 'integerString' | 'decimal' | 'text'
 export type NumericTextInputConstraint = 'number' | 'integer' | 'decimal'
-
-export interface TextInputNativeAttributes {
-  id?: InputHTMLAttributes['id']
-  name?: InputHTMLAttributes['name']
-  autocomplete?: string
-  inputmode?: InputHTMLAttributes['inputmode']
-  maxlength?: InputHTMLAttributes['maxlength']
-  minlength?: InputHTMLAttributes['minlength']
-  pattern?: InputHTMLAttributes['pattern']
-  readonly?: Extract<InputHTMLAttributes['readonly'], boolean>
-  placeholder?: InputHTMLAttributes['placeholder']
-  title?: InputHTMLAttributes['title']
-  tabindex?: InputHTMLAttributes['tabindex']
-  'aria-label'?: AriaAttributes['aria-label']
-  'aria-labelledby'?: AriaAttributes['aria-labelledby']
-  'aria-describedby'?: AriaAttributes['aria-describedby']
-  'aria-details'?: AriaAttributes['aria-details']
-  'aria-errormessage'?: AriaAttributes['aria-errormessage']
-  'aria-invalid'?: AriaAttributes['aria-invalid']
-  'aria-required'?: AriaAttributes['aria-required']
-  'aria-disabled'?: AriaAttributes['aria-disabled']
-  'aria-autocomplete'?: AriaAttributes['aria-autocomplete']
-  'aria-busy'?: AriaAttributes['aria-busy']
-  'aria-controls'?: AriaAttributes['aria-controls']
-  'aria-current'?: AriaAttributes['aria-current']
-  'aria-expanded'?: AriaAttributes['aria-expanded']
-  'aria-haspopup'?: AriaAttributes['aria-haspopup']
-  'aria-live'?: AriaAttributes['aria-live']
-  'aria-atomic'?: AriaAttributes['aria-atomic']
-  'aria-relevant'?: AriaAttributes['aria-relevant']
-  'aria-owns'?: AriaAttributes['aria-owns']
-  'aria-roledescription'?: AriaAttributes['aria-roledescription']
-}
 
 export type TextInputDataAttributes = {
   [TAttribute in `data-${string}`]?: string | number | boolean | null | undefined
 }
 
-export type TextInputProps = TextInputNativeAttributes & {
+export type TextInputProps = {
+  name?: string
+  autocomplete?: string
+  maxlength?: InputHTMLAttributes['maxlength']
+  readonly?: boolean
+  placeholder?: string
   prefix?: string
   suffix?: string
   icon?: string
@@ -62,3 +34,21 @@ export type PasswordInputProps = Omit<TextInputProps, 'type' | 'constraint'> & {
 export type TextInputModelValue<TConstraint extends readonly TextInputConstraint[]> = TConstraint extends readonly [infer TConstraintValue]
   ? TConstraintValue extends NumericTextInputConstraint ? number | undefined : string | undefined
   : number extends TConstraint['length'] ? string | number | undefined : string | undefined
+
+export type TextareaInputConstraint = 'number' | 'text'
+
+type TextareaConstraintModelValue<TConstraint extends readonly TextareaInputConstraint[]> = 1 extends TConstraint['length']
+  ? 'number' extends TConstraint[0]
+    ? Exclude<TConstraint['length'], 1> extends never
+      ? 'text' extends TConstraint[0] ? string | number | undefined : number | undefined
+      : string | number | undefined
+    : string | undefined
+  : string | undefined
+
+export type TextareaInputModelValue<
+  TConstraint extends readonly TextareaInputConstraint[] | undefined = readonly ['text', 'number'],
+> = TConstraint extends readonly TextareaInputConstraint[]
+  ? TextareaConstraintModelValue<TConstraint>
+  : TConstraint extends undefined
+    ? string | undefined
+    : never

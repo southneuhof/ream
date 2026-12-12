@@ -1,3 +1,5 @@
+import { discoverSheets } from './sheets'
+
 export type PageOrientation = 'portrait' | 'landscape'
 
 export interface ExportStyles {
@@ -185,9 +187,9 @@ async function prepare(options: PreparePrintOptions, paginate: boolean): Promise
     css.textContent = `${printCss}\n${options.orientation ? `@page{size:${options.orientation}}` : ''}\n${styles.css ?? ''}`
     document.head.append(css)
     const clone = copyLiveState(target, document.importNode(target, true))
-    const sheets = [...clone.querySelectorAll<HTMLElement>('[data-xlsx-sheet]')]
-    if (clone.hasAttribute('data-xlsx-sheet')) sheets.unshift(clone)
-    for (const [index, sheet] of sheets.entries()) sheet.style.breakBefore = index === 0 ? 'auto' : 'page'
+    for (const [index, { element }] of discoverSheets(clone).entries()) {
+      if (element.hasAttribute('data-xlsx-sheet')) element.style.breakBefore = index === 0 ? 'auto' : 'page'
+    }
     for (const script of clone.querySelectorAll('script')) script.remove()
     let content: Node = paginate ? frameHelpers(document, clone) : clone
     if (styles.mode === 'inherit') {

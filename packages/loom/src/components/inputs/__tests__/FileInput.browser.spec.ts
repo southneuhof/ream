@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue'
 import { z } from 'zod'
-import type { FormFields } from '../../../contracts/forms'
+import type { FormFields } from '../../../forms/contracts'
 import Form from '../../core/Form.vue'
 import { FrameworkPlugin } from '../../../adapters/plugin'
-import { createFrameworkQueryClient } from '../../../query'
+import { createFrameworkQueryClient } from '../../../query/client'
 import type { AssetAdapter, AssetValue } from '../../../assets/contracts'
 
 type Asset = {
@@ -215,32 +216,6 @@ describe('FileInput browser behavior', () => {
     expect(host.ownerDocument.getElementById(errorId!)?.textContent).toContain('Choose an accepted file')
   })
 
-  it('keeps the uploaded asset object visible through the canonical control value', async () => {
-    const upload = async () => asset('first.pdf')
-    const model = ref<Partial<Input>>({ file: null })
-    const host = document.createElement('div')
-    document.body.append(host)
-    const Root = defineComponent({
-      setup: () => () => h(Form, {
-        schema,
-        fields,
-        modelValue: model.value,
-        'onUpdate:modelValue': (value: Partial<Input>) => { model.value = value },
-      }),
-    })
-    const app = createApp(Root)
-    app.use(FrameworkPlugin, { adapters: { assets: assetsFor(upload) }, queryClient: createFrameworkQueryClient({ retry: 0, staleTime: 0 }) })
-    app.mount(host)
-    apps.push(app)
-    await settle()
-
-    selectFile(host.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['first'], 'first.pdf', { type: 'application/pdf' }))
-    await settle()
-
-    expect(model.value.file).toMatchObject({ kind: 'file', id: '/uploads/first.pdf' })
-    expect(host.textContent).toContain('first.pdf')
-  })
-
   it('uploads sequential multi-file selections and keeps the add controls available', async () => {
     let uploadCount = 0
     const upload = vi.fn(async () => asset(uploadCount++ === 0 ? 'first.pdf' : 'second.pdf'))
@@ -268,7 +243,7 @@ describe('FileInput browser behavior', () => {
 
     expect(model.value.files).toEqual([asset('first.pdf')])
     expect(host.textContent).toContain('first.pdf')
-    expect(host.textContent).toContain('Letakkan file anda di sini')
+    expect(host.textContent).toContain('Drop files here')
     expect(host.querySelector('input[type="file"]')).toBe(input)
     expect(input.disabled).toBe(false)
 
@@ -279,20 +254,25 @@ describe('FileInput browser behavior', () => {
     expect(model.value.files).toEqual([asset('first.pdf'), asset('second.pdf')])
     expect(host.textContent).toContain('first.pdf')
     expect(host.textContent).toContain('second.pdf')
-    expect(host.textContent).toContain('Letakkan file anda di sini')
+    expect(host.textContent).toContain('Drop files here')
   })
 
   it('blocks button and Enter submission during a deferred upload, then submits once', async () => {
     let resolveUpload!: (value: Asset) => void
     const upload = () => new Promise<Asset>((resolve) => { resolveUpload = resolve })
     const submit = vi.fn(async () => undefined)
+    const stored = asset('stored.pdf')
+    const uploadFormSchema = schema.extend({ notes: z.string() })
+    const notesValue = 'Retain the signed copy'
+    const model = ref<z.input<typeof uploadFormSchema>>({ file: null, notes: notesValue })
     const host = document.createElement('div')
     document.body.append(host)
     const Root = defineComponent({
       setup: () => () => h(Form, {
-        schema,
-        fields,
-        initialData: { file: null },
+        schema: uploadFormSchema,
+        fields: { ...fields, notes: { renderer: 'text', label: 'Notes' } },
+        modelValue: model.value,
+        'onUpdate:modelValue': (value: z.input<typeof uploadFormSchema>) => { model.value = value },
         submit,
       }),
     })
@@ -307,22 +287,26 @@ describe('FileInput browser behavior', () => {
 
     const form = host.querySelector('form')!
     const button = host.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    const notes = host.querySelector<HTMLInputElement>('input[type="text"]')!
     expect(button.disabled).toBe(true)
 
     button.click()
-    await settle()
-    form.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await userEvent.click(notes)
+    await userEvent.keyboard('{Enter}')
+    form.requestSubmit()
     await settle()
     expect(submit).not.toHaveBeenCalled()
 
-    resolveUpload(asset('first.pdf'))
+    resolveUpload(stored)
     await settle()
     expect(button.disabled).toBe(false)
+    expect(model.value.file).toEqual(stored)
+    expect(host.textContent).toContain(stored.name)
+    expect(submit).not.toHaveBeenCalled()
 
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await userEvent.keyboard('{Enter}')
     await settle()
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(submit.mock.calls[0]?.[0]).toEqual({ file: asset('first.pdf') })
+    expect(submit.mock.calls[0]?.[0]).toEqual({ file: stored, notes: notesValue })
   })
 })

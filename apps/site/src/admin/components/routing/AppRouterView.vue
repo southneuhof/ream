@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
-import Spinner from '@southneuhof/loom/components/base/Spinner.vue'
+import { LoadingState } from '@southneuhof/loom'
 </script>
 
 <template>
@@ -10,9 +10,7 @@ import Spinner from '@southneuhof/loom/components/base/Spinner.vue'
         <Suspense :timeout="0">
           <component :is="Component" />
           <template #fallback>
-            <div class="flex items-center justify-center">
-              <Spinner />
-            </div>
+            <LoadingState />
           </template>
         </Suspense>
         <slot name="after" :route="route" />

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AnalyticsSourceStatus } from '@carta/contracts'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
+import { Icon } from '@southneuhof/loom'
 import { reportDate } from './report'
 
 const props = defineProps<{ source: AnalyticsSourceStatus; title: string }>()

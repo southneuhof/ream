@@ -1,59 +1,72 @@
 <script setup lang="ts">
-import { ref, type PropType } from 'vue'
-import type { Coordinate, LocationOperations } from '../../../contracts'
+import { computed, ref, type PropType } from 'vue'
+import { Button, Card, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, IconButton } from '@southneuhof/loom-m3-vue'
+import { getOutsideInteractionSelectors } from '../../../utilities/outside-interaction'
+import type { Coordinate, LocationOperations } from '../../../contracts/location'
 import LocationInput from './LocationInput.vue'
 import BaseInput from '../../inputs/BaseInput.vue'
 import { commonProps } from '../../inputs/commonprops'
-import Dialog from '../../base/Dialog.vue'
-import Button from '@southneuhof/loom/components/base/Button.vue'
-import Card from '@southneuhof/loom/components/base/Card.vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
+import Icon from '../../base/Icon.vue'
 
 const props = defineProps({
   ...commonProps,
-  mapProvider: { type: String as PropType<"google" | "openstreetmap">, default: "google" },
+  mapProvider: { type: String as PropType<'google' | 'openstreetmap'>, default: 'openstreetmap' },
   operations: { type: Object as PropType<LocationOperations>, required: true },
+  addLabel: { type: String, default: 'Add location' },
+  emptyLabel: { type: String, default: 'No locations added yet' },
 })
-
 const modelValue = defineModel<Coordinate[]>()
+const emit = defineEmits<{ 'validation:touch': [] }>()
+const locations = computed(() => modelValue.value ?? [])
+const entries = computed(() => props.disabled ? locations.value : [null, ...locations.value])
+const draft = ref<Coordinate | null>()
+const outsideInteractionSelectors = () => [...getOutsideInteractionSelectors(), '.map-search']
 
-if (!modelValue.value) modelValue.value = []
-
-const tempLocation = ref()
+function update(next: Coordinate[]) {
+  if (props.disabled) return
+  modelValue.value = next
+  emit('validation:touch')
+}
+function save(index: number, close: () => void) {
+  const point = draft.value
+  if (!point || props.disabled) return
+  update(index < 0 ? [...locations.value, { ...point }] : locations.value.map((item, position) => position === index ? { ...point } : item))
+  close()
+}
 </script>
 
 <template>
-  <BaseInput v-bind="props" v-slot="{ controlBindings }">
-    <div class="flex flex-col gap-4">
-      <Dialog @close="() => (tempLocation = null)">
-        <template #trigger>
-          <Button v-bind="controlBindings"><Icon name="add" />Tambah Lokasi</Button>
-        </template>
-        <template #content="{ setOpen }">
-          <LocationInput v-model="tempLocation" :operations="operations" :map-provider="mapProvider" />
-          <Button @click="() => [modelValue?.push(tempLocation), setOpen(false)]">Simpan</Button>
-        </template>
-      </Dialog>
-      <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-8 flex flex-row flex-wrap gap-4">
-          <template v-if="modelValue?.length">
-            <Dialog v-for="item in modelValue" @open="() => (tempLocation = item)" @close="() => (tempLocation = null)">
-              <template #trigger>
-                <Card color="surfaceContainerHigh" class="flex h-full max-w-fit flex-row items-center">
-                  <Icon name="map-pin" />
-                  <div>{{ item.lat }}, {{ item.lng }}</div>
-                </Card>
-              </template>
-              <template #content="{ setOpen }">
-                <LocationInput v-model="tempLocation" :operations="operations" :map-provider="mapProvider" />
-                <Button @click="() => setOpen(false)">Simpan</Button>
-              </template>
-            </Dialog>
-          </template>
-          <div v-else class="text-muted">Belum ada lokasi yang ditambahkan</div>
-        </div>
-        <div class="col-span-4"></div>
+  <BaseInput v-bind="props" group-label v-slot="{ controlBindings }">
+    <div v-bind="controlBindings" role="group" class="flex flex-wrap gap-3">
+      <div v-for="(item, index) in entries" :key="item ? `${index}-${item.lat}-${item.lng}` : 'add'"
+        :class="item ? 'flex items-center gap-1' : 'w-full'">
+        <Dialog @update:open="(open) => { draft = open && item ? { ...item } : null }" v-slot="{ close }">
+          <DialogTrigger :disabled="props.disabled" as-child>
+            <Card v-if="item" as="button" v-bind="{ type: 'button' }" variant="filled" :disabled="props.disabled"
+              :interactive="!props.disabled" class="bg-surface-container-high max-w-fit flex-row items-center gap-2 px-3 py-2 text-sm tabular-nums">
+              <Icon name="map-pin" /> <span>{{ item.lat }}, {{ item.lng }}</span>
+            </Card>
+            <Button v-else type="button" variant="outlined">
+              <template #leading><Icon name="add" /></template>
+              {{ addLabel }}
+            </Button>
+          </DialogTrigger>
+          <DialogContent v-if="!props.disabled" show-close class="min-w-0 max-h-[95vh]" :preserve-outside-interaction="outsideInteractionSelectors()">
+            <DialogHeader>
+              <DialogTitle>{{ item ? 'Edit location' : addLabel }}</DialogTitle>
+              <DialogDescription>{{ item ? 'Update the selected coordinates and save.' : 'Select a location on the map and save.' }}</DialogDescription>
+            </DialogHeader>
+            <LocationInput v-model="draft" :operations="operations" :map-provider="mapProvider" />
+            <DialogFooter>
+              <Button type="button" variant="text" @click="close()">Cancel</Button>
+              <Button type="button" :disabled="!draft" @click="save(index - 1, close)">Save</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <IconButton v-if="item && !props.disabled" type="button" variant="standard" tone="error"
+          :ariaLabel="`Remove location ${index}`" @click="update(locations.filter((_, i) => i !== index - 1))"><Icon name="close" /></IconButton>
       </div>
+      <p v-if="!locations.length" class="text-sm text-on-surface-variant">{{ emptyLabel }}</p>
     </div>
   </BaseInput>
 </template>

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { z } from 'zod'
 import TreeTable from '../TreeTable.vue'
+import type { TreeRowScope } from '../contracts'
 import { flush, mountCore } from './harness'
 
 type TreeRecord = {
@@ -49,6 +50,22 @@ function visibleNames(view: ReturnType<typeof mountCore>) {
 }
 
 describe('TreeTable ownership and presentation', () => {
+  it('places nested keyed footers after each visible subtree', async () => {
+    const view = mountCore(TreeTable, treeProps({
+      data: makeTree().roots,
+      defaultExpandedKeys: ['root-a', 'child-a'],
+      subtreeFooterRows: ({ record, tree }: TreeRowScope<TreeRecord>) => tree.expanded
+        ? [{ key: 'total', cells: { status: { text: `Total ${record.name}` } } }]
+        : [],
+    }))
+    await flush()
+
+    expect(view.all('tbody tr').map((row) => row.getAttribute('data-tree-key') ?? row.textContent)).toEqual([
+      'root-a', 'child-a', 'grandchild', 'Total Child A', 'child-b', 'Total Root A', 'root-b',
+    ])
+    view.unmount()
+  })
+
   it('starts collapsed, traverses arbitrary depth in sibling order, and supplies original records in all row slots', async () => {
     const tree = makeTree()
     const cellScopes: Record<string, unknown>[] = []
@@ -80,13 +97,12 @@ describe('TreeTable ownership and presentation', () => {
     expect(view.all('.is-tree-table-disclosure-spacer')).toHaveLength(1)
     expect(cellScopes[0]?.record).toBe(tree.rootA)
     expect(cellScopes[0]?.tree).toMatchObject({ key: 'root-a', depth: 0, parentKey: null, hasChildren: true, expanded: false })
-    expect(typeof (cellScopes[0]!.tree as { toggleExpanded: unknown }).toggleExpanded).toBe('function')
     expect(prefixScopes[0]?.record).toBe(tree.rootA)
     expect(actionScopes[1]?.record).toBe(tree.rootB)
     expect((actionScopes[0]!.tree as { key: string }).key).toBe('root-a')
     expect(view.text()).toContain('status:open')
 
-    const rootDisclosure = view.find<HTMLButtonElement>('button[aria-label="Luaskan Root A"]')!
+    const rootDisclosure = view.find<HTMLButtonElement>('button[aria-label="Expand Root A"]')!
     rootDisclosure.click()
     await flush()
     expect(rowClick).not.toHaveBeenCalled()
@@ -98,7 +114,7 @@ describe('TreeTable ownership and presentation', () => {
       hasChildren: true,
       expanded: false,
     })
-    view.find<HTMLButtonElement>('button[aria-label="Luaskan Child A"]')!.click()
+    view.find<HTMLButtonElement>('button[aria-label="Expand Child A"]')!.click()
     await flush()
     expect(visibleNames(view)).toEqual(['custom:Root A', 'custom:Child A', 'custom:Grandchild', 'custom:Child B', 'custom:Root B'])
     expect(cellScopes.find((scope) => (scope.record as TreeRecord).id === 'grandchild')?.record).toBe(tree.grandchild)
@@ -126,7 +142,7 @@ describe('TreeTable ownership and presentation', () => {
     await flush()
     expect(view.all('tbody tr')).toHaveLength(4)
 
-    view.find<HTMLButtonElement>('button[aria-label="Ciutkan Root A"]')!.click()
+    view.find<HTMLButtonElement>('button[aria-label="Collapse Root A"]')!.click()
     await flush()
     expect(updates).toEqual([[]])
     expect(updates[0]).not.toBe(supplied)
@@ -173,7 +189,7 @@ describe('TreeTable ownership and presentation', () => {
     await flush()
     view.all('thead th button')[0]!.click()
     await flush()
-    expect(updateQuery).toHaveBeenCalledWith(expect.objectContaining({ sort_by: 'name', sort: 'asc' }))
+    expect(updateQuery).toHaveBeenCalledWith(expect.objectContaining({ sort: 'name', order: 'asc' }))
     expect(visibleNames(view)).toEqual(['Zebra', 'Alpha'])
     view.unmount()
   })
@@ -185,7 +201,7 @@ describe('TreeTable ownership and presentation', () => {
       TreeTable,
       treeProps({
         load,
-        querySchema: z.object({ page: z.number(), limit: z.number(), search: z.string().optional() }),
+        querySchema: z.object({ page: z.number(), pageSize: z.number(), search: z.string().optional() }),
       }),
       { slots: { error: ({ error }) => h('p', `Query error: ${(error as Error).message}`) } }
     )

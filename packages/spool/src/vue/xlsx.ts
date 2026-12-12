@@ -1,4 +1,5 @@
 import { computed, defineComponent, h, ref, toValue, type MaybeRefOrGetter, type PropType } from 'vue'
+import { exportCellText } from '../document'
 import { downloadXlsx } from '../xlsx'
 import { serializeXlsxValue, type XlsxValue } from '../workbook'
 import type { ExportStyles, PageOrientation } from '../print'
@@ -6,12 +7,12 @@ import type { ExportStyles, PageOrientation } from '../print'
 export const XlsxSheet = defineComponent({
   name: 'XlsxSheet', inheritAttrs: false,
   props: { name: { type: String, required: true }, frozenRows: { type: Number, default: 0 }, frozenColumns: { type: Number, default: 0 } },
-  setup: (props, { slots, attrs }) => () => h('section', { ...attrs, 'data-xlsx-sheet': props.name, 'data-xlsx-frozen-rows': props.frozenRows, 'data-xlsx-frozen-columns': props.frozenColumns, style: [attrs.style, { breakBefore: 'page' }] }, slots.default?.()),
+  setup: (props, { slots, attrs }) => () => h('section', { ...attrs, 'data-xlsx-sheet': props.name, 'data-xlsx-frozen-rows': props.frozenRows, 'data-xlsx-frozen-columns': props.frozenColumns }, slots.default?.()),
 })
 export const XlsxCell = defineComponent({
   name: 'XlsxCell', inheritAttrs: false,
   props: { value: { type: [String, Number, Boolean, Date, Object] as PropType<XlsxValue>, default: undefined }, numberFormat: String, header: Boolean },
-  setup: (props, { slots, attrs }) => () => h(props.header ? 'th' : 'td', { ...attrs, ...(props.value !== undefined ? { 'data-xlsx-value': serializeXlsxValue(props.value) } : {}), ...(props.numberFormat ? { 'data-xlsx-format': props.numberFormat } : {}) }, slots.default?.() ?? (props.value instanceof Date ? props.value.toLocaleDateString() : typeof props.value === 'object' && props.value !== null ? String(props.value.result ?? '') : String(props.value ?? ''))),
+  setup: (props, { slots, attrs }) => () => h(props.header ? 'th' : 'td', { ...attrs, ...(props.value !== undefined ? { 'data-xlsx-value': serializeXlsxValue(props.value) } : {}), ...(props.numberFormat ? { 'data-xlsx-format': props.numberFormat } : {}) }, slots.default?.() ?? exportCellText({ value: props.value ?? null })),
 })
 export const XlsxColumn = defineComponent({
   name: 'XlsxColumn', inheritAttrs: false,

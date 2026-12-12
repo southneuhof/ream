@@ -15,91 +15,9 @@ const stylesheetImports = source => [...source.matchAll(/^import ['"]([^'"]+\.cs
 const presentationOf = source => source.includes('</script>') ? source.split('</script>', 2)[1] : ''
 const packageDigest = entries => digest(JSON.stringify(entries.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)))
 
-const sourceAliases = {
-  'tailwind.config.cjs': 'tailwind.config.js',
-  'postcss.config.cjs': 'postcss.config.js',
-  'src/layouts/AuthenticatedLayout.vue': 'src/routes/(authenticated)/authenticated.layout.vue',
-  'src/layouts/PublicLayout.vue': 'src/routes/(public)/public.layout.vue',
-  'src/views/Login.vue': 'src/routes/(public)/auth/login/index.route.vue',
-}
-
-const localEdits = {
-  'packages/loom/src/components/composites/form-inputs/TableInput.vue': [
-    ...['arrow-up', 'arrow-down'].map(name => [
-      `><template #icon><Icon name="${name}" aria-hidden="true" /></template>\n          </Button>`,
-      `><Icon name="${name}"\n          /></Button>`,
-    ]),
-    ...['delete-bin', 'add'].map(name => [
-      `<template #icon><Icon name="${name}" aria-hidden="true" /></template>`,
-      `<Icon name="${name}" />`,
-    ]),
-  ],
-  'packages/loom/src/components/inputs/DateRangeInput.vue': [
-    ['  format: String,\n  autoApply: Boolean,\n  withTimePicker: { type: Boolean, default: true },\n', ''],
-    [`:range="unit === 'arbitrary' && (autoApply ? { partialRange: false } : true)"`, `:range="unit === 'arbitrary'"`],
-    [`      :format="format || displayFormatter"
-      :auto-apply="autoApply"
-      :enable-time-picker="withTimePicker"`, '      :format="displayFormatter"'],
-  ],
-  'index.html': [
-    ['    <title>Admin Panel</title>\n', ''],
-    ['    <meta name="robots" content="noindex">\n', ''],
-    ['      <AdminPanel client:only="vue">\n        <div slot="fallback"', '      <div'],
-    ['      </AdminPanel>\n', ''],
-    ['  </body>', '    <script type="module" src="/src/main.ts"></script>\n  </body>'],
-  ],
-  'public/site.webmanifest': [
-    ['"name": "Admin Panel"', '"name": "MyWebSite"'],
-    ['"short_name": "Admin Panel"', '"short_name": "MySite"'],
-    ['"src": "./web-app-manifest-192x192.png"', '"src": "/web-app-manifest-192x192.png"'],
-    ['"src": "./web-app-manifest-512x512.png"', '"src": "/web-app-manifest-512x512.png"'],
-  ],
-  'tailwind.config.cjs': [
-    ["'./src/pages/admin/**/*.astro', './src/admin/**/*.{vue,js,ts}'", "'./index.html', './src/**/*.{vue,js,ts}'"],
-  ],
-  'src/assets/main.css': [["url('./fonts/", "url('/src/assets/fonts/"]],
-  'src/assets/corporate/common/Logo.vue': [["app-logo.svg?url'", "app-logo.svg'"]],
-  'src/App.vue': [[
-    '      <WispHost\n        v-if="wispConnection && !error && !identityFailed"\n        :key="`${wispConnection.accountId}:${wispConnection.url}`"\n        v-bind="wispConnection"\n      />\n',
-    '',
-  ]],
-  'src/layouts/AuthenticatedLayout.vue': [
-    ['>Admin Panel<', '>Information System<'],
-    [' has-[>.editor-pane]:h-full has-[>.editor-pane]:overflow-hidden has-[>.editor-pane]:px-0 has-[>.editor-pane]:pt-0 has-[>.editor-pane]:pb-[var(--mobile-navigation-clearance)] lg:has-[>.editor-pane]:h-auto lg:has-[>.editor-pane]:pb-0', ''],
-    ['<template #after="{ route }">', '<template #after>'],
-    [`<div v-if="!route.meta.editorPane" aria-hidden="true"`, '<div aria-hidden="true"'],
-  ],
-  'src/components/routing/AppRouterView.vue': [
-    ['v-slot="{ Component, route }"', 'v-slot="{ Component }"'],
-    [` :class="{ 'editor-pane h-full min-h-0': route.meta.editorPane }"`, ''],
-    ['<slot name="after" :route="route" />', '<slot name="after" />'],
-  ],
-  'src/layouts/PublicLayout.vue': [
-    ["login-background.svg?url'", "login-background.svg'"],
-    ["url('${LoginBackground}')", 'url(${LoginBackground})'],
-  ],
-  'src/components/navigations/MobileNavigation.vue': [['>Admin Panel<', '>Information System<']],
-  'src/views/Login.vue': [['>Admin Panel<', '>Demo App<']],
-}
-
 function localWebPath(file) {
-  if (file === 'index.html') return 'apps/site/src/pages/admin/[...path].astro'
   if (file.startsWith('src/')) return 'apps/site/src/admin/' + file.slice('src/'.length)
-  if (file.startsWith('public/')) return 'apps/site/public/admin/' + file.slice('public/'.length)
-  return 'apps/site/' + file
-}
-
-function upstreamSource(file, source) {
-  if (file === 'index.html') {
-    const document = source.indexOf('<!DOCTYPE html>')
-    if (document === -1) return ''
-    source = source.slice(document).replaceAll('href="/admin/', 'href="/')
-  }
-  for (const [current, original] of localEdits[file] ?? []) {
-    if (!source.includes(current)) return ''
-    source = source.replaceAll(current, original)
-  }
-  return source
+  return 'apps/site/public/admin/' + file.slice('public/'.length)
 }
 
 const refreshing = process.argv[2] === '--refresh'
@@ -109,7 +27,7 @@ if (refreshing) {
   const git = (...args) => execFileSync('git', ['-C', reference, ...args])
   lock.revision = git('rev-parse', '--verify', revision + '^{commit}').toString().trim()
   const source = file => git('show', lock.revision + ':' + file)
-  const webSource = file => source('apps/web/' + (sourceAliases[file] ?? file))
+  const webSource = file => source('apps/web/' + file)
   for (const directory of Object.keys(lock.packages)) {
     const paths = lines(git('ls-tree', '-rz', '--name-only', lock.revision, '--', directory).toString())
     lock.packages[directory] = packageDigest(paths.map(path => [path, digest(source(path))]))
@@ -123,7 +41,12 @@ function fileDigest(path, sourcePath = path) {
   const filename = join(root, path)
   if (!existsSync(filename)) return null
   const bytes = readFileSync(filename)
-  return digest(localEdits[sourcePath] ? upstreamSource(sourcePath, bytes.toString()) : bytes)
+  if (sourcePath !== 'src/assets/main.css') return digest(bytes)
+  const css = bytes.toString()
+    .replace('@source "../";\n@source "../../pages/admin";', '@source "../../src";')
+    .replace('../../../../../packages/', '../../../../packages/')
+    .replace('../../../../../node_modules/', '../../node_modules/')
+  return digest(css)
 }
 
 for (const [directory, expected] of Object.entries(lock.packages)) {
@@ -143,10 +66,7 @@ for (const [file, expected] of Object.entries(lock.presentation)) {
   const path = localWebPath(file)
   const filename = join(root, path)
   const source = existsSync(filename) ? readFileSync(filename, 'utf8') : ''
-  let presentation = upstreamSource(file, presentationOf(source))
-  if (file === 'src/views/Login.vue') presentation = presentation.replace(' role="alert"', '')
-  if (file === 'src/components/navigations/sidebar/rail/Sidebar.vue') presentation = presentation.replaceAll('<Icon aria-hidden="true"', '<Icon')
-  if (file === 'src/components/routing/AppRouterView.vue') presentation = presentation.replace(':key="route.path"', ':key="routeViewKey"')
+  const presentation = presentationOf(source)
   if (digest(presentation) !== expected) mismatches.push(path)
 }
 

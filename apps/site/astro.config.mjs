@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'astro/config'
 import node from '@astrojs/node'
@@ -31,6 +32,7 @@ export default defineConfig({
     }),
   ],
   vite: {
+    plugins: [tailwindcss()],
     ssr: { noExternal: ['@apostrophecms/apostrophe-astro', 'cookie'] },
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src/admin', import.meta.url)) },

@@ -20,7 +20,9 @@ describe('TableInput surface', () => {
 
     expect(view.text()).toContain('First')
     expect(view.text()).toContain('Second')
-    expect(view.text()).toContain('Tambah')
+    expect(view.text()).toContain('Add')
+    const addButton = view.all<HTMLButtonElement>('button').find((button) => button.textContent?.includes('Add'))
+    expect(addButton?.hasAttribute('aria-labelledby')).toBe(false)
     expect(view.all('[aria-label="Edit row"]')).toHaveLength(2)
     expect(view.all('[aria-label="Delete row"]')).toHaveLength(2)
     expect(view.all('[aria-label="Row actions"]')).toHaveLength(2)
@@ -28,17 +30,45 @@ describe('TableInput surface', () => {
     expect(view.all('[aria-label="Row actions"]')[0].className).toContain('gap-1')
     expect(view.text()).not.toContain('DataCloneError')
     view.unmount()
+
+    const labeled = mountCore(TableInput, { id: 'checklist-field', table, form, toDraft, addLabel: 'Add checklist item', modelValue: [] })
+    const customAdd = labeled.all<HTMLButtonElement>('button').find((button) => button.textContent?.includes('Add checklist item'))
+    expect(customAdd).not.toBeUndefined()
+    expect(customAdd?.id).not.toBe('checklist-field')
+    expect(labeled.find('[role="group"]')?.id).toBe('checklist-field')
+    labeled.unmount()
   })
 
   it('uses the row form input factory for a new row', async () => {
     const view = mountCore(TableInput, { table, form, toDraft, modelValue: [] })
-    const createButton = view.all('button').find((button) => button.textContent?.includes('Tambah'))
+    const createButton = view.all('button').find((button) => button.textContent?.includes('Add'))
 
     createButton?.click()
     await flush()
 
     expect(document.body.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe('Draft row')
     view.unmount()
+  })
+
+  it('adds a row when the initial model is undefined', async () => {
+    let emittedRows: unknown
+    const view = mountCore(TableInput, {
+      table,
+      form,
+      toDraft,
+      modelValue: undefined,
+      'onUpdate:modelValue': (rows: unknown) => { emittedRows = rows },
+    })
+    try {
+      view.all('button').find((button) => button.textContent?.includes('Add'))?.click()
+      await flush()
+      document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')?.click()
+      await flush(10)
+
+      expect(emittedRows).toEqual([{ id: 'generated', name: 'Draft row' }])
+    } finally {
+      view.unmount()
+    }
   })
 
   it('maps stored rows to form input and replaces rows with parsed output', async () => {
@@ -70,7 +100,7 @@ describe('TableInput surface', () => {
     view.unmount()
   })
 
-  it('hides mutation controls and reordering while disabled', () => {
+  it('hides mutation controls while disabled', () => {
     const view = mountCore(TableInput, {
       table,
       form,
@@ -81,56 +111,20 @@ describe('TableInput surface', () => {
       rowKey: 'id',
     })
 
-    expect(view.text()).not.toContain('Tambah')
+    expect(view.text()).not.toContain('Add')
     expect(view.find('[aria-label="Edit row"]')).toBeNull()
     expect(view.find('[aria-label="Delete row"]')).toBeNull()
-    expect(view.find('.sortable-chosen')).toBeNull()
     view.unmount()
-  })
-
-  it('requires rowKey when reordering is enabled', () => {
-    expect(() => mountCore(TableInput, { table, form, toDraft, modelValue: [first], reorderable: true })).toThrow(
-      '[loom] TableInput reorderable mode requires rowKey.',
-    )
-  })
-
-  it('rejects table-owned data and loader bindings', () => {
-    expect(() => mountCore(TableInput, { table: { ...table, data: [first] }, modelValue: [] })).toThrow(
-      '[loom][COMPOSITE_BINDING_CONFLICT] TableInput table.data is owned by TableInput.',
-    )
-    expect(() => mountCore(TableInput, { table: { ...table, load: () => ({ data: [first] }) }, modelValue: [] })).toThrow(
-      '[loom][COMPOSITE_BINDING_CONFLICT] TableInput table.load is owned by TableInput.',
-    )
-  })
-
-  it('rejects row form submit, loader, and model bindings', () => {
-    expect(() => mountCore(TableInput, { table, form: { ...form, submit: () => first }, toDraft, modelValue: [] })).toThrow(
-      '[loom][COMPOSITE_BINDING_CONFLICT] TableInput form.submit is owned by TableInput.',
-    )
-    expect(() => mountCore(TableInput, { table, form: { ...form, load: () => ({ name: 'First' }) }, toDraft, modelValue: [] })).toThrow(
-      '[loom][COMPOSITE_BINDING_CONFLICT] TableInput form.load is owned by TableInput.',
-    )
-    expect(() => mountCore(TableInput, { table, form: { ...form, modelValue: { name: 'First' } }, toDraft, modelValue: [] })).toThrow(
-      '[loom][COMPOSITE_BINDING_CONFLICT] TableInput form.modelValue is owned by TableInput.',
-    )
   })
 
   it('keeps read-only rows free of editor and reorder controls', () => {
     const view = mountCore(TableInput, { table, modelValue: [first] })
 
     expect(view.text()).toContain('First')
-    expect(view.text()).not.toContain('Tambah')
+    expect(view.text()).not.toContain('Add')
     expect(view.find('[aria-label="Edit row"]')).toBeNull()
     expect(view.find('[aria-label="Delete row"]')).toBeNull()
     view.unmount()
-
-    expect(() => mountCore(TableInput, { table, modelValue: [first], reorderable: true, rowKey: 'id' })).toThrow(
-      '[loom][COMPOSITE_BINDING_CONFLICT] TableInput read-only mode cannot reorder rows.',
-    )
-
-    expect(() => mountCore(TableInput, { table, modelValue: [first], rowKey: 'id' })).toThrow(
-      '[loom][COMPOSITE_BINDING_CONFLICT] TableInput read-only mode cannot reorder rows.',
-    )
   })
 
   it('preserves create-button and table customization slots', () => {

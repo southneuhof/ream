@@ -1,3 +1,4 @@
+import type { FormRendererModelValue, FormRendererProps } from '@southneuhof/loom/renderers'
 import type { AssetValue } from '@southneuhof/loom/assets'
 import type { FileManagerPluginOptions, FileManagerValueAdapter, ManagedAsset } from '@southneuhof/loom/file-manager'
 
@@ -54,3 +55,10 @@ const asyncOptions: FileManagerPluginOptions = {
 }
 
 void [syncOptions, asyncOptions]
+
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
+type Assert<T extends true> = T
+
+export type FileManagerModel = Assert<Equal<FormRendererModelValue<'file-manager'>, AssetValue | AssetValue[] | null>>
+export type FileManagerMulti = Assert<Equal<FormRendererProps<'file-manager'>['multi'], boolean | undefined>>

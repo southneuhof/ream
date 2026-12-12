@@ -1,32 +1,90 @@
-import { ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import { useDropZone } from '@vueuse/core'
+import type { UploadProgress } from '../../contracts/upload'
+import { useOptionalFileManager } from '../../file-manager/provider'
+import type { FileInputMode, FileInputModelValue, FileInputProps } from './fileInput.types'
+import { useFileInputController } from './useFileInputController'
 
-export function useFileAcquisition(options: {
-  disabled: () => boolean
-  acceptFiles: (files: readonly File[]) => void
-}) {
-  const input = ref<HTMLInputElement>()
-  const dropZone = ref<HTMLElement>()
-  const { isOverDropZone } = useDropZone(dropZone, (files) => {
-    if (!options.disabled() && files?.length) options.acceptFiles(files)
+type FileControlOptions<TMode extends FileInputMode, TMulti extends boolean> = {
+  props: FileInputProps<TMode, TMulti>
+  model: Ref<FileInputModelValue<TMode, TMulti> | undefined>
+  imageOnly?: boolean
+  defaultAccept?: readonly string[]
+  emit: (event: 'validation:touch') => void
+  report: (message: string | undefined) => void
+}
+
+export function useFileControl<TMode extends FileInputMode, TMulti extends boolean>(options: FileControlOptions<TMode, TMulti>) {
+  const { props, model, imageOnly, defaultAccept = imageOnly ? ['image/*'] : [], emit, report } = options
+  const mode = computed<FileInputMode>(() => props.mode ?? 'asset')
+  const multi = computed(() => props.multi ?? false)
+  const acceptTypes = computed(() => props.accept ?? defaultAccept)
+  const maxFileSize = computed(() => props.maxSize ?? 10)
+  const controller = useFileInputController({
+    mode: () => mode.value, multi: () => multi.value, accept: () => acceptTypes.value, maxSize: () => maxFileSize.value,
+    limit: () => props.limit, disabled: () => Boolean(props.disabled), imageOnly,
+    destination: () => props.destination, transform: () => props.transform, upload: () => props.upload,
+    modelValue: () => model.value, setModelValue: (value) => { model.value = value as FileInputModelValue<TMode, TMulti> },
+    error: () => props.error, validationError: report, validationTouch: () => emit('validation:touch'),
   })
+  return { controller, mode, multi, acceptTypes, maxFileSize }
+}
 
-  function handleInputChange(event: Event): void {
-    if (!(event.currentTarget instanceof HTMLInputElement)) return
-    const target = event.currentTarget
-    if (!options.disabled()) options.acceptFiles(Array.from(target.files ?? []))
-    target.value = ''
+export function useUploadInput<TMode extends FileInputMode, TMulti extends boolean>(options: FileControlOptions<TMode, TMulti>) {
+  const { props } = options
+  const fileManager = useOptionalFileManager()
+  const { controller, mode, multi, acceptTypes, maxFileSize } = useFileControl(options)
+  const canChoose = computed(() => !props.disabled && controller.canAdd.value)
+  const fileInput = ref<HTMLInputElement>()
+  const dropZone = ref<HTMLElement>()
+  const { isOverDropZone } = useDropZone(dropZone, (files) => { if (files) controller.acceptFiles(files) })
+  const canBrowse = computed(() => Boolean(fileManager) && mode.value === 'asset')
+  const pickerOpen = ref(false)
+
+  function handleInputChange(event: Event) {
+    const input = event.currentTarget as HTMLInputElement
+    controller.acceptFiles(Array.from(input.files ?? []))
+    input.value = ''
   }
 
-  function handleDrop(event: DragEvent): void {
-    event.preventDefault()
-    if (options.disabled() || !event.dataTransfer) return
-    options.acceptFiles(Array.from(event.dataTransfer.files))
+  return {
+    controller, fileInput, dropZone, isOverDropZone, handleInputChange, multi, acceptTypes, maxFileSize,
+    canAdd: controller.canAdd, canBrowse, pickerOpen,
+    handleDrop(event: DragEvent) {
+      event.preventDefault()
+      if (event.dataTransfer) controller.acceptFiles(Array.from(event.dataTransfer.files))
+    },
+    openDevicePicker: () => { if (canChoose.value) fileInput.value?.click() },
+    openFileManager: () => { if (canChoose.value && canBrowse.value) pickerOpen.value = true },
   }
+}
 
-  function openPicker(): void {
-    if (!options.disabled()) input.value?.click()
-  }
+export function progressPercentage(progress?: UploadProgress): number | undefined {
+  if (!progress?.total || progress.total <= 0) return undefined
+  return Math.min(100, Math.max(0, Math.round((progress.loaded / progress.total) * 100)))
+}
 
-  return { input, dropZone, isOverDropZone, handleInputChange, handleDrop, openPicker }
+export function useFileObjectUrls(files: () => readonly File[]) {
+  const urls = shallowRef(new Map<File, string>())
+  watch(files, (next) => {
+    const current = new Map<File, string>()
+    for (const file of new Set(next)) {
+      try {
+        current.set(file, urls.value.get(file) ?? URL.createObjectURL(file))
+      } catch {
+        continue
+      }
+    }
+    for (const [file, url] of urls.value) if (!current.has(file)) URL.revokeObjectURL(url)
+    urls.value = current
+  }, { immediate: true, flush: 'sync' })
+  onBeforeUnmount(() => { for (const url of urls.value.values()) URL.revokeObjectURL(url) })
+  return (file: File) => urls.value.get(file)
+}
+
+export function canvasFile(canvas: HTMLCanvasElement, name: string, error: string): Promise<File> {
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => {
+    if (blob) resolve(new File([blob], name, { type: 'image/png' }))
+    else reject(new Error(error))
+  }, 'image/png'))
 }

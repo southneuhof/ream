@@ -1,17 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
 import { FormView } from '@southneuhof/loom'
+import { useContentLocale } from '../framework/content-locale'
 import { pages } from '../resources'
 
-const props = defineProps<{ id: string }>()
-const route = useRoute()
-const form = computed(() => pages.update({
-  id: props.id,
-  searchParameters: { aposLocale: route.query.aposLocale },
-}))
+defineProps<{ id: string }>()
+const { locale, localeError } = useContentLocale()
 </script>
 
 <template>
-  <FormView v-bind="form" title="Page settings" />
+  <p v-if="localeError" role="alert">{{ localeError.message }}</p>
+  <FormView v-if="locale" :resource="pages" mode="edit" :id="id" :scope="{ aposLocale: locale.name }" :context="locale" title="Page settings" />
 </template>

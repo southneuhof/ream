@@ -16,6 +16,8 @@
     "tailwind-merge": "^1.13.1"
   },
   "devDependencies": {
+    "jsdom": "^20.0.3",
+    "typescript": "7.0.2",
     "vitest": "^2.1.9"
   },
   "scripts": {

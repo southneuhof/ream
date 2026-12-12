@@ -2,20 +2,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, ref, toRaw, type Component } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { z } from 'zod'
-import type { CollectionSlotProps, DetailViewControls, DetailViewReadyProps, QueryValues, RecordIdentity } from '../../../contracts'
-import type { ListViewSlotActions } from '../../../contracts/views'
+import type { CollectionSlotProps } from '../../core/contracts'
+import type { DetailViewControls, DetailViewReadyProps, ListFilterField, ListViewSlotActions } from '../contracts'
+import type { QueryValues } from '../../../query/contracts'
+import type { RecordIdentity } from '../../../contracts'
+import { useResourceRuntime } from '../../../adapters/resourceRuntime'
 import { FrameworkPlugin } from '../../../adapters/plugin'
 import ListView from '../ListView.vue'
 import DetailView from '../DetailView.vue'
+import PageHeader from '../PageHeader.vue'
 import FormView from '../FormView.vue'
 import Detail from '../../core/Detail.vue'
 import Form from '../../core/Form.vue'
+import SelectInput from '../../inputs/SelectInput.vue'
+import TextInput from '../../inputs/TextInput.vue'
 import { deferred, flush, mountCore } from '../../core/__tests__/harness'
 import { testAssetAdapter } from '../../inputs/__tests__/harness'
 import type { AssetAdapter } from '../../../assets/contracts'
 import { defineResource } from '../../../resources/defineResource'
 import { useFrameworkQueryClient } from '../../../query/client'
-import { resetResourceRuntimeForTests } from '../../../resources/runtime'
 import { toast } from 'vue-sonner'
 
 const tableProps = {
@@ -89,7 +94,7 @@ describe('ListView', () => {
   })
 
   it('updates visible columns immediately, coalesces persistence, and reset cancels pending visibility', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const storage = installStorage()
     let view: ReturnType<typeof mountCore> | undefined
     try {
@@ -107,8 +112,9 @@ describe('ListView', () => {
       await flush()
 
       view.find<HTMLButtonElement>('[aria-label="Columns"]')!.click()
+      await vi.advanceTimersByTimeAsync(0)
       await flush()
-      const statusSwitch = [...document.querySelectorAll<HTMLButtonElement>('label button')][1]
+      const statusSwitch = [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="switch"]')][1]
       statusSwitch.click()
       await flush()
       expect(view.all('th').map((cell) => cell.textContent)).toEqual(['Nama'])
@@ -143,7 +149,7 @@ describe('ListView', () => {
   })
 
   it('flushes final column visibility when unmounted before debounce expiry', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const storage = installStorage()
     let view: ReturnType<typeof mountCore> | undefined
     try {
@@ -160,8 +166,9 @@ describe('ListView', () => {
       })
       await flush()
       view.find<HTMLButtonElement>('[aria-label="Columns"]')!.click()
+      await vi.advanceTimersByTimeAsync(0)
       await flush()
-      ;[...document.querySelectorAll<HTMLButtonElement>('label button')][1].click()
+      ;[...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="switch"]')][1].click()
       await flush()
 
       view.unmount()
@@ -175,6 +182,43 @@ describe('ListView', () => {
       expect(storage.setItem).toHaveBeenCalledTimes(1)
     } finally {
       view?.unmount()
+      storage.restore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('writes pending visibility to the original namespace and aligns the new footer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const storage = installStorage()
+    const namespace = ref('original')
+    const Host = defineComponent({
+      setup: () => () => h(ListView, {
+        table: {
+          namespace: namespace.value,
+          schema: z.object({ name: z.string(), status: z.string() }),
+          columns: { name: { label: 'Name' }, status: { label: 'Status' } },
+          data: [{ name: 'Admin', status: 'active' }],
+          footerRows: [{ key: 'summary', cells: { status: { text: 'One active role' } } }],
+        },
+      }),
+    })
+    const view = mountCore(Host, {})
+    try {
+      await flush()
+      view.find<HTMLButtonElement>('[aria-label="Columns"]')!.click()
+      await vi.advanceTimersByTimeAsync(0)
+      document.querySelectorAll<HTMLElement>('[role="dialog"] [role="switch"]')[1].click()
+      await flush()
+      expect(view.all('tfoot td').map((cell) => cell.textContent)).toEqual([''])
+
+      namespace.value = 'next'
+      await flush()
+      await vi.advanceTimersByTimeAsync(200)
+      expect(view.all('tfoot td').map((cell) => cell.textContent)).toEqual(['', 'One active role'])
+      expect(storage.values.get('is-framework:original:table:visible-columns')).toBe('{"known":["name","status"],"visible":["name"]}')
+      expect(storage.values.has('is-framework:next:table:visible-columns')).toBe(false)
+    } finally {
+      view.unmount()
       storage.restore()
       vi.useRealTimers()
     }
@@ -282,10 +326,8 @@ describe('ListView', () => {
     expect((actions!.updateRoute as (record: Record<string, unknown>) => unknown)({ id: '1' })).toEqual({ name: 'test-route', params: { id: '1' } })
     expect((actions!.can as (operation: string, record?: Record<string, unknown>) => boolean)('delete', { id: '1' })).toBe(true)
     expect((actions!.can as (operation: string, record?: Record<string, unknown>) => boolean)('delete', { id: '2' })).toBe(false)
-    expect(typeof actions!.deleteRecord).toBe('function')
     expect(collectionKeys).not.toContain('load')
     expect(collectionKeys).not.toContain('data')
-    expect(Object.keys(actions!)).toEqual(['createRoute', 'detailRoute', 'updateRoute', 'can', 'deleteRecord', 'deleteState'])
     view.unmount()
   })
 
@@ -332,7 +374,7 @@ describe('ListView', () => {
       table: {
         schema: z.object({ name: z.string() }),
         columns: { name: { label: 'Nama', read: (record: { name: string }) => record.name } },
-        query: { page: 4, limit: 10 },
+        query: { page: 4, pageSize: 10 },
         load: ({ query }: { query: Record<string, unknown> }) => {
           contexts.push({ ...query })
           return { data: [{ name: 'Admin' }] }
@@ -347,18 +389,73 @@ describe('ListView', () => {
     await vi.advanceTimersByTimeAsync(300)
     await flush()
 
-    expect(contexts.at(-1)).toMatchObject({ search: 'admin', page: 1, limit: 10 })
+    expect(contexts.at(-1)).toMatchObject({ search: 'admin', page: 1, pageSize: 10 })
     view.unmount()
     vi.useRealTimers()
   })
 
-  it('renders model-bound filter Form and resets filters without clearing search or limit', async () => {
+  it('updates a custom body and its export from search and filter changes', async () => {
+    const rows = [{ id: '1', name: 'North Depot', status: 'open' }, { id: '2', name: 'North Office', status: 'closed' }, { id: '3', name: 'South Depot', status: 'open' }]
+    const loadExport = vi.fn(async () => [rows[0]!])
+    const resource = defineResource({
+      key: 'custom-body',
+      identity: (row: typeof rows[number]) => row.id,
+      fields: { name: { label: 'Site' } },
+      exports: { list: { load: loadExport } },
+      list: {
+        permission: null, columns: ['name'],
+        load: ({ query }) => {
+          const data = rows.filter(row => (!query.search || row.name.includes(String(query.search))) && (!query.status || row.status === query.status))
+          return { data, meta: { page: 1, total: data.length, pageSize: 10 } }
+        },
+      },
+    })
+    const view = mountCore(ListView, {
+      resource,
+      filters: {
+        schema: z.object({ status: z.string().optional() }),
+        fields: { status: { renderer: 'text' } },
+        queryKeys: ['status'],
+        toDraft: (query: QueryValues) => ({ status: query.status }),
+      },
+    }, {
+      slots: {
+        body: scope => {
+          const { records, exportControls } = scope as unknown as CollectionSlotProps<typeof rows[number]> & { exportControls: { openPreview: () => void } }
+          return h('section', [
+            h('p', { 'data-custom-rows': '' }, records.map(record => record.name).join(', ')),
+            h('button', { onClick: exportControls.openPreview }, 'Preview selection'),
+          ])
+        },
+      },
+    })
+    try {
+      const body = () => view.find('[data-custom-rows]')?.textContent
+      await vi.waitFor(() => expect(body()).toBe('North Depot, North Office, South Depot'))
+      const search = view.find<HTMLInputElement>('header input')!
+      search.value = 'North'
+      search.dispatchEvent(new Event('input'))
+      await vi.waitFor(() => expect(body()).toBe('North Depot, North Office'))
+      view.find<HTMLButtonElement>('[aria-label="Filter"]')?.click()
+      await flush()
+      const filter = document.querySelector<HTMLInputElement>('[id$="-field-status"]')!
+      filter.value = 'open'
+      filter.dispatchEvent(new Event('input'))
+      await vi.waitFor(() => expect(body()).toBe('North Depot'))
+      view.all('button').find(button => button.textContent === 'Preview selection')?.click()
+      await vi.waitFor(() => expect(loadExport).toHaveBeenCalledWith(expect.objectContaining({ query: { search: 'North', status: 'open' } })))
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('shows active filters and preserves automatic apply, confirmation, and reset', async () => {
     const contexts: Record<string, unknown>[] = []
-    const { view } = mountControlledListView({
+    const { view, updates } = mountControlledListView({
       table: {
         schema: z.object({ name: z.string() }),
         columns: { name: { label: 'Nama', read: (record: { name: string }) => record.name } },
-        query: { search: 'admin', limit: 25, page: 3 },
+        query: { search: 'admin', pageSize: 25, page: 3 },
         load: ({ query }: { query: Record<string, unknown> }) => {
           contexts.push({ ...query })
           return { data: [{ name: 'Admin' }] }
@@ -374,17 +471,27 @@ describe('ListView', () => {
     })
     await flush()
 
-    view.find<HTMLButtonElement>('[aria-label="Filter"]')!.click()
+    const trigger = view.find<HTMLButtonElement>('[aria-label="Filter"]')!
+    trigger.click()
     await flush()
     const filter = document.querySelector<HTMLInputElement>('[id$="-field-active"]')!
     filter.value = 'no'
     filter.dispatchEvent(new Event('input'))
     await flush()
-    expect(contexts.at(-1)).toMatchObject({ active: 'no', search: 'admin', limit: 25, page: 1 })
+    expect(contexts.at(-1)).toMatchObject({ active: 'no', search: 'admin', pageSize: 25, page: 1 })
+    expect(document.querySelector('[data-slot="popover-content"] [role="status"]')?.textContent).toBe('1 active')
 
+    const appliedCount = updates.length
+    ;[...document.querySelectorAll('button')].find((button) => button.textContent === 'Apply filters')!.click()
+    await flush()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(updates).toHaveLength(appliedCount)
+
+    trigger.click()
+    await flush()
     ;[...document.querySelectorAll('button')].find((button) => button.textContent === 'Reset filter')!.dispatchEvent(new MouseEvent('click'))
     await flush()
-    expect(contexts.at(-1)).toMatchObject({ active: 'yes', search: 'admin', limit: 25, page: 1 })
+    expect(contexts.at(-1)).toMatchObject({ active: 'yes', search: 'admin', pageSize: 25, page: 1 })
     view.unmount()
   })
 
@@ -440,7 +547,7 @@ describe('ListView', () => {
       table: {
         schema: z.object({ name: z.string() }),
         columns: { name: { label: 'Name' } },
-        query: { search: 'admin', sort_by: '-name', status: 'old', retained: 'value', page: 3 },
+        query: { search: 'admin', sort: '-name', status: 'old', retained: 'value', page: 3 },
         defaultPageSize: 25,
         load: ({ query }: { query: Record<string, unknown> }) => {
           contexts.push({ ...query })
@@ -468,15 +575,15 @@ describe('ListView', () => {
     selection.dispatchEvent(new Event('input', { bubbles: true }))
     await flush()
     expect(query.value).not.toHaveProperty('status')
-    expect(query.value).toMatchObject({ retained: 'value', search: 'admin', sort_by: '-name', limit: 25, page: 1 })
+    expect(query.value).toMatchObject({ retained: 'value', search: 'admin', sort: '-name', pageSize: 25, page: 1 })
     expect(updates).toHaveLength(beforeClear + 1)
     expect(contexts.at(-1)).not.toHaveProperty('status')
-    expect(contexts.at(-1)).toMatchObject({ retained: 'value', search: 'admin', sort_by: '-name', limit: 25, page: 1 })
+    expect(contexts.at(-1)).toMatchObject({ retained: 'value', search: 'admin', sort: '-name', pageSize: 25, page: 1 })
 
     selection.value = ' active '
     selection.dispatchEvent(new Event('input', { bubbles: true }))
     await flush()
-    expect(contexts.at(-1)).toMatchObject({ status: 'active', retained: 'value', search: 'admin', sort_by: '-name', limit: 25, page: 1 })
+    expect(contexts.at(-1)).toMatchObject({ status: 'active', retained: 'value', search: 'admin', sort: '-name', pageSize: 25, page: 1 })
     expect(selection.value).toBe(' active ')
 
     const beforeInvalid = updates.length
@@ -503,7 +610,7 @@ describe('ListView', () => {
     ;[...document.querySelectorAll('button')].find((button) => button.textContent === 'Reset filter')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flush()
     expect(selection.value).toBe('old')
-    expect(contexts.at(-1)).toMatchObject({ status: 'old', retained: 'value', search: 'admin', sort_by: '-name', limit: 25, page: 1 })
+    expect(contexts.at(-1)).toMatchObject({ status: 'old', retained: 'value', search: 'admin', sort: '-name', pageSize: 25, page: 1 })
 
     const beforeReplacement = updates.length
     selection.value = 'pending'
@@ -589,7 +696,7 @@ describe('ListView', () => {
     selection.dispatchEvent(new Event('input', { bubbles: true }))
     await flush()
 
-    expect(query.value).toMatchObject({ status: 'active', page: 1, limit: 25 })
+    expect(query.value).toMatchObject({ status: 'active', page: 1, pageSize: 25 })
     expect(selection.value).toBe(' active ')
     view.unmount()
   })
@@ -672,8 +779,260 @@ describe('ListView', () => {
     } finally {
       if (mounted) app.unmount()
       host.remove()
-      resetResourceRuntimeForTests()
     }
+  })
+
+  it('omits the filter popover in slot mode and renders label-free inline bindings', async () => {
+    const query = ref<QueryValues>({ page: 1, pageSize: 10 })
+    const updates: QueryValues[] = []
+    const view = mountCore(ListView, {
+      title: 'Work Orders',
+      filterControls: 'slot',
+      table: {
+        schema: z.object({ name: z.string() }),
+        columns: { name: { label: 'Name' } },
+        query: query.value,
+        data: [{ name: 'WO-1' }],
+      },
+      filters: {
+        schema: z.object({ status: z.string().optional() }),
+        fields: {
+          status: {
+            label: 'Status',
+            renderer: 'select',
+            props: {
+              data: [
+                { id: 'open', name: 'Open' },
+                { id: 'closed', name: 'Closed' },
+              ],
+            },
+          },
+        },
+        queryKeys: ['status'],
+        toDraft: (current) => ({ status: typeof current.status === 'string' ? current.status : undefined }),
+      },
+      'onUpdate:query': (next: QueryValues) => {
+        updates.push(next)
+        query.value = { ...next }
+      },
+    }, {
+      slots: {
+        'inline-filters': ({ field }: { field: (key: 'status') => ListFilterField<string> }) => {
+          const status = field('status')
+          return h('div', { 'data-quick-filters': '' }, [
+            h('span', { 'data-filter-label': '' }, status.label),
+            h(SelectInput, status.input),
+            ...status.options.map((option) =>
+              h('button', { type: 'button', 'data-chip': option.id, onClick: () => status.setValue(option.id) }, option.label),
+            ),
+          ])
+        },
+      },
+    })
+    await flush()
+
+    expect(view.find('[aria-label="Filter"]')).toBeNull()
+    expect(view.find('[data-filter-label]')?.textContent).toBe('Status')
+    expect(view.find('[data-quick-filters] label')).toBeNull()
+    expect(view.find<HTMLInputElement>('input[role="combobox"][aria-label="Status"]')?.placeholder).toBe('Status')
+    expect(view.all('[data-chip]').map((node) => node.textContent)).toEqual(['Open', 'Closed'])
+
+    view.find<HTMLButtonElement>('[data-chip="closed"]')!.click()
+    await flush()
+
+    expect(updates.at(-1)).toMatchObject({ status: 'closed', page: 1 })
+    view.unmount()
+  })
+
+  it.each([undefined, 'central'])('shares inline and popover filters and resets the depot to %s', async (defaultDepot) => {
+    const updates: QueryValues[] = []
+    const view = mountCore(ListView, {
+      table: tableProps,
+      filters: {
+        schema: z.object({ status: z.literal('open').optional(), depotId: z.string().optional() }),
+        fields: {
+          status: { label: 'Status', renderer: 'text', props: { placeholder: 'Work order status' } },
+          depotId: { label: 'Depot', renderer: 'text' },
+        },
+        sections: [{ title: 'Status filters', fields: ['status'] }, { title: 'Depot filters', fields: ['depotId'] }],
+        inlineKeys: ['status'],
+        defaults: { depotId: defaultDepot },
+        queryKeys: ['status', 'depotId'],
+        toDraft: (query: Readonly<QueryValues>) => query,
+      },
+      'onUpdate:query': (query: QueryValues) => updates.push(query),
+    }, {
+      slots: {
+        'inline-filters': ({ field, touch }: { field: (key: 'status') => ListFilterField<string>; touch: (key: 'status') => void }) =>
+          h(TextInput, { ...field('status').input, 'onValidation:touch': () => touch('status') }),
+      },
+    })
+    try {
+      await flush()
+      const status = view.find<HTMLInputElement>('input[aria-label="Status"]')!
+      const trigger = view.find<HTMLButtonElement>('button[aria-label="Filter"]')!
+      const popover = () => document.querySelector('[data-slot="popover-content"]')
+      const activeFilters = () => popover()?.querySelector('[role="status"]')
+
+      expect(status.placeholder).toBe('Work order status')
+      status.value = 'open'
+      status.dispatchEvent(new Event('input', { bubbles: true }))
+      await flush()
+      expect(updates.at(-1)).toMatchObject({ status: 'open' })
+
+      trigger.click()
+      await flush()
+      expect(popover()?.querySelector('label')?.textContent?.trim()).toBe('Depot')
+      expect(popover()?.textContent).not.toContain('Status filters')
+      if (defaultDepot === undefined) {
+        expect(trigger.getAttribute('data-variant')).toBe('standard')
+        expect(activeFilters()).toBeNull()
+      }
+
+      const depot = popover()!.querySelector<HTMLInputElement>('input')!
+      depot.value = 'north'
+      depot.dispatchEvent(new Event('input', { bubbles: true }))
+      await flush()
+      ;[...popover()!.querySelectorAll('button')].find((button) => button.textContent === 'Apply filters')!.click()
+      await flush()
+      expect(updates.at(-1)).toMatchObject({ status: 'open', depotId: 'north' })
+      expect(trigger.getAttribute('data-variant')).toBe('tonal')
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+
+      trigger.click()
+      await flush()
+      expect(activeFilters()?.textContent).toBe('1 active')
+
+      status.value = 'invalid'
+      status.dispatchEvent(new Event('input', { bubbles: true }))
+      await flush()
+      status.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+      await flush()
+      expect(status.getAttribute('aria-invalid')).toBe('true')
+      expect(popover()?.querySelector('[role="alert"]')).toBeNull()
+      status.value = 'open'
+      status.dispatchEvent(new Event('input', { bubbles: true }))
+      await flush()
+
+      ;[...popover()!.querySelectorAll('button')].find((button) => button.textContent === 'Reset filter')!.click()
+      await flush()
+      expect(status.value).toBe('open')
+      expect(popover()?.querySelector('input')?.value).toBe(defaultDepot ?? '')
+      expect(updates.at(-1)).toMatchObject({ status: 'open' })
+      expect(updates.at(-1)?.depotId).toBe(defaultDepot)
+      expect(trigger.getAttribute('data-variant')).toBe(defaultDepot === undefined ? 'standard' : 'tonal')
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('omits the filter popover by default when all filter fields are inline', async () => {
+    const view = mountCore(ListView, {
+      table: tableProps,
+      filters: {
+        schema: z.object({ status: z.string().optional() }),
+        fields: { status: { label: 'Status', renderer: 'text' } },
+        inlineKeys: ['status'],
+        queryKeys: ['status'],
+        toDraft: () => ({}),
+      },
+    })
+    try {
+      await flush()
+      expect(view.find('button[aria-label="Filter"]')).toBeNull()
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('omits the outer body card frame when bodyVariant is plain', async () => {
+    const view = mountCore(ListView, {
+      title: 'Work Orders',
+      bodyVariant: 'plain',
+      table: {
+        schema: z.object({ name: z.string() }),
+        columns: { name: { label: 'Name' } },
+        data: [{ name: 'WO-1' }],
+      },
+    })
+    await flush()
+
+    const body = view.find('.is-list-view-body')
+    expect(body).not.toBeNull()
+    expect(body?.classList.contains('bg-surface-container')).toBe(false)
+    expect(view.text()).toContain('WO-1')
+    view.unmount()
+  })
+
+  it('runs server-side export downloads with the active query, omits pagination, and surfaces download failures', async () => {
+    const receivedQueries: Array<Record<string, unknown>> = []
+    let fail = false
+    const run = vi.fn(async ({ query, signal }: { query: Record<string, unknown>; signal: AbortSignal }) => {
+      expect(signal).toBeInstanceOf(AbortSignal)
+      receivedQueries.push(query)
+      if (fail) throw new Error('CSV export failed.')
+    })
+
+    const view = mountCore(ListView, {
+      title: 'Incidents',
+      table: {
+        schema: z.object({ name: z.string() }),
+        columns: { name: { label: 'Name' } },
+        query: { status: 'reported', search: 'valve', page: 3, pageSize: 20 },
+        data: [{ name: 'Leak' }],
+      },
+      export: {
+        formats: [],
+        downloads: [{ label: 'Export CSV', run }],
+      },
+    })
+    await flush()
+
+    const button = view.find<HTMLButtonElement>('button[aria-label="Export CSV"]')
+    expect(button).not.toBeNull()
+    button!.click()
+    await flush()
+
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(receivedQueries[0]).toEqual({ status: 'reported', search: 'valve' })
+
+    fail = true
+    button!.click()
+    await flush()
+    expect(view.find('[role="alert"]')?.textContent).toContain('CSV export failed.')
+    view.unmount()
+
+    const denied = mountCore(ListView, {
+      title: 'Incidents',
+      exportAccess: () => false,
+      table: {
+        schema: z.object({ name: z.string() }),
+        columns: { name: { label: 'Name' } },
+        data: [{ name: 'Leak' }],
+      },
+      export: {
+        formats: [],
+        downloads: [{ label: 'Export CSV', run }],
+      },
+    })
+    await flush()
+    expect(denied.find('button[aria-label="Export CSV"]')).toBeNull()
+    denied.unmount()
+  })
+})
+
+describe('PageHeader', () => {
+  it('omits Back button unless backTo is provided', async () => {
+    const topLevel = mountCore(PageHeader, { title: 'Dispatch Board', description: 'Live work queue.' })
+    await flush()
+    expect(topLevel.find('[aria-label="Back"]')).toBeNull()
+    expect(topLevel.find('h1')?.textContent).toBe('Dispatch Board')
+    topLevel.unmount()
+
+    const linked = mountCore(PageHeader, { title: 'Work Order', backTo: { name: 'test-route' } })
+    await flush()
+    expect(linked.find<HTMLAnchorElement>('a[aria-label="Back"]')).not.toBeNull()
+    linked.unmount()
   })
 })
 
@@ -747,6 +1106,7 @@ describe('DetailView', () => {
     const result = deferred<{ name: string }>()
     const record = { name: 'Loaded role' }
     const load = vi.fn(() => result.promise)
+    const sourceGuard = { beforeLoad: vi.fn(), record: vi.fn() }
     const valueScopes: Array<Record<string, unknown>> = []
     const view = mountCore(DetailView, {
       title: 'Role',
@@ -754,6 +1114,7 @@ describe('DetailView', () => {
         schema: z.object({ name: z.string() }),
         fields: { name: { label: 'Name', read: (value: { name: string }) => value.name } },
         load,
+        sourceGuard,
       },
     }, {
       slots: {
@@ -772,6 +1133,8 @@ describe('DetailView', () => {
     await flush()
 
     expect(load).toHaveBeenCalledOnce()
+    expect(sourceGuard.beforeLoad).toHaveBeenCalledOnce()
+    expect(sourceGuard.record).toHaveBeenCalledExactlyOnceWith(record)
     expect(view.find('[data-detail-value]')?.textContent).toBe('Loaded role')
     expect(valueScopes.at(-1)).toMatchObject({ value: 'Loaded role', record })
     expect(toRaw(valueScopes.at(-1)?.record)).toBe(record)
@@ -821,6 +1184,253 @@ describe('DetailView', () => {
     expect(view.all('table')).toHaveLength(1)
     expect(readyDetail).not.toHaveProperty('load')
     view.unmount()
+  })
+
+  it('renders built-in Edit and Delete controls, enforces can, and navigates after delete', async () => {
+    const deleteRecord = vi.fn(async () => undefined)
+    const view = mountCore(DetailView, {
+      title: 'Role',
+      backTo: { name: 'test-route' },
+      detail: {
+        schema: z.object({ id: z.string(), name: z.string() }),
+        fields: { name: { label: 'Name' } },
+        data: { id: 'r1', name: 'Admin' },
+      },
+      updateRoute: (record: { id: string }) => ({ name: 'test-route', query: { edit: record.id } }),
+      deleteRecord,
+      recordIdentity: (record: { id: string }) => record.id,
+      can: (operation: string) => operation === 'update' || operation === 'delete',
+    })
+    await flush()
+
+    const editLink = view.all<HTMLAnchorElement>('header a').find((node) => node.textContent?.includes('Edit'))
+    expect(editLink?.getAttribute('href')).toContain('edit=r1')
+
+    const deleteTrigger = view.all<HTMLButtonElement>('header button').find((node) => node.textContent?.includes('Delete'))
+    expect(deleteTrigger).not.toBeUndefined()
+    deleteTrigger!.click()
+    await flush()
+
+    const confirmButton = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((node) => node.textContent?.trim() === 'Delete')
+    expect(confirmButton).not.toBeUndefined()
+    confirmButton!.click()
+    await flush()
+
+    expect(deleteRecord).toHaveBeenCalledWith({ id: 'r1', name: 'Admin' })
+    await vi.waitFor(() => expect(view.router.currentRoute.value.name).toBe('test-route'))
+    view.unmount()
+  })
+
+  it('omits Back button when backTo is false', async () => {
+    const view = mountCore(DetailView, { title: 'Role', backTo: false, detail: detailProps })
+    await flush()
+    expect(view.find('[aria-label="Back"]')).toBeNull()
+    view.unmount()
+  })
+
+  it('orders header controls from secondary triggers through Edit and Delete to primary controls on the far right', async () => {
+    const view = mountCore(
+      DetailView,
+      {
+        title: 'Work Order Detail',
+        backTo: { name: 'test-route' },
+        detail: {
+          schema: z.object({ id: z.string(), name: z.string() }),
+          fields: { name: { label: 'Name' } },
+          data: { id: 'wo-1', name: 'Pump Seal' },
+        },
+        updateRoute: (record: { id: string }) => ({ name: 'test-route', query: { edit: record.id } }),
+        deleteRecord: async () => undefined,
+        recordIdentity: (record: { id: string }) => record.id,
+        can: (operation: string) => operation === 'update' || operation === 'delete',
+      },
+      {
+        slots: {
+          controls: () => h('button', { 'data-action': 'complete' }, 'Complete Work'),
+        },
+      },
+    )
+    await flush()
+
+    const headerActions = view
+      .all<HTMLElement>('header a, header button')
+      .filter((element) => element.getAttribute('aria-label') !== 'Back')
+      .map((element) => element.textContent?.trim())
+
+    expect(headerActions).toEqual(['Edit', 'Delete', 'Complete Work'])
+    view.unmount()
+  })
+
+  it('supports record-scoped title and description slots while preserving PageHeader chrome and controls', async () => {
+    const view = mountCore(
+      DetailView,
+      {
+        title: 'Fallback Title',
+        backTo: { name: 'test-route' },
+        detail: {
+          schema: z.object({ id: z.string(), code: z.string(), title: z.string() }),
+          fields: { title: { label: 'Title' } },
+          data: { id: 'inc-1', code: 'INC-2026-0001', title: 'Cooling pipe leak' },
+        },
+        updateRoute: (record: { id: string }) => ({ name: 'test-route', query: { edit: record.id } }),
+        can: () => true,
+      },
+      {
+        slots: {
+          title: ({ record }: DetailViewControls<{ id: string; code: string; title: string }>) => record?.title ?? 'Incident',
+          description: ({ record }: DetailViewControls<{ id: string; code: string; title: string }>) => record?.code ?? '',
+          controls: () => h('button', 'Certify closure'),
+        },
+      },
+    )
+    await flush()
+
+    expect(view.find('h1')?.textContent?.trim()).toBe('Cooling pipe leak')
+    expect(view.find('header p')?.textContent?.trim()).toBe('INC-2026-0001')
+    expect(view.find<HTMLAnchorElement>('a[aria-label="Back"]')).not.toBeNull()
+    const headerActions = view
+      .all<HTMLElement>('header a, header button')
+      .filter((element) => element.getAttribute('aria-label') !== 'Back')
+      .map((element) => element.textContent?.trim())
+    expect(headerActions).toEqual(['Edit', 'Certify closure'])
+    view.unmount()
+  })
+
+  it('reports a failed destination after delete without normalizing it as a write error', async () => {
+    const normalizeError = vi.fn(() => ({ message: 'Write failed' }))
+    const deleteRecord = vi.fn(async () => undefined)
+    const failure = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    const view = mountCore(DetailView, {
+      detail: detailProps,
+      afterDeleteTo: '/overview',
+      deleteRecord,
+    }, { adapters: { data: { normalizeError } } })
+    try {
+      await view.router.isReady()
+      view.router.beforeEach((target) => {
+        if (target.path === '/overview') throw new Error('Destination could not load')
+      })
+      view.router.onError(() => undefined)
+      await flush()
+
+      view.all('header button').find((button) => button.textContent?.includes('Delete'))?.click()
+      await flush()
+      const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+        .find((button) => button.textContent?.trim() === 'Delete')
+      confirm?.click()
+      await flush()
+
+      expect(deleteRecord).toHaveBeenCalledOnce()
+      await vi.waitFor(() => expect(failure).toHaveBeenCalledExactlyOnceWith('Destination could not load'))
+      expect(normalizeError).not.toHaveBeenCalled()
+    } finally {
+      view.unmount()
+      failure.mockRestore()
+    }
+  })
+
+  it('returns a successful slot delete after DetailView switches records', async () => {
+    const first = { id: 'first', name: 'First record' }
+    const record = ref(first)
+    const schema = z.object({ id: z.string(), name: z.string() })
+    const pending = deferred<{ removed: string }>()
+    let deletion: Promise<unknown> | undefined
+    const Host = defineComponent({
+      setup: () => () => h(DetailView, {
+        detail: { schema, fields: { name: { label: 'Name' } }, id: record.value.id, data: record.value },
+        afterDeleteTo: '/overview',
+        deleteRecord: () => pending.promise,
+      }, {
+        controls: ({ record, deleteRecord }: DetailViewControls<typeof first>) => h('button', {
+          'data-testid': 'slot-delete',
+          onClick: () => { if (record) deletion = deleteRecord?.(record) },
+        }, 'Delete record'),
+      }),
+    })
+    const view = mountCore(Host, {})
+    const replace = vi.spyOn(view.router, 'replace')
+    try {
+      await view.router.isReady()
+      await flush()
+      view.find<HTMLButtonElement>('[data-testid="slot-delete"]')?.click()
+      expect(deletion).toBeDefined()
+      record.value = { id: 'second', name: 'Second record' }
+      await flush()
+      pending.resolve({ removed: 'first' })
+      await expect(deletion).resolves.toEqual({ removed: 'first' })
+      expect(view.text()).toContain('Second record')
+      expect(replace).not.toHaveBeenCalled()
+    } finally {
+      replace.mockRestore()
+      view.unmount()
+    }
+  })
+
+  it('completes delete navigation even when deleteRecord rebinds mid-flight and uses router.back for history backTo', async () => {
+    const pendingDelete = deferred<void>()
+    const tick = ref(0)
+    const Host = defineComponent({
+      setup: () => () => h(DetailView, {
+        title: 'Zone',
+        backTo: { name: 'test-route' },
+        detail: {
+          schema: z.object({ id: z.string(), name: z.string() }),
+          fields: { name: { label: 'Name' } },
+          id: 'z-1',
+          resource: 'zones',
+          data: { id: 'z-1', name: 'North' },
+        },
+        deleteRecord: async () => {
+          tick.value += 1
+          await pendingDelete.promise
+        },
+        recordIdentity: (record: { id: string }) => record.id,
+        can: (operation: string) => operation === 'delete',
+      }),
+    })
+    const view = mountCore(Host, {})
+    const replaceSpy = vi.spyOn(view.router, 'replace')
+    await flush()
+
+    const deleteTrigger = view.all<HTMLButtonElement>('header button').find((node) => node.textContent?.includes('Delete'))!
+    deleteTrigger.click()
+    await flush()
+    const confirmButton = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((node) => node.textContent?.trim() === 'Delete')!
+    confirmButton.click()
+    await flush()
+
+    pendingDelete.resolve(undefined)
+    await flush()
+
+    expect(replaceSpy).toHaveBeenCalledWith({ name: 'test-route' })
+    replaceSpy.mockRestore()
+    view.unmount()
+
+    const historyView = mountCore(DetailView, {
+      title: 'Zone',
+      backTo: 'history',
+      detail: {
+        schema: z.object({ id: z.string(), name: z.string() }),
+        fields: { name: { label: 'Name' } },
+        id: 'z-2',
+        resource: 'zones',
+        data: { id: 'z-2', name: 'South' },
+      },
+      deleteRecord: async () => undefined,
+      recordIdentity: (record: { id: string }) => record.id,
+      can: (operation: string) => operation === 'delete',
+    })
+    const backSpy = vi.spyOn(historyView.router, 'back').mockImplementation(() => undefined)
+    await flush()
+
+    historyView.all<HTMLButtonElement>('header button').find((node) => node.textContent?.includes('Delete'))!.click()
+    await flush(5)
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find((node) => node.textContent?.trim() === 'Delete')!.click()
+    await flush(5)
+
+    expect(backSpy).toHaveBeenCalledOnce()
+    backSpy.mockRestore()
+    historyView.unmount()
   })
 })
 
@@ -889,10 +1499,6 @@ describe('FormView', () => {
     const formSubmit = exposed.value?.submit as (() => Promise<void>) | undefined
     const reset = exposed.value?.reset as (() => void) | undefined
     const refresh = exposed.value?.refresh as (() => Promise<void>) | undefined
-    expect(validate).toBeTypeOf('function')
-    expect(formSubmit).toBeTypeOf('function')
-    expect(reset).toBeTypeOf('function')
-    expect(refresh).toBeTypeOf('function')
     expect(await validate?.()).toEqual({ success: true, data: { name: 'Updated role' } })
 
     const submitting = formSubmit!()
@@ -947,9 +1553,6 @@ describe('FormView', () => {
 
     const cards = view.all('.is-form-view > div')
     expect(cards).toHaveLength(2)
-    expect(cards.every((card) => card.classList.contains('bg-surface-container'))).toBe(true)
-    expect(cards.every((card) => card.classList.contains('border-outline-variant'))).toBe(true)
-    expect(view.find('h1')?.classList.contains('text-lg')).toBe(true)
     expect(view.text()).toContain('Set user access.')
     expect(cards[1].contains(view.find('form')!)).toBe(true)
     expect(view.find<HTMLButtonElement>('button[aria-label="Back"]')).not.toBeNull()
@@ -983,7 +1586,7 @@ describe('FormView', () => {
     view.find('form')!.dispatchEvent(new Event('submit'))
     await flush()
 
-    expect(onSubmitted).toHaveBeenCalledWith({ id: 1 })
+    expect(onSubmitted).toHaveBeenCalledWith({ result: { id: 1 }, values: { name: 'Admin' } })
     view.unmount()
   })
 
@@ -1017,11 +1620,6 @@ describe('FormView', () => {
     const actions = view.find('.is-form-view-controls')!
     const cancel = actions.querySelector<HTMLButtonElement>('button[type="button"]')!
     const submit = actions.querySelector<HTMLButtonElement>('button[type="submit"]')!
-    expect(actions.classList.contains('border-t')).toBe(true)
-    expect(actions.classList.contains('sm:flex-row')).toBe(true)
-    expect(cancel.classList.contains('bg-transparent')).toBe(true)
-    expect(submit.classList.contains('bg-primary')).toBe(true)
-    expect(cancel.classList.contains('w-full')).toBe(true)
     expect(submit.textContent).toBe('Save role')
     view.find('form')!.dispatchEvent(new Event('submit'))
     await flush()
@@ -1351,44 +1949,6 @@ describe('ListView row delete control', () => {
     view.unmount()
   })
 
-  it('requires a record identity at runtime when delete is configured', () => {
-    const errors: Array<{ error: unknown; info: string }> = []
-    const host = document.createElement('div')
-    const app = createApp(
-      defineComponent({
-        setup: () => () =>
-          h(ListView, {
-            table: { ...baseProps.table, load: () => ({ data: [{ id: '1', name: 'Admin' }] }) },
-            deleteRecord: async () => undefined,
-          }),
-      })
-    )
-    app.config.errorHandler = (error, _instance, info) => {
-      errors.push({ error, info })
-    }
-    app.use(
-      createRouter({
-        history: createMemoryHistory(),
-        routes: [{ path: '/:pathMatch(.*)*', name: 'test-route', component: { render: () => null } }],
-      })
-    )
-    app.use(FrameworkPlugin, { adapters: { assets: testAssetAdapter } })
-    let mounted = false
-    try {
-      app.mount(host)
-      mounted = true
-      const identityErrors = errors.filter(({ error, info }) =>
-        info === 'watcher getter'
-        && error instanceof Error
-        && error.message === '[loom][SURFACE_OPTION_INVALID] ListView deleteRecord requires recordIdentity.'
-      )
-      expect(identityErrors).toHaveLength(1)
-    } finally {
-      if (mounted) app.unmount()
-      host.remove()
-      resetResourceRuntimeForTests()
-    }
-  })
   it('keeps a post-write warning and blocks the default delete after dialog reopen', async () => {
     const serverDelete = vi.fn(async () => undefined)
     const invalidate = vi.fn(async () => {
@@ -1560,7 +2120,6 @@ describe('ListView standard action overrides', () => {
       'row-actions-delete': () => h('span', { class: 'ov-del' }, 'D'),
     })
     await flush()
-    expect(typeof viewCan).toBe('function')
     expect( (viewCan as (operation: string, record?: Record<string, unknown>) => boolean)('delete', { id: '1' })).toBe(true)
     expect(view.find('.ov-view')).not.toBeNull()
     expect(view.find('.ov-edit')).not.toBeNull()
@@ -1599,7 +2158,6 @@ describe('ListView standard action overrides', () => {
     })
     await flush()
     expect(view.find('.ov-create')?.textContent).toContain('test-route')
-    expect(typeof createCan).toBe('function')
     expect((createCan as (operation: string) => boolean)('create')).toBe(true)
     expect(view.text()).not.toContain('Create')
     view.unmount()
@@ -1627,6 +2185,28 @@ describe('ListView standard action overrides', () => {
     expect(view.text()).not.toContain('should-not-render')
     expect(view.find('.ov-resource')).not.toBeNull()
     expect(createAction).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('renders resource actions before Create so Create stays rightmost', async () => {
+    const view = mountCore(
+      ListView,
+      {
+        ...baseProps,
+        table: { ...baseProps.table, load: () => ({ data: [{ id: '1', name: 'Admin' }], meta: { totalPage: 1 } }) },
+        createRoute: { name: 'test-route' },
+        can: () => true,
+      },
+      {
+        slots: {
+          'resource-action': () => h('button', { type: 'button', class: 'ov-resource' }, 'Import'),
+        },
+      },
+    )
+    await flush()
+    const resourceAction = view.find('.ov-resource')!
+    const createLink = view.find('a[href="/"]')!
+    expect(resourceAction.compareDocumentPosition(createLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     view.unmount()
   })
 
@@ -1700,7 +2280,7 @@ function deleteOutcomeIdentity(record: DeleteOutcomeRow): RecordIdentity {
 function mountDeleteOutcomeList(initialRows: DeleteOutcomeRow[], deleteRecord: (record: DeleteOutcomeRow) => Promise<unknown>) {
   const rows = ref(initialRows)
   const namespace = ref('delete-query-one')
-  const query = ref<QueryValues>({ page: 1, limit: 10 })
+  const query = ref<QueryValues>({ page: 1, pageSize: 10 })
   const resourceOwner = ref('delete-outcome-resource')
   let currentActions: ListViewSlotActions<DeleteOutcomeRow> | undefined
   let refreshRows: (() => Promise<void>) | undefined
@@ -1748,28 +2328,26 @@ function mountBoundDeleteList(load: (context: { signal: AbortSignal }) => Promis
   const createBoundResource = (key: string) => defineResource({
     key,
     identity: deleteOutcomeIdentity,
-    list: { permission: null, table: { schema: rowSchema, columns: { name: {} }, load } },
+    list: { permission: null, schema: rowSchema, columns: { name: {} }, load },
     delete: { permission: null, run },
   })
   const resource = createBoundResource('bound-delete-recovery')
   const replacementResource = createBoundResource('replacement-delete-recovery')
-  const resources = new Map([
-    [resource.key, { list: resource.list!() }],
-    [replacementResource.key, { list: replacementResource.list!() }],
-  ])
   const resourceOwner = ref(resource.key)
   let actions: ListViewSlotActions<DeleteOutcomeRow> | undefined
   let queryClient: ReturnType<typeof useFrameworkQueryClient> | undefined
   const Host = defineComponent({
     setup(_, { expose }) {
-      queryClient = useFrameworkQueryClient()
+      const runtime = useResourceRuntime()
+      queryClient = runtime.queryClient
+      const resources = new Map([resource, replacementResource].map((definition) => [definition.key, { resource: definition }]))
       expose({
         setResource: (value: string) => {
           resourceOwner.value = value
         },
       })
       return () => {
-        const props = resources.get(resourceOwner.value)?.list
+        const props = resources.get(resourceOwner.value)
         if (!props) throw new Error(`No bound list resource exists for "${resourceOwner.value}".`)
         const slots = {
           collection: (state: CollectionSlotProps<DeleteOutcomeRow> & { actions?: ListViewSlotActions<DeleteOutcomeRow> }) => {
@@ -1793,7 +2371,6 @@ function mountBoundDeleteList(load: (context: { signal: AbortSignal }) => Promis
     active = false
     view.unmount()
     mountedQueryClient.clear()
-    resetResourceRuntimeForTests()
   }
   boundDeleteListCleanup.add(unmount)
   return {
@@ -1913,7 +2490,8 @@ describe('ListView delete outcomes', () => {
       await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
       if (settlement === 'success') request.resolve(undefined)
       else request.reject(new Error('The delete was rejected.'))
-      await expect(pending).rejects.toMatchObject({ message: 'Delete completed after the list changed.' })
+      if (settlement === 'success') await expect(pending).resolves.toBeUndefined()
+      else await expect(pending).rejects.toMatchObject({ message: 'The delete was rejected.' })
 
       mounted.setResource('bound-delete-recovery')
       await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(3))
@@ -2087,7 +2665,7 @@ describe('ListView delete outcomes', () => {
 
     const replacedFirst = { ...first, name: 'First refreshed', reversed: true }
     mounted.rows.value = [replacedFirst, second, third]
-    mounted.query.value = { page: 2, limit: 10 }
+    mounted.query.value = { page: 2, pageSize: 10 }
     mounted.namespace.value = 'delete-query-two'
     await flush()
     await mounted.refresh()
@@ -2144,7 +2722,7 @@ describe('ListView delete outcomes', () => {
     await flush()
     expect(mounted.actions().deleteState(record)).toMatchObject({ disabled: false, pending: false })
     request.resolve('deleted')
-    await expect(pending).rejects.toMatchObject({ message: 'Delete completed after the list changed.' })
+    await expect(pending).resolves.toBe('deleted')
     expect(mounted.actions().deleteState(record)).toMatchObject({ disabled: false, pending: false })
     mounted.view.unmount()
   })

@@ -1,7 +1,11 @@
-import { defineAsyncComponent, type Component } from 'vue'
-import type { BuiltInFormRendererComponents } from './formContracts'
+import { defineAsyncComponent, type AsyncComponentLoader, type Component } from 'vue'
+import type { FormRendererCapabilities } from './registry'
 import FileInput from '../components/inputs/FileInput.vue'
 import TextInput from '../components/inputs/TextInput.vue'
+
+function formRenderer(load: AsyncComponentLoader, loomForm: FormRendererCapabilities) {
+  return Object.assign(defineAsyncComponent(load), { loomForm })
+}
 
 export const builtInFormRenderers = {
   text: TextInput,
@@ -12,22 +16,14 @@ export const builtInFormRenderers = {
   radio: defineAsyncComponent(() => import('../components/inputs/RadioGroupInput.vue')),
   date: defineAsyncComponent(() => import('../components/inputs/DateInput.vue')),
   daterange: defineAsyncComponent(() => import('../components/inputs/DateRangeInput.vue')),
-  month: defineAsyncComponent(() => import('../components/inputs/MonthInput.vue')),
-  year: defineAsyncComponent(() => import('../components/inputs/YearInput.vue')),
   time: defineAsyncComponent(() => import('../components/inputs/TimeInput.vue')),
   checkbox: defineAsyncComponent(() => import('../components/inputs/CheckboxInput.vue')),
   'checkbox-group': defineAsyncComponent(() => import('../components/inputs/CheckboxGroupInput.vue')),
-  switch: defineAsyncComponent(() => import('../components/inputs/Switch.vue')),
+  switch: defineAsyncComponent(() => import('../components/inputs/SwitchInput.vue')),
   file: FileInput,
   image: defineAsyncComponent(() => import('../components/inputs/ImageInput.vue')),
   tag: defineAsyncComponent(() => import('../components/inputs/TagInput.vue')),
-  color: defineAsyncComponent(() => import('../components/inputs/ColorInput.vue')),
-  lookup: defineAsyncComponent(() => import('../components/composites/form-inputs/LookupInput.vue')),
-  location: defineAsyncComponent(() => import('../components/composites/form-inputs/LocationInput.vue')),
-  'multi-location': defineAsyncComponent(() => import('../components/composites/form-inputs/MultiLocationInput.vue')),
-  'rich-text': defineAsyncComponent(() => import('../components/inputs/RichTextInput.vue')),
-  'icon-select': defineAsyncComponent(() => import('../components/inputs/IconSelectInput.vue')),
-  table: defineAsyncComponent(() => import('../components/composites/form-inputs/TableInput.vue')) as Component,
+  lookup: formRenderer(() => import('../components/composites/form-inputs/LookupInput.vue'), { context: true }),
+  table: formRenderer(() => import('../components/composites/form-inputs/TableInput.vue'), { field: true, context: true }),
   separator: defineAsyncComponent(() => import('../components/composites/form-inputs/FormSeparator.vue')),
-  canvas: defineAsyncComponent(() => import('../components/inputs/DrawingCanvas.vue')),
-} satisfies BuiltInFormRendererComponents
+} satisfies Record<string, Component>

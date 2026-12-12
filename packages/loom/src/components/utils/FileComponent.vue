@@ -1,15 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { PropType } from 'vue'
-import type remixiconTags from '../base/remixicon-tags'
 import IframePreviewDialog from '../composites/IframePreviewDialog.vue'
 import { getFileExtension, isPreviewableExtension } from '@southneuhof/utilities/object'
 import type { AssetValue } from '../../assets/contracts'
+import { useFrameworkUiDefaults } from '../../defaults/uiDefaults'
 import { useAssetAdapter } from '../../assets/provider'
-import Icon from '../base/Icon.vue'
-import Tooltip from '../base/Tooltip.vue'
-
-type IconName = (typeof remixiconTags)[number]
+import Icon, { type RemixIconName } from '../base/Icon.vue'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@southneuhof/loom-m3-vue'
 
 const props = defineProps({
   filename: {
@@ -39,12 +37,13 @@ const props = defineProps({
     default: 'card',
   },
   icon: {
-    type: String as PropType<IconName>,
+    type: String as PropType<RemixIconName>,
     required: false,
     default: 'file',
   },
 })
 
+const uiDefaults = useFrameworkUiDefaults()
 const assets = useAssetAdapter({ optional: true })
 const file = computed(() => {
   if (props.asset === undefined) {
@@ -101,14 +100,16 @@ const isPreviewable = computed(() => {
           </template>
           <template v-else>
             <div class="h-[12px] w-[1px] bg-outline/[24%]"></div>
-            <Tooltip>
-              <template #trigger>
-                <p class="text-sm text-muted">Preview <Icon name="eye" size="sm"></Icon></p>
-              </template>
-              <template #content>
-                <p>File {{ extension }} tidak didukung untuk preview</p>
-              </template>
-            </Tooltip>
+            <TooltipProvider :delay-duration="300">
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <p class="text-sm text-muted">Preview <Icon name="eye" size="sm"></Icon></p>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>{{ uiDefaults.previewUnavailableLabel }}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </template>
         </template>
         <template v-if="props.action">

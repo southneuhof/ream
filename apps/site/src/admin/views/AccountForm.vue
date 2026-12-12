@@ -6,6 +6,6 @@ defineProps<{ id?: string }>()
 </script>
 
 <template>
-  <FormView v-if="id" v-bind="accounts.update({ id })" title="Edit account" />
-  <FormView v-else v-bind="accounts.create()" title="Create account" />
+  <FormView v-if="id" :resource="accounts" mode="edit" :id="id" title="Edit account" />
+  <FormView v-else :resource="accounts" mode="create" title="Create account" />
 </template>

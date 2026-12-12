@@ -1,63 +1,75 @@
-import type { RawSchema } from '../contracts/schema'
-import { createSchemaRuntime } from '../schemas/schemaRuntime'
-import type { SourceGuard } from '../resources/sourceGuard'
-import type { CollectionLoadContext, CollectionResult, MaybePromise } from '../contracts'
+import { stableValue } from '../query/keys'
+import { parseCollectionQuery } from '../query/collectionRequest'
+import { sourceScope } from '../resources/source'
+import type { CollectionResult, RecordIdentity } from '../contracts'
+import type { CollectionSourceOptions } from '../components/core/contracts'
 
-export interface ExportCollection<TRecord extends object, TQuery extends object> {
-  sourceGuard?: SourceGuard<TRecord, CollectionLoadContext<TQuery>>
+export interface ExportCollection<TRecord extends object, TQuery extends object>
+  extends Pick<CollectionSourceOptions<TRecord, TQuery>, 'load' | 'source' | 'sourceGuard' | 'querySchema' | 'searchParameters'> {
   data?: readonly TRecord[]
-  load?: (context: CollectionLoadContext<TQuery>) => MaybePromise<CollectionResult<TRecord>>
+  firstPage?: CollectionResult<TRecord>
   query: TQuery
-  searchParameters?: Record<string, unknown>
   signal?: AbortSignal
   pageSize?: number
-  querySchema?: RawSchema<object, TQuery>
+  recordIdentity?: (record: TRecord) => RecordIdentity | bigint
+  identityKey?: string
+}
+
+function fingerprint(value: unknown): string {
+  return JSON.stringify(stableValue(value), (_, item: unknown) =>
+    typeof item === 'bigint' || typeof item === 'string' ? `${typeof item}:${item}` : item)
+
 }
 
 export async function collectExportRows<TRecord extends object, TQuery extends object>(source: ExportCollection<TRecord, TQuery>): Promise<TRecord[]> {
-  source.signal?.throwIfAborted()
-  if (source.data !== undefined) {
-    source.sourceGuard?.beforeLoad({ query: source.query, searchParameters: source.searchParameters ?? {}, signal: source.signal })
-    for (const record of source.data) source.sourceGuard?.record(record)
-    return [...source.data]
+  const { data, load, signal, sourceGuard, recordIdentity, identityKey } = source
+  const searchParameters = sourceScope(source.source, source.searchParameters)
+  signal?.throwIfAborted()
+  if (data) {
+    sourceGuard?.beforeLoad({ query: source.query, searchParameters, signal })
+    for (const record of data) sourceGuard?.record(record)
+    return [...data]
   }
-  if (!source.load) throw new Error('[loom] Export has no collection source.')
-  const query = Object.fromEntries(Object.entries(source.query))
-  delete query.page
-  delete query.limit
-  const currentLimit: unknown = Reflect.get(source.query, 'limit')
-  if (source.pageSize !== undefined && (!Number.isInteger(source.pageSize) || source.pageSize <= 0)) throw new Error('[loom] Export pageSize must be a positive integer.')
-  const limit = source.pageSize ?? (typeof currentLimit === 'number' && Number.isInteger(currentLimit) && currentLimit > 0 ? currentLimit : 500)
+  if (!load && !source.source) throw new Error('[loom] Export has no collection source.')
+  const pageSize = source.pageSize ?? 200
+  const query = { ...source.query, pageSize }
+  const { firstPage } = source
+  const complete = firstPage && (firstPage.meta?.page ?? 1) === 1
+    && firstPage.meta?.total !== undefined && firstPage.data.length >= firstPage.meta.total ? firstPage : undefined
   const rows: TRecord[] = []
+  const identify = recordIdentity ?? (identityKey === undefined ? undefined : (record: TRecord) => Reflect.get(record, identityKey))
   const seen = new Set<string>()
+  function identity(record: TRecord): string {
+    const value: unknown = identify?.(record)
+    if (recordIdentity || typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint') return fingerprint(value)
+    throw new Error('[loom] Export record has an invalid identity.')
+  }
   for (let page = 1; page <= 10_000; page++) {
-    source.signal?.throwIfAborted()
-    let pageQuery = { ...query, page, limit } as TQuery
-    if (source.querySchema) {
-      const parsed = await createSchemaRuntime(source.querySchema).parseAsync(pageQuery)
-      if (!parsed.success) throw new Error('[loom] Export query does not match querySchema.')
-      pageQuery = { page, limit, ...parsed.data } as TQuery
+    signal?.throwIfAborted()
+    const pageQuery = await parseCollectionQuery<TQuery>({ ...query, page }, source.source?.querySchema ?? source.querySchema)
+    signal?.throwIfAborted()
+    const context = { query: pageQuery, searchParameters, signal }
+    sourceGuard?.beforeLoad(context)
+    const { data: batch, meta } = (page === 1 && complete) || await (source.source ? source.source.load(context) : load!(context))
+    signal?.throwIfAborted()
+    for (const record of batch) sourceGuard?.record(record)
+    const { total, totalPage, page: reportedPage } = meta ?? {}
+    if (batch.length) {
+      if (reportedPage !== undefined && reportedPage !== page) throw new Error('[loom] Export loader returned an unexpected page.')
+      const keys = identify ? [...new Set(batch.map(identity))] : [JSON.stringify(batch.map(fingerprint).sort())]
+      const overlaps = keys.filter(key => seen.has(key)).length
+      if (overlaps) throw new Error(overlaps === keys.length
+        ? '[loom] Export loader repeated a page.' : '[loom] Export loader returned records from an earlier page.')
+      for (const key of keys) seen.add(key)
+      rows.push(...batch)
     }
-    const context = { query: pageQuery, searchParameters: source.searchParameters ?? {}, signal: source.signal }
-    source.sourceGuard?.beforeLoad(context)
-    const result = await source.load(context)
-    source.signal?.throwIfAborted()
-    const batch = result.data
-    for (const record of batch) source.sourceGuard?.record(record)
-    if (!batch.length) {
-      if ((result.meta?.total !== undefined && rows.length < result.meta.total) || (result.meta?.totalPage !== undefined && page < result.meta.totalPage)) throw new Error('[loom] Export collection is incomplete.')
-      return rows
+    if ((!batch.length && totalPage !== undefined && page < totalPage)
+      || ((!batch.length || (totalPage !== undefined && page >= totalPage)) && total !== undefined && rows.length < total)) {
+      throw new Error('[loom] Export collection is incomplete.')
     }
-    const signature = JSON.stringify(batch)
-    if (seen.has(signature)) throw new Error('[loom] Export loader repeated a page.')
-    seen.add(signature)
-    rows.push(...batch)
-    if (result.meta?.totalPage !== undefined && page >= result.meta.totalPage) {
-      if (result.meta.total !== undefined && rows.length < result.meta.total) throw new Error('[loom] Export collection is incomplete.')
-      return rows
-    }
-    if (result.meta?.total !== undefined && rows.length >= result.meta.total) return rows
-    if (result.meta?.totalPage === undefined && result.meta?.total === undefined && batch.length < limit) return rows
+    if (!batch.length || (totalPage !== undefined && page >= totalPage)
+      || (total !== undefined && rows.length >= total)
+      || (totalPage === undefined && total === undefined && batch.length < pageSize)) return rows
   }
   throw new Error('[loom] Export stopped at the page safety limit.')
 }

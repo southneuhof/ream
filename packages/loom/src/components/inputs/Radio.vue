@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAttrs, type PropType } from 'vue'
+import { RadioGroup, RadioGroupItem } from '@southneuhof/loom-m3-vue'
 
 defineOptions({ inheritAttrs: false })
 
@@ -20,6 +21,7 @@ const props = defineProps({
 })
 
 const attrs = useAttrs()
+const emit = defineEmits<{ 'update:checked': [value: boolean] }>()
 
 function controlAttrs(): Record<string, unknown> {
   return Object.fromEntries(
@@ -35,20 +37,18 @@ function wrapperAttrs(): Record<string, unknown> {
 </script>
 
 <template>
-  <div v-bind="wrapperAttrs()" :class="direction === 'row' ? 'flex-row' : 'flex-col'" class="group/radio flex cursor-default items-center gap-2">
-    <input v-bind="controlAttrs()" type="radio" :checked="props.checked" class="native-radio" />
-    <label v-if="!$slots['label']" @click="$emit('update:checked', !props.checked)">{{ props.description }}</label>
-    <slot v-else name="label"></slot>
-  </div>
+  <RadioGroup
+    v-bind="wrapperAttrs()"
+    :model-value="checked ? 'option' : ''"
+    :class="direction === 'row' ? 'flex-row' : 'flex-col [&_[data-slot=radio-group-field]]:flex-col'"
+  >
+    <RadioGroupItem
+      v-bind="controlAttrs()"
+      value="option"
+      :label="description"
+      @click="emit('update:checked', !checked)"
+    >
+      <template v-if="$slots.label" #default><slot name="label" /></template>
+    </RadioGroupItem>
+  </RadioGroup>
 </template>
-
-<style scoped>
-/* .native-radio {
-  accent-color: rgb(var(--md-sys-color-primary));
-}
-
-.dark .native-radio {
-  accent-color: rgb(var(--md-sys-color-primary));
-  mix-blend-mode: unset;
-} */
-</style>

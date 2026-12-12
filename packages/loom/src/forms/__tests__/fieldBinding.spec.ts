@@ -3,7 +3,6 @@ import { h } from 'vue'
 import { z } from 'zod'
 import Form from '../../components/core/Form.vue'
 import { deferred, flush, mountCore } from '../../components/core/__tests__/harness'
-import { defineForm } from '../defineForm'
 
 const mounted: ReturnType<typeof mountCore>[] = []
 const schema = z.object({ name: z.string(), latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) })
@@ -153,10 +152,40 @@ describe('form field bindings', () => {
     expect(view.exposed().draft).toEqual({ name: 'Harbor', latitude: 0, longitude: 0 })
   })
 
+  it('rejects a derived cycle through bound draft keys', () => {
+    expect(() => {
+      const view = mountCore(Form, {
+        schema: z.object({ left: z.string(), right: z.string() }),
+        modelValue: { left: 'same', right: 'same' },
+        fields: {
+          leftInput: {
+            renderer: 'text',
+            binding: {
+              keys: ['left'],
+              read: ({ left }: { left?: string | null }) => left,
+              write: (value: string) => ({ left: value }),
+            },
+            behavior: { derived: ({ draft }: { draft: { right?: string | null } }) => draft.right ?? '' },
+          },
+          rightInput: {
+            renderer: 'text',
+            binding: {
+              keys: ['right'],
+              read: ({ right }: { right?: string | null }) => right,
+              write: (value: string) => ({ right: value }),
+            },
+            behavior: { derived: ({ draft }: { draft: { left?: string | null } }) => draft.left ?? '' },
+          },
+        },
+      })
+      mounted.push(view)
+    }).toThrow('Form behavior value-effect cycle')
+  })
+
   it.each([
-    { ...fields, latitude: { renderer: 'number' } },
-    { ...fields, other: { renderer: 'text', binding } },
-  ])('rejects overlapping writers before mounting', (overlapping) => {
-    expect(() => Reflect.apply(defineForm, undefined, [{ schema, fields: overlapping }])).toThrow('FORM_BINDING_OVERLAP')
+    { ...fields, latitude: () => ({ renderer: 'number' }) },
+    { ...fields, other: () => ({ renderer: 'text', binding }) },
+  ])('rejects overlapping writers from a field resolver', (overlapping) => {
+    expect(() => mountCore(Form, { schema, fields: overlapping, modelValue: {} })).toThrow('FORM_BINDING_OVERLAP')
   })
 })

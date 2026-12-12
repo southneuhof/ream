@@ -1,7 +1,6 @@
 import { createApp, defineComponent, h, type App } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { FrameworkPlugin } from '../../adapters/plugin'
-import { resolveFrameworkAdapters } from '../../adapters/projectAdapters'
 import ImagePreview from '../../components/base/ImagePreview.vue'
 import { useAssetAdapter } from '../provider'
 import type { AssetAdapter, AssetValue } from '../contracts'
@@ -117,9 +116,5 @@ describe('application asset adapter', () => {
     expect(() => service.preview(value)).toThrow('ASSET_ADAPTER_INVALID_RESULT')
     await expect(service.upload(new File(['photo'], 'photo.png'), {})).rejects.toThrow('ASSET_ADAPTER_INVALID_RESULT')
     app.unmount()
-  })
-
-  it('validates adapter methods during framework adapter resolution', () => {
-    expect(() => resolveFrameworkAdapters({ assets: { read: () => null } as never })).toThrow('Asset adapter')
   })
 })

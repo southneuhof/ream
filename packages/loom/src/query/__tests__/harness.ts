@@ -2,13 +2,14 @@ import { createApp, defineComponent, h, nextTick, type App } from 'vue'
 import { FrameworkPlugin } from '../../adapters/plugin'
 import type { FrameworkAdaptersInput } from '../../adapters/projectAdapters'
 import type { QueryClient } from '@tanstack/vue-query'
+import type { createPageReadiness } from '../readiness'
 
 export interface HarnessOptions {
   adapters?: FrameworkAdaptersInput
   queryClient?: QueryClient
+  readiness?: ReturnType<typeof createPageReadiness>
 }
 
-/** Runs a composable inside a mounted app so injections resolve normally. */
 export function withApp<TResult>(setup: () => TResult, options: HarnessOptions = {}): { result: TResult; app: App } {
   let result!: TResult
   const app = createApp(

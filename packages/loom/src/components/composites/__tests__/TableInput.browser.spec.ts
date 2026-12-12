@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue'
 import { z } from 'zod/v4'
 import { FrameworkPlugin } from '../../../adapters/plugin'
-import { createFrameworkQueryClient } from '../../../query'
-import type { FormFieldContext } from '../../../contracts/forms'
-import type { TableColumnContext } from '../../../contracts/tables'
+import { createFrameworkQueryClient } from '../../../query/client'
+import type { FormFieldContext } from '../../../forms/contracts'
+import type { TableColumnContext } from '../../../tables/contracts'
 import { defineForm } from '../../../forms/defineForm'
 import { defineTable } from '../../../tables/defineTable'
 import TableInput from '../form-inputs/TableInput.vue'
@@ -71,6 +71,7 @@ describe('TableInput row editor', () => {
 
     expect(rows.value).toEqual([{ id: 'one', name: 'Changed first' }, second])
     expect(host.textContent).toContain('Changed first')
+    await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')).toBeNull())
 
     host.querySelectorAll<HTMLButtonElement>('[aria-label="Edit row"]')[1]!.click()
     await frame()

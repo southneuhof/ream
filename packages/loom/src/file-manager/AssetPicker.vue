@@ -2,46 +2,41 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { ManagedAsset } from './contracts'
 import { useFileManager } from './provider'
-import Button from '../components/base/Button.vue'
-
+import { Button } from '@southneuhof/loom-m3-vue'
+import { useFrameworkUiDefaults } from '../defaults/uiDefaults'
+import LoadingState from '../components/base/LoadingState.vue'
 const props = withDefaults(defineProps<{ accept?: (asset: ManagedAsset) => boolean }>(), {
   accept: (asset: ManagedAsset) => asset.kind === 'file',
 })
 const emit = defineEmits<{ select: [asset: ManagedAsset]; cancel: [] }>()
 const provider = useFileManager()
-const assets = ref<ManagedAsset[]>([])
-const activeParent = ref<string | null>(provider.root)
-const loading = ref(false)
-const error = ref<string>()
-let controller: AbortController | undefined
-
-async function load(parentId: string | null) {
-  controller?.abort()
-  controller = new AbortController()
-  loading.value = true
-  error.value = undefined
+const uiDefaults = useFrameworkUiDefaults()
+const result = ref<ManagedAsset[] | string>()
+let parent: string | null = provider.root
+let active: AbortController | undefined
+async function openFolder(parentId: string | null) {
+  parent = parentId
+  active?.abort()
+  const { signal } = active = new AbortController()
+  result.value = undefined
   try {
-    assets.value = (await provider.operations.list({ parentId, signal: controller.signal })).data
-    activeParent.value = parentId
-  } catch (reason) {
-    if (!controller.signal.aborted) error.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    if (!controller.signal.aborted) loading.value = false
+    const { data } = await provider.operations.list({ parentId, signal })
+    if (!signal.aborted) result.value = data
+  } catch (cause) {
+    if (!signal.aborted) result.value = cause instanceof Error ? cause.message : String(cause)
   }
 }
-onMounted(() => load(activeParent.value))
-onBeforeUnmount(() => controller?.abort())
+onMounted(() => openFolder(parent))
+onBeforeUnmount(() => active?.abort())
 </script>
-
 <template>
   <div class="flex min-h-64 flex-col gap-3">
-    <p v-if="loading">Memuat…</p>
-    <p v-else-if="error" role="alert">{{ error }} <button type="button" @click="load(activeParent)">Coba lagi</button></p>
-    <div v-else class="grid gap-2">
-      <button v-for="asset in assets" :key="asset.id" type="button" class="rounded-lg p-3 text-left outline outline-1 outline-outline/[24%]" @click="asset.kind === 'folder' ? load(asset.id) : props.accept(asset) && emit('select', asset)">
-        {{ asset.name }}
-      </button>
-    </div>
-    <Button variant="text" type="button" @click="emit('cancel')">Batal</Button>
+    <LoadingState v-if="result === undefined" :label="uiDefaults.loadingLabel" />
+    <p v-else-if="typeof result === 'string'" role="alert">{{ result }} <button type="button" @click="openFolder(parent)">{{ uiDefaults.retryLabel }}</button></p>
+    <button v-for="asset in Array.isArray(result) ? result : []" :key="asset.id" type="button"
+      class="rounded-lg p-3 text-left outline outline-1 outline-outline/[24%]" @click="asset.kind === 'folder' ? openFolder(asset.id) : props.accept(asset) && emit('select', asset)">
+      {{ asset.name }}
+    </button>
+    <Button variant="text" type="button" @click="emit('cancel')">{{ uiDefaults.cancelLabel }}</Button>
   </div>
 </template>

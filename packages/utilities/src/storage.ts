@@ -1,14 +1,15 @@
 export const storage = {
   localStorage: {
-    get: (key: string): any | undefined => {
+    get: (key: string): unknown => {
       const item = localStorage.getItem(key)
+      if (item === null) return undefined
       try {
-        return item ? JSON.parse(item) : undefined
-      } catch (error) {
-        return {}
+        return JSON.parse(item)
+      } catch {
+        return undefined
       }
     },
-    set: (key: string, value: any) => localStorage.setItem(key, JSON.stringify(value)),
+    set: (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value)),
     delete: (key: string) => localStorage.removeItem(key),
     clear: () => localStorage.clear(),
   },

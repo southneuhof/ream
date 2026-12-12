@@ -1,8 +1,5 @@
 import { createApp, h, ref } from 'vue'
-import VueTippy from 'vue-tippy'
-import { FrameworkPlugin } from '@southneuhof/loom/adapters/plugin.ts'
-import FileInput from '@southneuhof/loom/components/inputs/FileInput.vue'
-import ImageInput from '@southneuhof/loom/components/inputs/ImageInput.vue'
+import { FrameworkPlugin, FileInput, ImageInput } from '@southneuhof/loom'
 import { api } from '../../apps/site/src/admin/framework/apostrophe/actions.ts'
 import { createAssetAdapter } from '../../apps/site/src/admin/framework/apostrophe/assets.ts'
 
@@ -31,5 +28,4 @@ createApp({
     ])))
   },
 }).use(FrameworkPlugin, { adapters: { assets } })
-  .use(VueTippy, { defaultProps: { placement: 'top' } })
   .mount('#app')

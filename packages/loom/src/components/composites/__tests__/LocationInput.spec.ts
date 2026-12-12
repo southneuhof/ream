@@ -3,7 +3,7 @@ import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue'
 import type { Coordinate, LocationOperations, LocationPrediction } from '../../../contracts'
 import LocationInput from '../form-inputs/LocationInput.vue'
 import { FrameworkPlugin } from '../../../adapters/plugin'
-import { createFrameworkQueryClient } from '../../../query'
+import { createFrameworkQueryClient } from '../../../query/client'
 
 vi.mock('vue3-google-map', async () => {
   const { defineComponent, h } = await import('vue')
@@ -39,11 +39,6 @@ vi.mock('../../inputs/SearchBox.vue', async () => {
       },
     }),
   }
-})
-
-vi.mock('../../base/Tooltip.vue', async () => {
-  const { defineComponent } = await import('vue')
-  return { default: defineComponent({ setup(_, { slots }) { return () => slots.trigger?.({}) } }) }
 })
 
 vi.mock('../../base/Icon.vue', async () => {
@@ -125,7 +120,7 @@ describe('LocationInput model form', () => {
     await flush()
     enter(searchInput(view.host), 'missing')
     await flush()
-    expect(view.host.textContent).toContain('Searching...')
+    expect(view.host.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBe('Searching…')
     expect(view.host.textContent).not.toContain('No results')
     pending.resolve([])
     await flush()
@@ -204,6 +199,7 @@ describe('LocationInput model form', () => {
     const view = mountLocation(operations)
     await flush()
 
+    await vi.dynamicImportSettled()
     expect(operations.mapConfig).toHaveBeenCalledWith({ signal: expect.any(AbortSignal) })
     expect(view.host.querySelector('.location-map')?.getAttribute('data-api-key')).toBe('map-key')
 

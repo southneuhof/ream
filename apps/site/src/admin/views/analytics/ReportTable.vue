@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T">
 import { computed, ref, watch } from 'vue'
-import Button from '@southneuhof/loom/components/base/Button.vue'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
+import { IconButton } from '@southneuhof/loom-m3-vue'
+import { Icon } from '@southneuhof/loom'
 
 const props = defineProps<{
   title: string
@@ -43,18 +43,20 @@ watch(() => props.rows, () => { offset.value = 0 })
     <footer v-if="rows.length > limit" class="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant py-2 text-xs text-on-surface-variant">
       <p aria-live="polite">{{ offset + 1 }} to {{ Math.min(offset + limit, rows.length) }} of {{ rows.length }}</p>
       <div class="flex gap-1">
-        <Button type="button" kind="icon" variant="standard" :aria-label="'Previous ' + title.toLowerCase()" :disabled="offset === 0" @click="offset -= limit">
-          <template #icon><Icon name="arrow-left-s" /></template>
-        </Button>
-        <Button type="button" kind="icon" variant="standard" :aria-label="'Next ' + title.toLowerCase()" :disabled="offset + limit >= rows.length" @click="offset += limit">
-          <template #icon><Icon name="arrow-right-s" /></template>
-        </Button>
+        <IconButton type="button" variant="standard" :aria-label="'Previous ' + title.toLowerCase()" :disabled="offset === 0" @click="offset -= limit">
+          <Icon name="arrow-left-s" />
+        </IconButton>
+        <IconButton type="button" variant="standard" :aria-label="'Next ' + title.toLowerCase()" :disabled="offset + limit >= rows.length" @click="offset += limit">
+          <Icon name="arrow-right-s" />
+        </IconButton>
       </div>
     </footer>
   </section>
 </template>
 
 <style scoped>
+@reference "../../assets/main.css";
+
 .report-table :deep(th),
 .report-table :deep(td) {
   @apply border-b border-outline-variant px-3 py-2.5 text-left align-middle sm:px-4;

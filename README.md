@@ -161,18 +161,20 @@ The [systemd user timer](ops/systemd/ream-analytics.timer) and [service](ops/sys
 Run the checks from the workspace root. Stop both development servers before running the browser verification.
 
 ```sh
+export CARTA_CMS_ORIGIN=http://localhost:3000
+export CARTA_SITE_ORIGIN=http://localhost:4321
 pnpm type-check
 pnpm build
 pnpm exec playwright install chromium
-pnpm verify
+pnpm verify --hkr
 ```
 
 The verifier starts the built applications and provisions a disposable SQLite database and media directory. It writes server logs and browser captures under `.local/verify-*`.
 
 ## Verify the Carta frontend
 
-`pnpm build` and `pnpm verify` both check the imported Carta source against the pinned revision. The check covers the Loom, Spool, and Utilities trees, the Astro startup shell, shared templates, stylesheets and their package declarations, fonts, and icons. `pnpm verify:frontend` runs that check by itself from a Git checkout. `pnpm verify:loom` runs Loom's unit and Chromium suites with the workspace's Vue compiler.
+`pnpm build` and `pnpm verify` both check the imported Carta source against the pinned revision. The check covers the Loom, Spool, and Utilities trees, the shared navigation templates, the route query adapter, stylesheets and their package declarations, and fonts. Ream owns the Astro shell, login, branding, and Editor integration. `pnpm verify:frontend` runs that check by itself from a Git checkout. `pnpm verify:loom` runs Loom's unit and Chromium suites with the workspace's Vue compiler.
 
-The complete Carta stylesheet lives at `apps/site/src/admin/assets/main.css`. Website management styles live in `apps/site/src/admin/styles/management.css`. When updating Carta, bring over the affected files and runtime dependencies together. Refresh the source lock with `node scripts/verify-carta-frontend.mjs --refresh ../carta <revision>`, then run the build and both browser suites.
+The Admin Panel uses Tailwind 4 and Loom M3. Its stylesheet at `apps/site/src/admin/assets/main.css` adjusts the Carta source paths for the Astro workspace. When updating Carta, bring over the affected files and runtime dependencies together. Refresh the source lock with `node scripts/verify-carta-frontend.mjs --refresh ../carta <revision>`, then run the build and both browser suites.
 
 See [HANDOFF.md](HANDOFF.md) for the package provenance, project-owned integrations, role policy, and remaining production decisions.

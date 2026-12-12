@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { activeNavigationModule, matchesNavigationPath, visibleNavigation, type VisibleNavigationModule, type VisibleNavigationRoute } from '@/manifest'
 import { allows as allowsPermission } from '@/session'
-import Icon from '@southneuhof/loom/components/base/Icon.vue'
+import { Icon } from '@southneuhof/loom'
+import { Button } from '@southneuhof/loom-m3-vue'
 import ProfileSegment from '../../layouts/ProfileSegment.vue'
 
 const route = useRoute()
@@ -11,9 +12,8 @@ const router = useRouter()
 type SidebarNavigationModule = VisibleNavigationModule & { directRoute: VisibleNavigationRoute | undefined }
 
 function getDirectRoute(module: VisibleNavigationModule) {
-  if (module.kind !== 'standalone') return undefined
   const [entry] = module.routes
-  return entry && !('separator' in entry) ? entry : undefined
+  return module.kind === 'standalone' && entry && !('separator' in entry) ? entry : undefined
 }
 
 const navigation = computed<SidebarNavigationModule[]>(() => visibleNavigation(allowsPermission).map((module) => ({ ...module, directRoute: getDirectRoute(module) })))
@@ -107,56 +107,53 @@ onBeforeUnmount(() => window.removeEventListener('resize', updateScrollFades))
 <template>
   <aside
     class="relative hidden min-h-0 h-full w-full text-on-surface lg:block"
-    style="--sidebar-scroll-fade-height: 72px; --sidebar-scroll-fade-blur: 6px; --sidebar-scroll-fade-color: rgb(var(--md-sys-color-surface-container-low))"
+    style="--sidebar-scroll-fade-height: 72px; --sidebar-scroll-fade-blur: 6px; --sidebar-scroll-fade-color: var(--md-sys-color-surface-container-low)"
   >
     <div class="relative h-full">
       <div v-if="showTopFade" class="sidebar-scroll-fade sidebar-scroll-fade--top" aria-hidden="true" />
       <nav ref="navigationElement" aria-label="Main navigation" class="absolute inset-0 z-0 overflow-y-auto px-3 pt-16 pb-[72px]" @scroll="updateScrollFades">
         <section v-for="module in navigation" :key="module.name" class="mb-2">
-          <RouterLink
-            v-if="module.directRoute"
-            :to="module.directRoute.to"
-            class="overlay flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-on-surface-variant outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            :class="
-              isActiveRoute(module.name, module.directRoute.name, module.directRoute.to)
-                ? 'bg-primary-container text-on-primary-container shadow-sm after:bg-on-primary-container-hover focus-visible:after:bg-on-primary-container-active active:after:bg-on-primary-container-active'
-                : 'after:bg-on-surface-variant-hover focus-visible:after:bg-on-surface-variant-active active:after:bg-on-surface-variant-active'
-            "
-          >
-            <Icon aria-hidden="true" :name="module.directRoute.icon" size="lg" class="shrink-0" />
-            <span class="min-w-0 truncate">{{ module.directRoute.title }}</span>
+          <RouterLink v-if="module.directRoute" v-slot="{ href, navigate }" :to="module.directRoute.to" custom>
+            <Button
+              :href="href"
+              :variant="isActiveRoute(module.name, module.directRoute.name, module.directRoute.to) ? 'tonal' : 'text'"
+              v-bind="{ 'aria-current': isActiveRoute(module.name, module.directRoute.name, module.directRoute.to) ? (route.name === module.directRoute.name ? 'page' : 'location') : undefined }"
+              class="w-full justify-start"
+              @click="navigate"
+            >
+              <template #leading><Icon :name="module.directRoute.icon" /></template>
+              <span class="min-w-0 truncate">{{ module.directRoute.title }}</span>
+            </Button>
           </RouterLink>
 
           <template v-else>
-            <button
-              type="button"
-              class="overlay flex min-h-10 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium text-on-surface-variant outline-none after:bg-on-surface-variant-hover focus-visible:ring-2 focus-visible:ring-primary focus-visible:after:bg-on-surface-variant-active active:after:bg-on-surface-variant-active"
-              :aria-expanded="isGroupOpen(module.name)"
-              :aria-controls="`sidebar-group-${module.name}`"
+            <Button
+              variant="text"
+              class="w-full justify-start"
+              v-bind="{ 'aria-expanded': isGroupOpen(module.name), 'aria-controls': `sidebar-group-${module.name}` }"
               @click="toggleGroup(module.name)"
             >
-              <Icon aria-hidden="true" :name="module.icon" size="lg" class="shrink-0" />
-              <span class="min-w-0 flex-1 truncate">{{ module.title }}</span>
-              <Icon aria-hidden="true" size="sm" :name="isGroupOpen(module.name) ? 'arrow-up-s' : 'arrow-down-s'" class="shrink-0" />
-            </button>
+              <template #leading><Icon :name="module.icon" /></template>
+              <span class="min-w-0 flex-1 truncate text-left">{{ module.title }}</span>
+              <template #trailing><Icon :name="isGroupOpen(module.name) ? 'arrow-up-s' : 'arrow-down-s'" /></template>
+            </Button>
 
             <Transition name="sidebar-collapse" @before-enter="beforeEnter" @enter="enter" @after-enter="afterEnter" @before-leave="beforeLeave" @leave="leave" @after-leave="afterLeave">
               <div v-if="isGroupOpen(module.name)" :id="`sidebar-group-${module.name}`" class="space-y-1 overflow-hidden">
                 <div class="h-1"></div>
                 <template v-for="entry in module.routes" :key="entry.name">
                   <p v-if="'separator' in entry" class="ml-3 px-3 pb-1 pt-2 text-xs font-medium text-on-surface-variant">{{ entry.name }}</p>
-                  <RouterLink
-                    v-else
-                    :to="entry.to"
-                    class="overlay ml-3 flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-on-surface-variant outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    :class="
-                      isActiveRoute(module.name, entry.name, entry.to)
-                        ? 'bg-primary-container text-on-primary-container shadow-sm after:bg-on-primary-container-hover focus-visible:after:bg-on-primary-container-active active:after:bg-on-primary-container-active'
-                        : 'after:bg-on-surface-variant-hover focus-visible:after:bg-on-surface-variant-active active:after:bg-on-surface-variant-active'
-                    "
-                  >
-                    <Icon aria-hidden="true" :name="entry.icon" size="lg" class="shrink-0" />
-                    <span class="min-w-0 truncate">{{ entry.title }}</span>
+                  <RouterLink v-else v-slot="{ href, navigate }" :to="entry.to" custom>
+                    <Button
+                      :href="href"
+                      :variant="isActiveRoute(module.name, entry.name, entry.to) ? 'tonal' : 'text'"
+                      v-bind="{ 'aria-current': isActiveRoute(module.name, entry.name, entry.to) ? (route.name === entry.name ? 'page' : 'location') : undefined }"
+                      class="ml-3 w-[calc(100%-0.75rem)] justify-start"
+                      @click="navigate"
+                    >
+                      <template #leading><Icon :name="entry.icon" /></template>
+                      <span class="min-w-0 truncate">{{ entry.title }}</span>
+                    </Button>
                   </RouterLink>
                 </template>
               </div>

@@ -1,14 +1,14 @@
-.light {
-  --md-sys-color-warning: 179 139 0;
-  --md-sys-color-on-warning: 255 255 255;
-  --md-sys-color-warning-container: 255 242 236;
-  --md-sys-color-on-warning-container: 179 139 0;
-  --md-sys-color-success: 0 92 54;
-  --md-sys-color-on-success: 255 255 255;
-  --md-sys-color-success-container: 34 132 84;
-  --md-sys-color-on-success-container: 255 255 255;
-  --md-sys-color-info: 0 72 143;
-  --md-sys-color-on-info: 255 255 255;
-  --md-sys-color-info-container: 229 237 248;
-  --md-sys-color-on-info-container: 0 72 143;
+:root, .light {
+  --md-sys-color-warning: rgb(128 96 0);
+  --md-sys-color-on-warning: rgb(255 255 255);
+  --md-sys-color-warning-container: rgb(255 242 236);
+  --md-sys-color-on-warning-container: rgb(128 96 0);
+  --md-sys-color-success: rgb(0 92 54);
+  --md-sys-color-on-success: rgb(255 255 255);
+  --md-sys-color-success-container: rgb(34 132 84);
+  --md-sys-color-on-success-container: rgb(255 255 255);
+  --md-sys-color-info: rgb(0 72 143);
+  --md-sys-color-on-info: rgb(255 255 255);
+  --md-sys-color-info-container: rgb(229 237 248);
+  --md-sys-color-on-info-container: rgb(0 72 143);
 }

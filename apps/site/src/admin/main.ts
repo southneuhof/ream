@@ -1,26 +1,35 @@
 import type { App } from 'vue'
 import { createPinia } from 'pinia'
-import { beginPageReadiness, FrameworkPlugin, markPageNavigationSettled, setPageReadinessError } from '@southneuhof/loom'
-import VueTippy from 'vue-tippy'
+import { createPageReadiness, FrameworkPlugin } from '@southneuhof/loom'
+import type { DisplayRendererRegistriesInput } from '@southneuhof/loom/renderers'
 import { router } from './router'
-import { allows } from './session'
+import { allows, session } from './session'
 import { api } from './framework/apostrophe/actions'
 import { createAssetAdapter } from './framework/apostrophe/assets'
 import { createRouteQueryAdapter } from './framework/adapters/query/routeQuery'
 import { useColorPreference } from './stores/colorpreference'
+import AccountStatus from './components/AccountStatus.vue'
+
+declare module '@southneuhof/loom/renderers' {
+  interface DisplayRendererComponents {
+    accountStatus: typeof AccountStatus
+  }
+}
 
 export async function installAdminPanel(app: App) {
-  beginPageReadiness()
-  router.beforeEach((to, from) => {
-    if (to.path !== from.path) beginPageReadiness()
-  })
-  router.afterEach(() => markPageNavigationSettled())
-  router.onError(error => setPageReadinessError(error))
+  const readiness = createPageReadiness(document.documentElement)
+  readiness.begin()
+  router.beforeEach(readiness.begin)
+  router.afterEach(readiness.settle)
+  router.onError(readiness.fail)
 
   app
     .use(createPinia())
     .use(FrameworkPlugin, {
+      readiness,
+      renderers: { display: { accountStatus: AccountStatus } satisfies DisplayRendererRegistriesInput },
       adapters: {
+        principalKey: () => session.value?.account?.id,
         access: { allows: ({ permission }) => allows(permission) },
         assets: createAssetAdapter(api.assets),
         query: createRouteQueryAdapter(router),
@@ -29,7 +38,6 @@ export async function installAdminPanel(app: App) {
       },
       uiDefaults: { backLabel: 'Kembali' },
     })
-    .use(VueTippy, { defaultProps: { placement: 'top', allowHTML: true } })
     .use(router)
 
   await router.isReady()
