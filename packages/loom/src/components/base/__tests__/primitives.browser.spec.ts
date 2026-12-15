@@ -2,6 +2,7 @@ import "@southneuhof/loom-m3-core/styles/core.css";
 import { page, userEvent } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, nextTick, ref } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
 import ImagePreview from "../ImagePreview.vue";
 import ImagePreviewMulti from "../ImagePreviewMulti.vue";
 import ViewTabs from "../../composites/ViewTabs.vue";
@@ -139,6 +140,36 @@ describe("shared primitive browser behavior", () => {
     });
     await expect.element(list).toHaveFocus();
     expect(changes).toEqual(["cards", "list"]);
+  });
+
+  it("holds the head at the requested route until navigation succeeds or is cancelled", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: ["/", "/files"].map(path => ({ path, component: { render: () => null } })),
+    });
+    await router.push("/");
+    const items = [{ to: "/", label: "Overview" }, { to: "/files", label: "Files" }];
+    const app = createApp({ render: () => h(ViewTabs, { label: "Workspace", items }) });
+    app.use(router).mount(document.body.appendChild(document.createElement("div")));
+    apps.push(app);
+    const nav = page.getByRole("navigation").element();
+    const position = () => getComputedStyle(nav.querySelector(".head")!).translate;
+    const start = position();
+    for (const allow of [false, true]) {
+      let resolveGuard!: (allow: boolean) => void;
+      const guard = new Promise<boolean>(resolve => { resolveGuard = resolve; });
+      const remove = router.beforeEach(() => guard);
+      await page.getByRole("link", { name: "Files" }).click();
+      await settle();
+      await Promise.all(nav.getAnimations({ subtree: true }).map(animation => animation.finished));
+      const pending = position();
+      expect(pending).not.toBe(start);
+      resolveGuard(allow);
+      await settle();
+      await Promise.all(nav.getAnimations({ subtree: true }).map(animation => animation.finished));
+      expect(position()).toBe(allow ? pending : start);
+      remove();
+    }
   });
 
   it("moves keyboard focus and selection without shifting the tabs", async () => {

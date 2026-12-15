@@ -20,7 +20,12 @@ const previewHost = ref<HTMLElement>()
 const sheets = shallowRef<readonly { name: string; element: HTMLElement }[]>([])
 const selected = ref(0)
 const panelId = useId()
-const tabButtons = ref<HTMLButtonElement[]>([])
+const sheetTabs = computed(() => sheets.value.map((sheet, index) => ({
+  key: String(index),
+  label: sheet.name,
+  id: `${panelId}-tab-${index}`,
+  controls: panelId,
+})))
 const ui = useFrameworkUiDefaults()
 const preparing = ref(false)
 watch(host, value => { target.value = value }, { flush: 'sync' })
@@ -57,17 +62,6 @@ function showSheet(index: number) {
   selected.value = index
   sheets.value.forEach((sheet, i) => { sheet.element.hidden = i !== index })
 }
-function navigateSheets(event: KeyboardEvent) {
-  let next: number
-  if (event.key === 'ArrowRight') next = (selected.value + 1) % sheets.value.length
-  else if (event.key === 'ArrowLeft') next = (selected.value - 1 + sheets.value.length) % sheets.value.length
-  else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = sheets.value.length - 1
-  else return
-  event.preventDefault()
-  showSheet(next)
-  tabButtons.value[next]?.focus()
-}
 </script>
 <template>
   <div style="position:fixed;left:-100000px;top:0;width:1000px;pointer-events:none" aria-hidden="true">
@@ -91,11 +85,7 @@ function navigateSheets(event: KeyboardEvent) {
         <DialogTitle>{{ ui.exportPreviewLabel }}</DialogTitle>
         <DialogDescription>{{ snapshot?.document.title ?? ui.exportDocumentLabel }}</DialogDescription>
       </DialogHeader>
-      <TabStrip v-show="sheets.length > 1" :active="selected" compact>
-        <div role="tablist" :aria-label="ui.exportWorksheetsLabel">
-          <button v-for="(sheet, index) in sheets" :id="`${panelId}-tab-${index}`" ref="tabButtons" :key="index" type="button" role="tab" :tabindex="selected === index ? 0 : -1" :aria-controls="panelId" :aria-selected="selected === index" class="m3-state-layer" @keydown="navigateSheets" @click="showSheet(index)"><span :data-tab-label="sheet.name">{{ sheet.name }}</span></button>
-        </div>
-      </TabStrip>
+      <TabStrip v-show="sheets.length > 1" :items="sheetTabs" :active="selected" :select="showSheet" :label="ui.exportWorksheetsLabel" compact />
       <div :id="panelId" ref="previewHost" role="tabpanel" :aria-labelledby="sheets.length > 1 ? `${panelId}-tab-${selected}` : undefined" />
       <p v-if="preparing" role="status">{{ ui.loadingLabel }}</p>
       <p v-if="controls.error" role="alert">{{ controls.error.message }}</p>

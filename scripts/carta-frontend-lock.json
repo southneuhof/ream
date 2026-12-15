@@ -1,7 +1,7 @@
 {
-  "revision": "f686d040fe1e586c7e8631ca8f85dc07ac34e198",
+  "revision": "fe9838b9fe41e519e4fbce06d51c527d9fa7e294",
   "packages": {
-    "packages/loom": "201d01ec4dafead8dacf3115b1a2a0f9f3ad89c8d9b4f0d4cb8778f598cf3dcd",
+    "packages/loom": "804a20716dcc618baef0947f7e0547f0cab128cdb06605b160c4c12a8d09a653",
     "packages/spool": "5c623f4f4d8e2f393f7b5059fe94735c40aaa9f22deee5ba89106c5e6a398733",
     "packages/utilities": "9e7476613dfbfde030e82a61870eda91db418f2178bc82155a557b51c339e143"
   },
