@@ -254,7 +254,7 @@ async function main(media) {
     assert.equal(await editor.locator('link[rel=manifest]').evaluate(link => link.href), manifestUrl)
     assert.equal((await (await editor.request.get(manifestUrl)).json()).name, 'Admin Panel')
     await editor.screenshot({ path: join(output, 'carta-login.png'), fullPage: true, animations: 'disabled' })
-    await editor.getByLabel('Email').fill('admin@carta.test')
+    await editor.getByLabel('Email/Username', { exact: true }).fill('admin@carta.test')
     await editor.getByLabel(/^Password/).fill(password)
     const submission = Promise.withResolvers()
     await editor.route('**/api/v1/carta/login', async route => {

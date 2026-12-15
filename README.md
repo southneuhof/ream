@@ -6,7 +6,7 @@
 2. Run `pnpm install --frozen-lockfile`.
 3. Run `pnpm setup:local --env-only` to generate `.env`. Configure MinIO as described below, then run `pnpm setup:local` to provision the initial administrator.
 4. Run `pnpm dev` and wait for Astro and Apostrophe to report their listening addresses.
-5. Open the [Admin Panel](http://localhost:4321/admin). Enter `CARTA_BOOTSTRAP_USERNAME` from `.env` in the Email field and use `CARTA_BOOTSTRAP_PASSWORD` as the password. The generated username is `admin`, which can also sign in as `admin@carta.test`.
+5. Open the [Admin Panel](http://localhost:4321/admin). Enter `CARTA_BOOTSTRAP_USERNAME` from `.env` in the Email/Username field and use `CARTA_BOOTSTRAP_PASSWORD` as the password. The generated username is `admin`, which can also sign in as `admin@carta.test`.
 6. Select the **Open Editor** eye icon next to **Home**, or create a draft page first. Edit and publish from Apostrophe's toolbar inside the Admin Panel. Select the toolbar's **Back to Admin Panel** arrow to return to the page tree.
 
 Select **Create** for a top-level page or the **+** icon on a parent row for a child page. Both forms open in a dialog on the page tree. Enter a title to see the generated read-only URL.

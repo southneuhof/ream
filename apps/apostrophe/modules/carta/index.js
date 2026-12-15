@@ -229,7 +229,7 @@ export default {
           const user = await login.verifyLogin(identity, credentials.password, cachedAttempts, req.ip)
           if (!policyFor(user)) {
             await login.addLoginAttempt(attemptKey, cachedAttempts)
-            throw new RequestError(401, 'invalid-credentials', 'The email or password is incorrect.')
+            throw new RequestError(401, 'invalid-credentials', 'The email/username or password is incorrect.')
           }
           await login.passportLogin(req, user)
           await login.clearLoginAttempts(attemptKey)

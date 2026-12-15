@@ -14,7 +14,7 @@ const loading = ref(false)
 const formData = ref({ email: '', password: '' })
 const formError = ref('')
 
-const INVALID_CREDENTIALS_MESSAGE = 'Email atau password tidak valid'
+const INVALID_CREDENTIALS_MESSAGE = 'Email/Username atau password tidak valid'
 const CONNECTION_ERROR_MESSAGE = 'Tidak dapat terhubung ke server. Silakan coba lagi'
 const loginMessage = computed(() => ({
   message: formError.value || (session.value === null ? CONNECTION_ERROR_MESSAGE : ''),
@@ -55,7 +55,7 @@ async function login() {
       <div class="text-4xl font-bold">Admin Panel</div>
     </div>
     <form class="flex flex-col items-center gap-4" @submit.prevent="login">
-      <TextInput class="w-full" :model-value="formData.email" @update:model-value="(value) => (formData.email = String(value))" label="Email" required />
+      <TextInput class="w-full" :model-value="formData.email" @update:model-value="(value) => (formData.email = String(value))" label="Email/Username" required />
       <PasswordInput class="w-full" :model-value="formData.password" @update:model-value="(value) => (formData.password = String(value))" label="Password" required />
       <div v-if="!loading" class="flex w-full flex-row items-center gap-2">
         <Button :disabled="loading" type="submit" class="mt-6 w-full">Login</Button>
