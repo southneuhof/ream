@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { defineAsyncComponent, watch } from 'vue'
+import { watch } from 'vue'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@southneuhof/loom-m3-vue'
+import AssetPicker from './AssetPicker.vue'
 import { useFileManager } from './provider'
-import type { ManagedAsset } from './contracts'
-import type { AssetValue } from '../assets/contracts'
-import type { MaybePromise } from '../contracts/load'
-const AssetPicker = defineAsyncComponent(() => import('./AssetPicker.vue'))
+import type { ManagedAsset } from './provider'
+import type { AssetValue } from '../assets/index'
+import type { MaybePromise } from '../contracts'
 const props = defineProps<{
   title: string; disabled?: boolean; accept?: (asset: ManagedAsset) => boolean
   acquire: (read: () => MaybePromise<AssetValue>) => Promise<boolean>

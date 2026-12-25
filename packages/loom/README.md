@@ -209,9 +209,9 @@ PDF, XLSX, visible columns, report templates, and access.
 ## Executable examples
 
 - [Form behavior](src/components/core/__tests__/form.spec.ts) and [browser validation](src/components/core/__tests__/Form.browser.spec.ts).
-- [Local file submission](src/components/inputs/__tests__/FileInput.browser.spec.ts) and [input mode types](src/components/inputs/__type-tests__/input-model-modes.type-test.vue).
-- [Editable rows](src/components/composites/__tests__/TableInput.browser.spec.ts).
+- [File input controller](src/components/inputs/__tests__/FileInput.spec.ts) and [surface type contracts](src/__type-tests__/surface-contracts.type-test.ts).
+- [Editable rows](src/components/composites/__tests__/TableInput.spec.ts).
 - [App resource and views](../../apps/web/src/routes/%28authenticated%29/settings/users/users.resource.ts).
 
 Run Loom and web type checks, web lint, and the selected
-[module checks](../../.agents/skills/verify-carta-module/SKILL.md).
+[module checks](../../.agents/skills/carta-verify/SKILL.md).

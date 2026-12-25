@@ -28,10 +28,10 @@ const { locale, locales, localeError, changeLocale } = useContentLocale()
         <ContentLanguageSelect data-testid="content-language" :model-value="locale.name" :locales="locales" @update:model-value="changeLocale" />
       </div>
     </template>
-    <template v-if="allows('pages.manage')" #resource-action>
+    <template v-if="allows('pages.manage')" #header-actions>
       <PageCreateDialog :key="locale.name" :locale="locale" />
     </template>
-    <template #row-actions-view="{ record }">
+    <template #row-view-action="{ record }">
       <EditorLink :path="record.urlPath" />
     </template>
     <template #row-actions="{ record }">

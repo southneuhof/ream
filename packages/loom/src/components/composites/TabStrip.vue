@@ -31,6 +31,7 @@ const selected = computed(() => {
 })
 const track = useTemplateRef<HTMLElement>('track')
 const head = useTemplateRef<HTMLSpanElement>('head')
+const scroller = useTemplateRef<HTMLDivElement>('scroller')
 const strip = useTemplateRef<HTMLDivElement>('strip')
 const overflow = ref(false)
 const drag = ref<{ id: number; start: number; size: number; tabs: HTMLElement[]; index: number; position?: number }>()
@@ -48,9 +49,9 @@ useMutationObserver(track, mutations => {
   }
 }, { childList: true, subtree: true })
 
-useResizeObserver([strip, track], () => {
-  const el = strip.value
-  overflow.value = !!el && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+useResizeObserver([scroller, track], () => {
+  const el = scroller.value
+  overflow.value = !!el && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
 })
 
 function modified(event: MouseEvent) {
@@ -93,6 +94,7 @@ function press(event: PointerEvent) {
   if (drag.value || !event.isPrimary || modified(event)) return
   const tab = (event.target as Element).closest<HTMLElement>('a[href], button:enabled')
   if (!tab?.parentElement || tab.parentElement !== track.value) return
+  if (overflow.value && event.pointerType === 'touch' && tab.dataset.state !== 'active') return
   event.preventDefault()
   strip.value?.setPointerCapture(event.pointerId)
   const tabs = Array.from(tab.parentElement.querySelectorAll<HTMLElement>(':scope > [data-slot="tabs-trigger"]'))
@@ -138,8 +140,15 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
   <div
     ref="strip"
     class="tab-strip"
-    :class="{ compact, vertical, tonal, overflow, pressed: drag, dragging: drag?.position !== undefined }"
-    :style="{ '--index': position }"
+    :class="{
+      compact,
+      vertical,
+      tonal,
+      overflow,
+      pressed: drag,
+      dragging: drag?.position !== undefined,
+    }"
+    :style="{ '--tab-pos': Math.max(0, position), '--count': Math.max(1, items.length) }"
     @keydown="navigate"
     @focusin="revealTab"
     @pointerdown="press"
@@ -148,40 +157,68 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
     @pointercancel="finish"
     @lostpointercapture="finish"
   >
-    <component
-      :is="navigation ? 'nav' : 'div'"
-      ref="track"
-      class="track"
-      :aria-label="label"
-      :role="navigation ? undefined : 'tablist'"
-      :aria-orientation="navigation ? undefined : vertical ? 'vertical' : 'horizontal'"
-    >
-      <span ref="head" class="head" aria-hidden="true" :hidden="position < 0" />
+    <div ref="scroller" class="scroller">
       <component
-        :is="navigation ? 'a' : 'button'"
-        v-for="(item, index) in items"
-        :id="item.id"
-        :key="item.key"
-        data-slot="tabs-trigger"
-        :data-state="index === selected ? 'active' : 'inactive'"
-        :href="item.disabled ? undefined : item.href"
-        :draggable="false"
-        :aria-current="navigation && index === active ? 'page' : undefined"
-        :aria-disabled="item.disabled || undefined"
-        :type="navigation ? undefined : 'button'"
-        :disabled="navigation ? undefined : item.disabled"
-        :role="navigation ? undefined : 'tab'"
-        :aria-selected="navigation ? undefined : index === active"
-        :aria-controls="item.controls"
-        :tabindex="navigation ? undefined : index === active ? 0 : -1"
-        @click="activate(index, $event)"
+        :is="navigation ? 'nav' : 'div'"
+        ref="track"
+        class="track"
+        :aria-label="label"
+        :role="navigation ? undefined : 'tablist'"
+        :aria-orientation="navigation ? undefined : vertical ? 'vertical' : 'horizontal'"
       >
-        <Icon v-if="item.icon" :name="item.icon" :size="compact ? 'sm' : 'base'" />
-        <span :data-tab-label="item.label">{{ item.label }}</span>
+        <component
+          :is="navigation ? 'a' : 'button'"
+          v-for="(item, index) in items"
+          :id="item.id"
+          :key="item.key"
+          data-slot="tabs-trigger"
+          :data-state="index === selected ? 'active' : 'inactive'"
+          :href="item.disabled ? undefined : item.href"
+          :draggable="false"
+          :aria-current="navigation && index === active ? 'page' : undefined"
+          :aria-disabled="item.disabled || undefined"
+          :type="navigation ? undefined : 'button'"
+          :disabled="navigation ? undefined : item.disabled"
+          :role="navigation ? undefined : 'tab'"
+          :aria-selected="navigation ? undefined : index === active"
+          :aria-controls="item.controls"
+          :tabindex="navigation ? undefined : index === active ? 0 : -1"
+          @click="activate(index, $event)"
+        >
+          <Icon v-if="item.icon" :name="item.icon" :size="compact ? 'sm' : 'base'" />
+          <span :data-tab-label="item.label">{{ item.label }}</span>
+        </component>
+
+        <div class="overlay" aria-hidden="true" :hidden="position < 0">
+          <span ref="head" class="head" />
+          <span
+            v-for="item in items"
+            :key="item.key"
+            class="overlay-tab"
+            :class="{ disabled: item.disabled }"
+          >
+            <Icon v-if="item.icon" :name="item.icon" :size="compact ? 'sm' : 'base'" />
+            <span :data-tab-label="item.label">{{ item.label }}</span>
+          </span>
+        </div>
       </component>
-    </component>
+    </div>
   </div>
 </template>
+
+<style>
+@property --tab-pos {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --tab-squeeze {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+</style>
 
 <style scoped>
 .tab-strip {
@@ -189,25 +226,38 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
   --inset: 3px;
   --track-radius: calc(var(--height) / 2 + var(--inset) + 1px);
   --pan: pan-y pinch-zoom;
-  --fill: var(--md-sys-color-surface-bright);
-  --ink: var(--md-sys-color-primary);
+  --fill: var(--md-sys-color-primary);
+  --ink: var(--md-sys-color-on-primary);
   --edge: var(--md-sys-color-outline-variant);
+  --tab-squeeze: 0;
   width: fit-content;
   max-width: 100%;
   min-width: 0;
-  overflow: auto;
-  scrollbar-width: thin;
+  border: 1px solid var(--edge);
   border-radius: var(--track-radius);
-  touch-action: var(--pan);
+  background: var(--md-sys-color-surface-container-high);
+  overflow: clip;
   user-select: none;
 }
 
 .compact { --height: 28px }
 .tonal { --fill: var(--md-sys-color-secondary-container); --ink: var(--md-sys-color-on-secondary-container) }
 .vertical { width: 100%; --track-radius: var(--md-sys-shape-corner-large); --pan: pan-x pinch-zoom }
-.overflow { border-radius: 0; touch-action: auto }
-.overflow [data-state="active"] { touch-action: var(--pan) }
+.pressed { --tab-squeeze: 1 }
 .dragging { cursor: grabbing }
+
+.scroller {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  border-radius: calc(var(--track-radius) - 1px);
+  touch-action: var(--pan);
+}
+
+.scroller::-webkit-scrollbar { display: none }
+.vertical .scroller { overflow-x: hidden; overflow-y: auto }
+.overflow .scroller { touch-action: auto }
+.overflow [data-state="active"] { touch-action: var(--pan) }
 
 .tab-strip .track {
   position: relative;
@@ -217,10 +267,6 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
   grid-auto-columns: 1fr;
   min-width: max-content;
   padding: var(--inset);
-  overflow: clip;
-  border: 1px solid var(--edge);
-  border-radius: var(--track-radius);
-  background: var(--md-sys-color-surface-container-high);
 }
 
 .vertical .track {
@@ -229,21 +275,61 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
   min-width: 0;
 }
 
-.tab-strip .head {
+.overlay {
+  position: absolute;
+  inset: var(--inset);
+  z-index: 1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  background: var(--fill);
+  pointer-events: none;
+  clip-path: inset(
+    calc(1.5px * var(--tab-squeeze))
+    calc(max(0%, (var(--count) - 1 - var(--tab-pos)) / var(--count) * 100%) + 2px * var(--tab-squeeze))
+    calc(1.5px * var(--tab-squeeze))
+    calc(max(0%, var(--tab-pos) / var(--count) * 100%) + 2px * var(--tab-squeeze))
+    round 9999px
+  );
+}
+
+.overlay[hidden] { display: none }
+
+.tab-strip:dir(rtl):not(.vertical) .overlay {
+  clip-path: inset(
+    calc(1.5px * var(--tab-squeeze))
+    calc(max(0%, var(--tab-pos) / var(--count) * 100%) + 2px * var(--tab-squeeze))
+    calc(1.5px * var(--tab-squeeze))
+    calc(max(0%, (var(--count) - 1 - var(--tab-pos)) / var(--count) * 100%) + 2px * var(--tab-squeeze))
+    round 9999px
+  );
+}
+
+.vertical .overlay {
+  grid-auto-flow: row;
+  grid-auto-rows: var(--height);
+  clip-path: inset(
+    calc(max(0%, var(--tab-pos) / var(--count) * 100%) + 1.5px * var(--tab-squeeze))
+    calc(2px * var(--tab-squeeze))
+    calc(max(0%, (var(--count) - 1 - var(--tab-pos)) / var(--count) * 100%) + 1.5px * var(--tab-squeeze))
+    calc(2px * var(--tab-squeeze))
+    round 9999px
+  );
+}
+
+.head {
   --md-state-layer-color: var(--ink);
   position: absolute;
   grid-area: 1 / 1 / 2 / 2;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   border-radius: var(--md-sys-shape-corner-full);
-  background: var(--fill);
-  box-shadow: inset 0 0 0 1px var(--edge), 0 1px 2px color-mix(in srgb, var(--md-sys-color-shadow) 18%, transparent);
   pointer-events: none;
-  translate: calc(100% * var(--index)) 0;
+  translate: calc(100% * var(--tab-pos)) 0;
 }
 
-.tab-strip:dir(rtl):not(.vertical) .head { translate: calc(-100% * var(--index)) 0 }
-.vertical .head { translate: 0 calc(100% * var(--index)) }
+.tab-strip:dir(rtl):not(.vertical) .head { translate: calc(-100% * var(--tab-pos)) 0 }
+.vertical .head { translate: 0 calc(100% * var(--tab-pos)) }
 
 .head::before {
   content: '';
@@ -257,6 +343,7 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
 .tab-strip [data-slot="tabs-trigger"]::before { content: none }
 .track:where(:has(> [data-state="active"]:hover)) .head::before { opacity: .08 }
 .track:where(:has(> [data-state="active"]:focus-visible)) .head::before { opacity: .10 }
+.track:where(:has(> [data-state="active"]:focus-visible)) .head { box-shadow: inset 0 0 0 2px var(--ink) }
 .pressed .head::before { opacity: var(--m3-pressed-state-opacity) }
 .dragging .head::before { opacity: .16 }
 
@@ -270,41 +357,56 @@ useEventListener('keydown', event => { if (event.key === 'Escape') drag.value = 
   font-weight: 600;
 }
 
-.tab-strip [data-slot="tabs-trigger"] {
+.tab-strip :is([data-slot="tabs-trigger"], .overlay-tab) {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
   padding-inline: 14px;
   min-height: var(--height);
   border-radius: var(--md-sys-shape-corner-full);
+  white-space: nowrap;
+  font-family: var(--md-ref-typeface-plain);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.1px;
+  font-weight: 500;
+}
+
+.tab-strip [data-slot="tabs-trigger"] {
+  color: var(--md-sys-color-on-surface-variant);
   outline-offset: -3px;
 }
 
-.compact [data-slot="tabs-trigger"] {
+.overlay-tab {
+  position: relative;
+  z-index: 1;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.overlay-tab.disabled { opacity: .5 }
+
+.compact :is([data-slot="tabs-trigger"], .overlay-tab) {
   padding-inline: 10px;
   gap: 4px;
   font-size: 12px;
 }
 
-.vertical [data-slot="tabs-trigger"] { justify-content: start }
-.tab-strip [data-state="active"] {
-  color: var(--ink);
-  font-weight: 600;
-}
+.vertical :is([data-slot="tabs-trigger"], .overlay-tab) { justify-content: start }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tab-strip .head {
-    transition-property: translate, scale;
-    transition-duration: var(--md-sys-motion-spring-fast-spatial-duration);
-    transition-timing-function: var(--md-sys-motion-spring-default-spatial);
+  .tab-strip {
+    transition:
+      --tab-pos var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-default-spatial),
+      --tab-squeeze var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-default-spatial);
+  }
+  .tab-strip.dragging {
+    transition: --tab-squeeze var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-default-spatial);
   }
   .head::before {
     transition: opacity var(--md-sys-motion-spring-fast-effects-duration) var(--md-sys-motion-spring-fast-effects);
-  }
-  .pressed .head { scale: .96 .9 }
-  .dragging .head { transition-property: scale }
-  .tab-strip [data-slot="tabs-trigger"] {
-    transition-property: color, font-weight;
-    transition-duration: var(--md-sys-motion-spring-fast-effects-duration);
-    transition-timing-function: var(--md-sys-motion-spring-fast-effects);
   }
 }
 </style>

@@ -102,6 +102,7 @@ const trend = computed(() => report.value?.daily.map(day => ({ date: day.date, v
           <div
             v-if="comparable && (active === 'pages' ? pages.length : queries.length) > 1"
             role="group"
+            class="w-48 max-w-full"
             :aria-label="active === 'pages' ? 'Sort pages' : 'Sort search queries'"
           >
             <SelectInput

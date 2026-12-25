@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import type { ManagedAsset } from './contracts'
+import type { ManagedAsset } from './provider'
 import { useFileManager } from './provider'
 import { Button } from '@southneuhof/loom-m3-vue'
 import { useFrameworkUiDefaults } from '../defaults/uiDefaults'

@@ -112,11 +112,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onGlobalKeydown))
         <Icon name="search" size="lg" />
       </IconButton>
     </DialogTrigger>
-
     <DialogContent class="max-w-2xl p-0">
       <DialogTitle class="sr-only">Navigate to a page</DialogTitle>
       <DialogDescription class="sr-only">Search the pages available in the navigation menu.</DialogDescription>
-
       <div class="flex items-center gap-3 border-b border-outline-variant px-4">
         <Icon name="search" size="lg" class="shrink-0 text-primary" />
         <input
@@ -133,7 +131,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onGlobalKeydown))
         />
         <kbd class="hidden shrink-0 rounded-md bg-surface-container-highest px-2 py-1 text-xs font-medium text-on-surface-variant sm:inline">Esc</kbd>
       </div>
-
       <div
         v-if="filteredRoutes.length"
         id="command-palette-list"
@@ -143,9 +140,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onGlobalKeydown))
         data-slot="menu-viewport"
       >
         <template v-for="(entry, index) in filteredRoutes" :key="entry.name">
-          <p v-if="index === 0 || filteredRoutes[index - 1]?.moduleTitle !== entry.moduleTitle" data-slot="menu-label">
-            {{ entry.moduleTitle }}
-          </p>
+          <p v-if="index === 0 || filteredRoutes[index - 1]?.moduleTitle !== entry.moduleTitle" data-slot="menu-label">{{ entry.moduleTitle }}</p>
           <button
             :id="optionId(entry)"
             type="button"
@@ -158,16 +153,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onGlobalKeydown))
             @click="selectRoute(entry)"
             @mouseenter="setSelectedIndex(index)"
           >
-            <span data-slot="menu-icon">
-              <Icon :name="entry.icon" size="xl" />
-            </span>
+            <span data-slot="menu-icon"><Icon :name="entry.icon" size="xl" /></span>
             <span class="min-w-0 flex-1 truncate">{{ entry.title }}</span>
             <span class="max-w-[35%] truncate text-xs text-on-surface-variant">{{ entry.moduleTitle }}</span>
           </button>
         </template>
       </div>
       <div v-else class="flex min-h-32 items-center justify-center px-6 text-center text-sm text-on-surface-variant">No navigation results</div>
-
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-outline-variant px-4 py-3 text-xs text-on-surface-variant">
         <span>Navigate to a page</span>
         <span class="flex flex-wrap items-center gap-2">

@@ -124,7 +124,7 @@ const card = (page, label) => page.locator('dl > div').filter({ has: page.getByT
 const breakdown = (page, name) => page.getByRole('tab', { name, exact: true })
 const filterArea = page => panel(page, 'Report filters')
 async function chooseOption(page, area, current, next) {
-  await area.getByRole('combobox').filter({ hasText: current }).or(area.getByPlaceholder(current)).click()
+  await area.getByPlaceholder(current).click()
   await page.getByRole('option', { name: next, exact: true }).click()
 }
 const moreFilters = page => page.getByRole('group', { name: 'More filters', exact: true })
@@ -153,8 +153,8 @@ try {
   assert.equal(await dashboard.getByRole('link', { name: 'Acquisition & Conversions' }).getAttribute('href'), '/admin/dashboard/acquisition')
   const rowActions = page.getByRole('row').filter({ has: shortcut }).locator('[aria-label]')
   const labels = await rowActions.evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))
-  assert.deepEqual(labels.filter(label => ['Open Editor', 'Edit', 'Delete', 'Add child page', 'View analytics'].includes(label)), [
-    'Open Editor', 'Edit', 'Delete', 'Add child page', 'View analytics',
+  assert.deepEqual(labels.filter(label => ['Open Editor', 'Edit', 'Add child page', 'View analytics', 'Delete'].includes(label)), [
+    'Open Editor', 'Edit', 'Add child page', 'View analytics', 'Delete',
   ])
   await shortcut.click()
   await heading(page, 'Search Performance').locator('.ri-line-chart-line').waitFor()
@@ -174,7 +174,10 @@ try {
   const [sortBox, tabsBox] = await Promise.all([sort.boundingBox(), tabs.boundingBox()])
   assert(sortBox && tabsBox)
   assert(Math.abs(sortBox.y + sortBox.height / 2 - tabsBox.y - tabsBox.height / 2) < 4, 'Sort aligns with the tabs')
-  await chooseOption(page, sort, 'Most clicks', 'Largest losses')
+  const sortField = sort.getByRole('combobox')
+  assert.equal(await sortField.inputValue(), 'Most clicks')
+  await sortField.click()
+  await page.getByRole('option', { name: 'Largest losses', exact: true }).click()
   assert.equal(await report.getByRole('row').nth(1).getByRole('link', { name: 'Housing', exact: true }).count(), 1)
   await breakdown(page, 'Search queries').click()
   const queries = panel(page, 'Search queries')
@@ -299,7 +302,7 @@ try {
   await restricted.page.goto(new URL('/admin/dashboard', origin).href)
   await restricted.page.waitForURL(url => url.pathname === '/admin/dashboard/search')
   await panel(restricted.page, 'Pages').waitFor()
-  await restricted.page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Dashboard', exact: true }).waitFor()
+  await restricted.page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Search Performance', exact: true }).waitFor()
   assert.equal(await restricted.page.getByRole('link', { name: 'Open Editor' }).count(), 0)
   assert.equal(await restricted.page.getByRole('link', { name: 'Acquisition & Conversions' }).count(), 0)
   await restricted.page.goto(new URL('/admin/dashboard/acquisition', origin).href)

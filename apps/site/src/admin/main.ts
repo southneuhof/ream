@@ -18,8 +18,8 @@ export async function installAdminPanel(app: App) {
   router.beforeEach(async to => {
     if (!session.value) await refreshSession()
     if (sessionError.value) return
-    if (to.name === 'login') return session.value?.account ? { name: 'pages' } : undefined
-    if (!session.value?.account) return { name: 'login', query: { redirect: to.fullPath } }
+    if (to.name === 'auth-login') return session.value?.account ? { name: 'pages' } : undefined
+    if (!session.value?.account) return { name: 'auth-login', query: { redirect: to.fullPath } }
 
     authenticated ??= import('./framework/authenticated').then(({ installAuthenticatedApp }) => installAuthenticatedApp(app, router, readiness))
     if ((await authenticated)(to)) return

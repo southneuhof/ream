@@ -254,7 +254,7 @@ async function main(media) {
     assert.equal(await editor.locator('link[rel=manifest]').evaluate(link => link.href), manifestUrl)
     assert.equal((await (await editor.request.get(manifestUrl)).json()).name, 'Admin Panel')
     await editor.screenshot({ path: join(output, 'carta-login.png'), fullPage: true, animations: 'disabled' })
-    await editor.getByLabel('Email/Username', { exact: true }).fill('admin@carta.test')
+    await editor.getByLabel('Email/Username*', { exact: true }).fill('admin@carta.test')
     await editor.getByLabel(/^Password/).fill(password)
     const submission = Promise.withResolvers()
     await editor.route('**/api/v1/carta/login', async route => {
@@ -623,7 +623,7 @@ async function verifyPageDeletion(tab, admin, author, publisher) {
   await row.waitFor()
   const actions = await row.locator('[aria-label="Row actions"] :is(a, button)').evaluateAll(elements =>
     elements.map(element => element.getAttribute('aria-label')))
-  assert.deepEqual(actions, ['Open Editor', 'Edit', 'Delete', 'Add child page', 'View analytics'])
+  assert.deepEqual(actions, ['Open Editor', 'Edit', 'Add child page', 'View analytics', 'Delete'])
   assert.equal(await rowForPage(tab, '/').getByRole('button', { name: 'Delete', exact: true }).count(), 0)
   const button = row.getByRole('button', { name: 'Delete', exact: true })
   const dialog = tab.getByRole('dialog', { name: 'Delete record?' })
@@ -964,16 +964,16 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     await editor.waitForURL(url => url.origin + url.pathname === pagesUrl && url.searchParams.get('aposLocale') === 'en-US')
     await rowForPage(editor, '/en' + content.slug).getByRole('link', { name: 'Edit', exact: true }).click()
     await editor.waitForURL(url => url.pathname.endsWith('/edit') && url.searchParams.get('aposLocale') === 'en-US')
-    const slug = editor.getByRole('textbox', { name: 'URL', exact: true })
+    const slug = editor.getByRole('textbox', { name: 'URL*', exact: true })
     await slug.locator('..').getByText('/en', { exact: true }).waitFor()
     assert.equal(await slug.inputValue(), content.slug)
-    await editor.getByRole('textbox', { name: 'Title', exact: true }).fill(target.title)
+    await editor.getByRole('textbox', { name: 'Title*', exact: true }).fill(target.title)
     await slug.fill(target.slug)
     await editor.getByRole('button', { name: 'Submit', exact: true }).click()
     await editor.waitForURL(url => url.origin + url.pathname === pagesUrl && url.searchParams.get('aposLocale') === 'en-US')
     const targetRow = rowForPage(editor, targetPath)
     await targetRow.getByText(target.title, { exact: true }).waitFor()
-    await language.getByText('English', { exact: true }).waitFor()
+    assert.equal(await language.inputValue(), 'English')
 
     await editor.getByRole('button', { name: 'Create', exact: true }).click()
     const independent = await submitPageForm(editor, {
@@ -1017,7 +1017,7 @@ async function verifyLocalization({ browser, author, publisher, content }) {
     await editor.goBack()
     await editor.waitForURL(url => url.origin + url.pathname === pagesUrl && url.searchParams.get('aposLocale') === 'en-US')
     await targetRow.getByText('Published', { exact: true }).waitFor()
-    await language.getByText('English', { exact: true }).waitFor()
+    assert.equal(await language.inputValue(), 'English')
     await editor.screenshot({ path: join(output, 'carta-pages-english.png'), fullPage: true, animations: 'disabled' })
 
     assert.equal((await publicView.reload()).status(), 200)

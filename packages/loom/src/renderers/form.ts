@@ -1,11 +1,21 @@
-import { defineAsyncComponent, type AsyncComponentLoader, type Component } from 'vue'
+import { defineAsyncComponent, defineComponent, h, type AsyncComponentLoader, type Component } from 'vue'
 import type { FormRendererCapabilities } from './registry'
+import type DateInputComponent from '../components/inputs/DateInput.vue'
 import FileInput from '../components/inputs/FileInput.vue'
 import TextInput from '../components/inputs/TextInput.vue'
 
 function formRenderer(load: AsyncComponentLoader, loomForm: FormRendererCapabilities) {
   return Object.assign(defineAsyncComponent(load), { loomForm })
 }
+
+const DateInput = defineAsyncComponent(() => import('../components/inputs/DateInput.vue'))
+const DateTimeInput = defineComponent({
+  name: 'LoomDateTimeInput',
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    return () => h(DateInput, { withTimePicker: true, ...attrs }, slots)
+  },
+}) as unknown as typeof DateInputComponent
 
 export const builtInFormRenderers = {
   text: TextInput,
@@ -14,7 +24,8 @@ export const builtInFormRenderers = {
   number: defineAsyncComponent(() => import('../components/inputs/NumberInput.vue')),
   select: defineAsyncComponent(() => import('../components/inputs/SelectInput.vue')),
   radio: defineAsyncComponent(() => import('../components/inputs/RadioGroupInput.vue')),
-  date: defineAsyncComponent(() => import('../components/inputs/DateInput.vue')),
+  date: DateInput,
+  datetime: DateTimeInput,
   daterange: defineAsyncComponent(() => import('../components/inputs/DateRangeInput.vue')),
   time: defineAsyncComponent(() => import('../components/inputs/TimeInput.vue')),
   checkbox: defineAsyncComponent(() => import('../components/inputs/CheckboxInput.vue')),

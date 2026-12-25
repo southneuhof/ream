@@ -93,37 +93,7 @@ span a,
   color: var(--md-sys-color-info);
 }
 
-.dp--menu-wrapper {
-  z-index: 999999;
-  pointer-events: auto;
-}
-
-.hfade-enter-active,
-.hfade-leave-active {
-  transition: all 0.2s ease;
-}
-
-.hfade-enter-from {
-  opacity: 0;
-  transform: translateX(-8px);
-}
-
-.hfade-leave-to {
-  opacity: 0;
-  transform: translateX(8px);
-}
-
-.hfade-enter-to,
-.hfade-leave-from {
-  opacity: 1;
-  transform: translateX(0%);
-}
-
 @layer components {
-  .stroke-muted {
-    @apply border-outline/38 stroke-outline/38 outline-outline/38;
-  }
-
   @media (prefers-reduced-motion: no-preference) {
     [data-slot="menu-content"][data-side="top"] {
       &:where([data-starting-style]) {
@@ -178,59 +148,6 @@ hr {
   @apply border-outline/38 w-full;
 }
 
-.tox-promotion {
-  display: none;
-}
-
-.tox-statusbar__branding {
-  display: none;
-}
-
-body:has(.tox-dialog-wrap) :is([data-slot="dialog-overlay"], [data-slot="sheet-overlay"]) {
-  pointer-events: none !important;
-}
-
-.tox-tinymce-aux {
-  z-index: 13000 !important;
-  pointer-events: auto !important;
-}
-
-.tox-tinymce-aux .tox-dialog-wrap {
-  z-index: 13001 !important;
-  pointer-events: auto !important;
-}
-
-.tox-tinymce-aux .tox-dialog-wrap__backdrop {
-  z-index: 13000 !important;
-}
-
-.tox-tinymce-aux .tox-dialog {
-  z-index: 13002 !important;
-  pointer-events: auto !important;
-}
-
-.tox-tinymce-aux .tox-textfield,
-.tox-tinymce-aux .tox-listbox,
-.tox-tinymce-aux .tox-textarea,
-.tox-tinymce-aux .tox-button,
-.tox-tinymce-aux input,
-.tox-tinymce-aux select,
-.tox-tinymce-aux textarea,
-.tox-tinymce-aux button {
-  pointer-events: auto !important;
-  position: relative;
-  z-index: 13003 !important;
-}
-
-.tox .tox-menu {
-  z-index: 13010 !important;
-  pointer-events: auto !important;
-}
-
-.tox .tox-collection__item {
-  pointer-events: auto !important;
-}
-
 @layer base {
   button:not(:disabled),
   [role='button']:not(:disabled) {
@@ -254,63 +171,6 @@ body:has(.tox-dialog-wrap) :is([data-slot="dialog-overlay"], [data-slot="sheet-o
     src: url('./fonts/google-sans-flex-latin.woff2') format('woff2');
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
   }
-}
-
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
-  font-weight: normal;
-  font-style: normal;
-  font-size: 24px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -moz-font-feature-settings: 'liga';
-  font-feature-settings: 'liga';
-  -moz-osx-font-smoothing: grayscale;
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: all 0.1s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-  transform: translateY(2%);
-}
-
-.fade-enter-to,
-.fade-leave-from {
-  opacity: 1;
-  transform: translateY(0%);
-}
-
-.dp__theme_light,
-.dp__theme_dark {
-  --dp-background-color: var(--md-sys-color-surface-container);
-  --dp-text-color: var(--md-sys-color-on-surface);
-  --dp-hover-color: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
-  --dp-hover-text-color: var(--md-sys-color-on-surface);
-  --dp-hover-icon-color: var(--md-sys-color-primary);
-  --dp-primary-color: var(--md-sys-color-primary);
-  --dp-primary-text-color: var(--md-sys-color-on-primary);
-  --dp-secondary-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 38%, transparent);
-  --dp-border-color: color-mix(in srgb, var(--md-sys-color-outline) 38%, transparent);
-  --dp-menu-border-color: color-mix(in srgb, var(--md-sys-color-outline) 38%, transparent);
-  --dp-border-color-hover: var(--md-sys-color-primary);
-  --dp-disabled-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
-  --dp-scroll-bar-background: var(--md-sys-color-surface-container-high);
-  --dp-scroll-bar-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 38%, transparent);
-  --dp-success-color: var(--md-sys-color-primary);
-  --dp-success-color-disabled: color-mix(in srgb, var(--md-sys-color-primary) 38%, transparent);
-  --dp-icon-color: var(--md-sys-color-on-surface-variant);
-  --dp-danger-color: var(--md-sys-color-error);
-  --dp-highlight-color: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
 }
 
 @media print {

@@ -1,6 +1,5 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { storage } from '@southneuhof/utilities/storage'
 
 type ColorMode = 'light' | 'dark'
 
@@ -17,12 +16,11 @@ watch(
 export const useColorPreference = defineStore('colorPreference', () => {
   function set(mode: ColorMode) {
     value.value = mode
-    storage.localStorage.set('colorPreference', value.value)
+    localStorage.setItem('colorPreference', JSON.stringify(mode))
   }
 
   function toggle() {
-    if (value.value === 'light') set('dark')
-    else set('light')
+    set(value.value === 'light' ? 'dark' : 'light')
   }
 
   return { value, set, toggle }

@@ -45,9 +45,8 @@
     }
   },
   "dependencies": {
-    "@southneuhof/loom-m3-core": "0.1.1",
-    "@southneuhof/loom-m3-vue": "0.1.1",
-    "@southneuhof/utilities": "workspace:^",
+    "@southneuhof/loom-m3-core": "0.1.10",
+    "@southneuhof/loom-m3-vue": "0.1.10",
     "@tanstack/vue-query": "5.101.4",
     "@tanstack/vue-table": "8.21.3",
     "@vueuse/core": "^12.5.0",
@@ -56,7 +55,7 @@
     "vue-sonner": "^2.0.1",
     "vuedraggable": "^4.1.0",
     "zod": "^4.5.0",
-    "@southneuhof/spool": "workspace:^"
+    "@southneuhof/spool": "^0.2.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -81,7 +80,7 @@
   "scripts": {
     "build": "pnpm run type-check",
     "type-check": "vue-tsc --noEmit --incremental -p tsconfig.json",
-    "test": "NODE_ENV=test vitest run --environment jsdom",
+    "test": "NODE_ENV=test vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts"
   }
 }

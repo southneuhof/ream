@@ -23,7 +23,7 @@ or ListView `:export="false"`. Detail needs `exports.detail` or the view's `expo
 
 ## Controls
 
-ListView exposes `exportControls` in `header`, `toolbar`, `resource-action`,
+ListView exposes `exportControls` in `header`, `toolbar`, `header-actions`,
 `body`, `collection`, `footer`, and `export-action`. DetailView exposes it in
 `header`, `controls`, `body`, and `export-action`.
 
@@ -34,9 +34,6 @@ cancel preparation and update an open preview.
 
 ## Access
 
-Bound exports recheck permission and detail identity. Alternate loaders,
-data, and queries need a `sourceGuard` with synchronous `beforeLoad(context)`
-and `record(record)` checks. Readers and exports enforce it.
-`composeSourceGuards` adds restrictions without removing resource access.
+Bound exports recheck permission and detail identity.
 For standalone exports use `usePrint` or `useXlsx` from `@southneuhof/spool/vue`
 with an authorized mounted report.

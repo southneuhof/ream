@@ -17,11 +17,8 @@ export function useTablePreferences(
   }
   const sizeKey = () => storageKey('column-sizes', channels?.sizing())
   const visibleKey = () => storageKey('visible-columns', channels?.visibility())
-  function read(key: string | undefined): Record<string, unknown> {
-    try {
-      const value: unknown = key && JSON.parse(localStorage.getItem(key) ?? 'null')
-      if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
-    } catch {}
+  const read = (key: string | undefined): Record<string, unknown> => {
+    try { const v: unknown = key && JSON.parse(localStorage.getItem(key) ?? 'null'); if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown> } catch {}
     return {}
   }
 
@@ -37,38 +34,29 @@ export function useTablePreferences(
     flush()
     if (channels?.visibility() === false) return
     const { known, visible } = read(visibleKey())
-    visibleKeys.value = Array.isArray(known) && Array.isArray(visible)
-      ? keys().filter(key => !known.includes(key) || visible.includes(key)) : [...keys()]
+    visibleKeys.value = Array.isArray(known) && Array.isArray(visible) ? keys().filter(k => !known.includes(k) || visible.includes(k)) : [...keys()]
   }, { immediate: true })
   watch([sizeKey, signature, () => toValue(minWidth), () => channels?.sizing()], () => {
     if (channels?.sizing() === false) return
     const stored = read(sizeKey())
-    sizes.value = Object.fromEntries(keys().flatMap(key => {
-      const width = stored[key]
-      return typeof width === 'number' && Number.isFinite(width) && width >= toValue(minWidth) ? [[key, width]] : []
-    }))
+    sizes.value = Object.fromEntries(keys().flatMap(k => typeof stored[k] === 'number' && Number.isFinite(stored[k]) && stored[k] >= toValue(minWidth) ? [[k, stored[k]]] : []))
   }, { immediate: true })
   onBeforeUnmount(() => flush())
 
   return {
     sizes, visibleKeys,
     setVisible(next: readonly string[]) {
-      visibleKeys.value = keys().filter(key => next.includes(key))
+      visibleKeys.value = keys().filter(k => next.includes(k))
       const key = visibleKey()
       if (!key) return
       flush(pending?.key !== key)
       pending = { timer: setTimeout(flush, 200), key, payload: JSON.stringify({ known: keys(), visible: visibleKeys.value }) }
     },
-    setSizes(next: Sizes) {
-      sizes.value = next
-      const key = sizeKey()
-      if (key) localStorage.setItem(key, JSON.stringify(next))
-    },
+    setSizes(next: Sizes) { sizes.value = next; const key = sizeKey(); if (key) localStorage.setItem(key, JSON.stringify(next)) },
     resetColumns() {
       flush(false)
       for (const key of [sizeKey(), visibleKey()]) if (key) localStorage.removeItem(key)
-      sizes.value = {}
-      visibleKeys.value = [...keys()]
+      sizes.value = {}; visibleKeys.value = [...keys()]
     },
   }
 }

@@ -1,12 +1,12 @@
-import { onBeforeUnmount, ref, shallowReactive, watch } from 'vue'
 import { isCancelledError } from '@tanstack/vue-query'
+import { onBeforeUnmount, ref, shallowReactive, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import { normalizeWriteError, useFrameworkAdapters } from '../../adapters/projectAdapters'
+import { WriteRefreshError, type SubmitError } from '../../contracts'
+import { WRITE_REFRESH_WARNING } from '../../forms/writeRecovery'
+import { normalizeWriteError, useFrameworkAdapters } from '../../runtime'
 import type { ListViewDeleteState } from './contracts'
-import { WriteRefreshError, type SubmitError } from '../../contracts/results'
 
 type Outcome = { error?: Readonly<SubmitError>; refreshing?: boolean }
-const refreshWarning = 'Changes saved. Could not refresh the data.'
 
 export function useDeleteAction<TRecord extends object>(options: {
   scope: readonly (() => unknown)[]
@@ -18,11 +18,23 @@ export function useDeleteAction<TRecord extends object>(options: {
   const outcomes = shallowReactive(new Map<string, Outcome>())
   const openKey = ref<string>()
   const revision = ref(0)
-  watch(options.scope, () => {
-    revision.value++
-    openKey.value = undefined
-  }, { flush: 'sync' })
+  watch(options.scope, () => { revision.value++; openKey.value = undefined }, { flush: 'sync' })
   onBeforeUnmount(() => { revision.value++; outcomes.clear() })
+
+  async function retryRefresh(key: string, outcome: Outcome, error: WriteRefreshError, version: number) {
+    if (version !== revision.value || outcome.refreshing || outcomes.get(key) !== outcome) return
+    const running = { error, refreshing: true }
+    outcomes.set(key, running)
+    try {
+      await error.refresh()
+      if (outcomes.get(key) === running) version === revision.value ? outcomes.delete(key) : outcomes.set(key, outcome)
+    } catch (cause) {
+      if (outcomes.get(key) !== running) return
+      const canceled = isCancelledError(cause)
+      version === revision.value && canceled && options.readReady?.() ? outcomes.delete(key) : outcomes.set(key, outcome)
+      if (version === revision.value && !canceled) toast.warning(WRITE_REFRESH_WARNING)
+    }
+  }
 
   function state(key: string | undefined): ListViewDeleteState {
     const outcome = key === undefined ? undefined : outcomes.get(key)
@@ -30,24 +42,7 @@ export function useDeleteAction<TRecord extends object>(options: {
     const pending = !!outcome && !error
     if (key === undefined || !error) return { disabled: pending, pending }
     const version = revision.value
-    const refresh = error instanceof WriteRefreshError ? async () => {
-      if (version !== revision.value || outcome.refreshing || outcomes.get(key) !== outcome) return
-      const running = { error, refreshing: true }
-      outcomes.set(key, running)
-      try {
-        await error.refresh()
-        if (outcomes.get(key) === running) {
-          if (version === revision.value) outcomes.delete(key)
-          else outcomes.set(key, outcome)
-        }
-      } catch (cause) {
-        if (outcomes.get(key) !== running) return
-        const canceled = isCancelledError(cause)
-        if (version === revision.value && canceled && options.readReady?.()) outcomes.delete(key)
-        else outcomes.set(key, outcome)
-        if (version === revision.value && !canceled) toast.warning(refreshWarning)
-      }
-    } : undefined
+    const refresh = error instanceof WriteRefreshError ? () => retryRefresh(key, outcome, error, version) : undefined
     return { disabled: true, pending, error, refreshing: outcome.refreshing, refresh }
   }
 
@@ -71,7 +66,7 @@ export function useDeleteAction<TRecord extends object>(options: {
     }
   }
 
-  function setOpen(key: string | undefined, open: boolean) {
+  const setOpen = (key: string | undefined, open: boolean) => {
     if (key !== undefined && (open || openKey.value === key)) openKey.value = open ? key : undefined
   }
 
@@ -85,10 +80,8 @@ export function useDeleteAction<TRecord extends object>(options: {
     } catch (cause) {
       if (!current()) return false
       const error = cause as SubmitError
-      if (error instanceof WriteRefreshError) {
-        setOpen(key, false)
-        toast.warning(refreshWarning)
-      } else if (!error.postWrite) toast.error(error.message)
+      if (error instanceof WriteRefreshError) { setOpen(key, false); toast.warning(WRITE_REFRESH_WARNING) }
+      else if (!error.postWrite) toast.error(error.message)
       return false
     }
     if (!current()) return false
@@ -96,6 +89,5 @@ export function useDeleteAction<TRecord extends object>(options: {
     toast.success('Record deleted.')
     return true
   }
-
   return { state, run, confirm, setOpen, openKey, revision }
 }

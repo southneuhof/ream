@@ -11,7 +11,7 @@ export const router = createRouter({
     {
       path: '/login',
       component: PublicLayout,
-      children: [{ path: '', name: 'login', component: Login }],
+      children: [{ path: '', name: 'auth-login', component: Login }],
     },
     {
       path: '/',

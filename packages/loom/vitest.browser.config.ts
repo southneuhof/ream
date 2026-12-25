@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [vue(), tailwindcss()],
   optimizeDeps: {
     entries: ['src/**/*.browser.spec.ts'],
-    include: ['vue', 'tailwind-merge'],
+    include: ['vue', 'tailwind-merge', '@southneuhof/loom-m3-core/contracts'],
   },
   test: {
     include: ['src/**/*.browser.spec.ts'],

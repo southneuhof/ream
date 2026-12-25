@@ -1,145 +1,133 @@
 <script setup lang="ts">
-import { computed, ref, watch, type PropType } from 'vue'
-import { createReusableTemplate } from '@vueuse/core'
-import type { OptionReadSource } from './useOptionSource'
-import type { OptionLoad } from '../../contracts/load'
-import type { QueryNamespace } from '../../query/contracts'
-import { hasOptionSelection, sameOptionKeys, sameOptionSourceContext, useOptionSelection, useOptionSource } from './useOptionSource'
-import { commonProps } from './commonprops'
-import type { SelectModelValue } from './selectInput.types'
-import BaseInput from './BaseInput.vue'
-import { useFieldAttrs } from './useFieldAttrs'
+import { computed, ref, useAttrs, useId, watch, type PropType } from 'vue'
+import type { FieldVariant } from '@southneuhof/loom-m3-core'
+import { resolveFieldState } from '@southneuhof/loom-m3-core/contracts'
 import {
   Button, IconButton,
-  Combobox, ComboboxAnchor, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxTrigger,
-  Select, SelectContent, SelectItem, SelectTrigger,
+  Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxTrigger,
 } from '@southneuhof/loom-m3-vue'
+import { isRecord } from '../../contracts'
+import { useFrameworkUiDefaults } from '../../defaults/uiDefaults'
 import Icon from '../base/Icon.vue'
 import LoadingState from '../base/LoadingState.vue'
-import { useFrameworkUiDefaults } from '../../defaults/uiDefaults'
+import BaseInput from './BaseInput.vue'
+import { commonProps, type TouchValidationEvents } from './commonprops'
+import { fieldControlAttrs, fieldLabel, nativeAttrs } from './fieldAttrs'
+import { hasOptionSelection, optionProps, useOptionSelection, useOptionSource } from './useOptionSource'
 
 defineOptions({ inheritAttrs: false })
-
 const SearchCombobox = Combobox<string, boolean>
-
 type Option = Record<string, unknown>
-type SelectionContext = ReturnType<typeof readContext>
+type SelectModelValue = Option[] | Option | string | number | null
+
 const props = defineProps({
-  placeholder: String,
-  data: Array as PropType<readonly Option[]>,
-  load: Function as PropType<OptionLoad<Option>>,
-  source: Object as PropType<OptionReadSource<Option>>,
-  resource: String,
-  namespace: String as PropType<QueryNamespace>,
-  searchParameters: { type: Object as PropType<Record<string, unknown>>, default: () => ({}) },
-  defaultToFirst: { type: Boolean, default: false },
-  pick: { type: String, default: 'id' },
-  view: { type: String, default: 'name' },
-  multi: { type: Boolean, default: false },
-  searchable: { type: Boolean, default: true },
-  asWhole: { type: Boolean, default: false },
-  transform: Object as PropType<Record<string, string>>,
-  onSelect: Function as PropType<(selection: Option | Option[] | null) => void>,
-  clearable: { type: Boolean, default: true },
-  ...commonProps,
+  variant: { type: String as PropType<FieldVariant>, default: 'outlined' },
+  placeholder: String, defaultToFirst: Boolean, multi: Boolean, searchable: { type: Boolean, default: true },
+  asWhole: Boolean, onSelect: Function as PropType<(selection: Option | Option[] | null) => void>,
+  clearable: { type: Boolean, default: true }, ...optionProps, ...commonProps,
 })
 const modelValue = defineModel<SelectModelValue>()
-const emit = defineEmits<{ (event: 'validation:touch'): void }>()
-const { fieldProps, nativeAttrs } = useFieldAttrs(props)
+const emit = defineEmits<TouchValidationEvents>()
 const uiDefaults = useFrameworkUiDefaults()
+const attrs = useAttrs()
+const id = useId()
+const labelId = `${id}-label`
+const supportingId = `${id}-supporting`
+const anchorContainer = ref<HTMLElement | null>(null)
+const input = ref<HTMLInputElement | null>(null)
+const focused = ref(false)
+const labelText = computed(() => fieldLabel(props.label, props.required))
 const resolvedPlaceholder = computed(() => props.placeholder ?? uiDefaults.selectPlaceholder)
-const source = useOptionSource(props, (options) => transform(options).map((item) => keyOf(item)))
-const { loading, error: sourceError } = source
 const query = ref<string | null>(null)
 const comboboxOpen = ref(false)
 let suppressDefault = false
-const isRecord = (value: unknown): value is Option => typeof value === 'object' && value !== null && !Array.isArray(value)
+
 const identity = (value: unknown, pick = props.pick) => isRecord(value) ? value[pick] : value
-const keyOf = (value: unknown) => {
-  const id = identity(value)
-  return id == null || id === '' ? undefined : String(id)
-}
+const keyOf = (value: unknown) => { const id = identity(value); return id == null || id === '' ? undefined : String(id) }
 const itemLabel = (item: Option) => String(item[props.view] ?? '')
+const singleValue = (item: Option) => props.asWhole ? item : item[props.pick] as string | number
 
-function transform(values: readonly Option[]) {
-  const mapping = Object.entries(props.transform ?? {})
-  return mapping.length ? values.map((value) => {
-    const item = { ...value }
-    for (const [from, to] of mapping) {
-      item[to] = item[from]
-      delete item[from]
-    }
-    return item
-  }) : values
-}
-
-const data = computed(() => transform(source.options.value))
-const keyedOptions = computed(() => data.value.flatMap((item) => {
-  const key = keyOf(item)
-  return key === undefined ? [] : [{ key, item }]
-}))
+const source = useOptionSource(props, () => props.data?.map(keyOf) ?? [])
+const { staticKeys, loading, error: sourceError } = source
+const data = computed(() => props.data ?? source.options.value)
+const keyedOptions = computed(() => data.value.flatMap((item) => { const key = keyOf(item); return key === undefined ? [] : [{ key, item }] }))
 const selected = computed(() => {
-  const value = modelValue.value
-  const keys = (Array.isArray(value) ? value : [value]).map(keyOf)
-  return keyedOptions.value.filter(({ key }) => keys.includes(key))
+  const keys = new Set((Array.isArray(modelValue.value) ? modelValue.value : [modelValue.value]).map(keyOf))
+  return keyedOptions.value.filter(({ key }) => keys.has(key))
 })
+const byKey = computed(() => new Map(keyedOptions.value.map(({ key, item }) => [key, item])))
 const controlValue = computed(() => props.multi ? selected.value.map(({ key }) => key) : selected.value[0]?.key)
 const displayValue = computed(() => {
   const items = props.multi ? selected.value : selected.value.slice(0, 1)
   const labels = items.slice(0, 2).map(({ item }) => itemLabel(item)).join(', ')
   return items.length > 2 ? `${labels}, +${items.length - 2} more` : labels
 })
-const inputValue = computed(() => query.value ?? (props.multi ? '' : displayValue.value))
+const inputValue = computed(() => props.searchable ? query.value ?? (props.multi ? '' : displayValue.value) : displayValue.value)
+const summaryPlaceholder = computed(() => Boolean(props.searchable && props.multi && displayValue.value))
+const inputPlaceholder = computed(() => summaryPlaceholder.value ? displayValue.value : props.label ? props.placeholder : resolvedPlaceholder.value)
+const isFocused = computed(() => focused.value || comboboxOpen.value)
+const isFloated = computed(() => Boolean(isFocused.value || displayValue.value || query.value || (props.label && props.placeholder)))
+
+const field = computed(() => resolveFieldState({
+  supportingText: props.helperMessage, errorText: props.error,
+  ariaInvalid: attrs['aria-invalid'] ?? attrs.ariaInvalid,
+}))
+
+function onOpenChange(open: boolean) {
+  comboboxOpen.value = open
+  if (!open) query.value = null
+}
+
+function onInputValueChange(value: string) {
+  if (props.searchable && (query.value !== null || value !== displayValue.value)) query.value = value
+}
+
+function onContainerClick(event: MouseEvent) {
+  if (props.searchable || props.disabled || !(event.target instanceof Element) || event.target.closest('button')) return
+  event.preventDefault()
+  input.value?.focus()
+  onOpenChange(!comboboxOpen.value)
+}
+
+function onSpace(event: KeyboardEvent) {
+  if (props.searchable || props.disabled) return
+  event.preventDefault()
+  if (!event.repeat) onOpenChange(!comboboxOpen.value)
+}
+
+function onEnter(event: KeyboardEvent) {
+  if (props.searchable || props.disabled || comboboxOpen.value) return
+  event.preventDefault()
+  onOpenChange(true)
+}
+
 const showClear = computed(() => !props.disabled && props.clearable && hasOptionSelection(modelValue.value))
 const filteredData = computed(() => {
   const search = query.value?.toLowerCase()
   return search ? keyedOptions.value.filter(({ item }) => itemLabel(item).toLowerCase().includes(search)) : keyedOptions.value
 })
-const [DefineOptions, RenderOptions] = createReusableTemplate<{ searchable: boolean }>()
-const [DefineClear, RenderClear] = createReusableTemplate<{ overlay?: boolean }>()
 
-function readContext() {
-  const sourceContext = source.externalContext.value
-  return {
-    source: sourceContext, pick: props.pick,
-    keys: [props.pick, props.multi, props.asWhole, sourceContext.mode === 'load' && JSON.stringify(
-      Object.entries(props.transform ?? {}).filter(([from, to]) => from === props.pick || to === props.pick),
-    )],
-  }
-}
-const { setModelValue, watchSelection } = useOptionSelection({
-  model: modelValue, readContext,
-  sameContext: (left, right) => sameOptionSourceContext(left.source, right.source) && sameOptionKeys(left.keys, right.keys),
-  isStatic: (context) => context.source.mode === 'data',
-  identify(value, { pick }: SelectionContext) {
-    const items = Array.isArray(value) ? value : hasOptionSelection(value) ? [value] : []
-    return [Array.isArray(value), ...items.flatMap((item) => [isRecord(item), identity(item, pick)])]
-  },
-  sameIdentity: sameOptionKeys,
+const { setModelValue, watchSelection } = useOptionSelection(modelValue, () => source.context(props.multi, props.asWhole), (value, { pick }) => {
+  const items = Array.isArray(value) ? value : hasOptionSelection(value) ? [value] : []
+  return [Array.isArray(value), ...items.flatMap((item) => [isRecord(item), identity(item, pick)])]
 })
 
-const singleValue = (item: Option) => props.asWhole ? item : item[props.pick] as string | number
 function commitSelection(selection: Option | Option[] | null) {
   if (props.disabled) return
-  query.value = null
-  suppressDefault = !hasOptionSelection(selection)
+  query.value = null; suppressDefault = !hasOptionSelection(selection)
   setModelValue(!selection || Array.isArray(selection) ? selection : singleValue(selection))
-  props.onSelect?.(selection)
-  emit('validation:touch')
+  props.onSelect?.(selection); emit('validation:touch')
 }
-function handleControlValueChange(value: string | string[] | null | undefined) {
-  const byKey = new Map(keyedOptions.value.map(({ key, item }) => [key, item]))
-  commitSelection(Array.isArray(value) ? value.map((key) => byKey.get(key)).filter((item) => item !== undefined) : byKey.get(value ?? '') ?? null)
-}
-function clearStale(value: SelectModelValue) {
-  suppressDefault = true
-  setModelValue(value)
-}
+const handleControlValueChange = (value: string | string[] | null | undefined) => commitSelection(Array.isArray(value)
+  ? value.map((key) => byKey.value.get(key)).filter((item): item is Option => item !== undefined)
+  : byKey.value.get(value ?? '') ?? null)
+const clearStale = (value: SelectModelValue) => { suppressDefault = true; setModelValue(value) }
+
 watchSelection(({ change, model }) => {
   if (change === 'model') suppressDefault = false
   if (change === 'stale') clearStale(props.multi ? [] : null)
   if (change !== 'static' || !hasOptionSelection(model)) return
-  const keys = new Set(transform(props.data ?? []).map(keyOf))
+  const keys = new Set(staticKeys.value)
   if (props.multi && Array.isArray(model)) {
     const remaining = model.filter((item) => keys.has(keyOf(item)))
     if (remaining.length !== model.length) clearStale(remaining)
@@ -153,86 +141,96 @@ watch([data, loading], () => {
 </script>
 
 <template>
-  <DefineOptions v-slot="{ searchable }">
-    <LoadingState v-if="loading" size="sm" />
-    <div v-else-if="sourceError" role="alert" class="flex items-center justify-between gap-2 px-4 py-3 text-xs text-error">
-      <span>{{ sourceError.message }}</span>
-      <Button type="button" variant="text" @click="source.refresh">{{ uiDefaults.retryLabel }}</Button>
-    </div>
-    <template v-else-if="(searchable ? filteredData : keyedOptions).length">
-      <component
-        :is="searchable ? ComboboxItem : SelectItem"
-        v-for="{ key, item } in searchable ? filteredData : keyedOptions"
-        :key="key"
-        :value="key"
-        @select="controlValue === key && commitSelection(item)"
-      >{{ itemLabel(item) }}</component>
-    </template>
-    <component :is="searchable ? ComboboxEmpty : 'p'" v-else class="px-4 py-3 text-xs text-muted">
-      {{ uiDefaults.emptyOptionsLabel }}
-    </component>
-  </DefineOptions>
-
-  <DefineClear v-slot="{ overlay }">
-    <IconButton
-      v-if="showClear"
-      variant="standard"
-      type="button"
-      :ariaLabel="uiDefaults.clearSelectionLabel"
-      :class="overlay ? 'absolute end-1 top-1/2 -translate-y-1/2' : undefined"
-      @click="commitSelection(props.multi ? [] : null)"
-    >
-      <Icon name="close" />
-    </IconButton>
-  </DefineClear>
-
-  <BaseInput v-bind="fieldProps()" class="w-full min-w-0 max-w-full" v-slot="{ controlBindings }">
-    <div v-if="!props.searchable" class="relative min-w-0">
-      <Select :model-value="controlValue ?? ''" :multiple="props.multi" :disabled="props.disabled" @update:model-value="handleControlValueChange">
-        <SelectTrigger
-          v-bind="{ ...nativeAttrs(), ...controlBindings }"
-          :error="Boolean(error)"
-          :disabled="props.disabled"
-          :placeholder="resolvedPlaceholder"
-          :class="showClear ? 'pe-12' : undefined"
-        >
-          <span class="min-w-0 truncate" :class="{ 'text-muted': !displayValue }">{{ displayValue || resolvedPlaceholder }}</span>
-          <template v-if="showClear" #trailing-icon><span /></template>
-        </SelectTrigger>
-        <SelectContent align="start" :side-offset="4" class="max-h-80 min-w-[var(--m3-trigger-width)]">
-          <RenderOptions :searchable="false" />
-        </SelectContent>
-      </Select>
-      <RenderClear :overlay="true" />
-    </div>
-    <SearchCombobox
-      v-else
-      :model-value="controlValue ?? null"
-      :open="comboboxOpen"
-      :multiple="props.multi"
-      :disabled="props.disabled"
-      :ignore-filter="true"
-      :open-on-click="true"
-      :reset-search-term-on-blur="false"
-      :reset-search-term-on-select="false"
-      @update:model-value="handleControlValueChange"
-      @update:open="(open) => { comboboxOpen = Boolean(open); if (!open) query = null }"
-    >
-      <ComboboxAnchor :error="Boolean(error)" :disabled="props.disabled" class="pe-2">
-        <ComboboxInput
-          v-bind="{ ...nativeAttrs(), ...controlBindings, required: undefined, placeholder: (props.multi && displayValue) || resolvedPlaceholder }"
-          :model-value="inputValue"
-          :display-value="() => displayValue"
-          :class="['truncate', props.multi && displayValue && 'placeholder:text-on-surface']"
-          @update:model-value="(value) => { if (query !== null || value !== displayValue) query = value }"
-          @keydown.enter="comboboxOpen && $event.preventDefault()"
-        />
-        <RenderClear />
-        <ComboboxTrigger v-bind="{ type: 'button' }" />
-      </ComboboxAnchor>
-      <ComboboxContent align="start" :side-offset="4" class="max-h-80">
-        <RenderOptions :searchable="true" />
+  <BaseInput v-bind="fieldControlAttrs(props, $attrs)" class="w-full min-w-0 max-w-full" v-slot="{ controlBindings }">
+    <SearchCombobox :model-value="controlValue ?? null" :open="comboboxOpen" :multiple="props.multi" :disabled="props.disabled"
+      :ignore-filter="true" :open-on-click="props.searchable" :reset-search-term-on-blur="false" :reset-search-term-on-select="false"
+      @update:model-value="handleControlValueChange" @update:open="onOpenChange">
+      <div data-slot="text-field" :data-variant="props.variant" :data-disabled="props.disabled || undefined"
+        :data-invalid="field.invalid || undefined" :data-focused="isFocused || undefined" :data-floated="isFloated || field.invalid || undefined">
+        <div ref="anchorContainer" data-slot="text-field-container" :data-readonly-select="!props.searchable || undefined" @click.capture="onContainerClick">
+          <fieldset v-if="props.variant === 'outlined'" data-slot="text-field-outline" aria-hidden="true" />
+          <label v-if="labelText" :id="labelId" :for="controlBindings.id || id" data-slot="text-field-label">{{ labelText }}</label>
+          <div data-slot="text-field-content">
+            <ComboboxInput as-child
+              v-bind="{ ...nativeAttrs($attrs, controlBindings), required: undefined, 'aria-invalid': field.ariaInvalid,
+                'aria-describedby': [controlBindings['aria-describedby'], field.supporting && supportingId].filter(Boolean).join(' ') || undefined }"
+              :model-value="inputValue" :display-value="() => displayValue" @update:model-value="onInputValueChange">
+              <input ref="input" :id="controlBindings.id || id" data-slot="text-field-input" class="truncate"
+                :class="{ 'select-summary': summaryPlaceholder }" :placeholder="inputPlaceholder"
+                :aria-autocomplete="props.searchable ? 'list' : 'none'" :readonly="!props.searchable" :inputmode="props.searchable ? undefined : 'none'"
+                @focus="focused = true" @blur="focused = false"
+                @keydown.enter.capture="onEnter" @keydown.space="onSpace" />
+            </ComboboxInput>
+          </div>
+          <span data-slot="text-field-trailing" class="flex items-center gap-0.5">
+            <IconButton v-if="showClear" variant="standard" size="sm" type="button" :ariaLabel="uiDefaults.clearSelectionLabel"
+              class="select-clear" @click.stop="commitSelection(props.multi ? [] : null)"><Icon name="close" size="sm" /></IconButton>
+            <ComboboxTrigger v-bind="{ type: 'button', tabindex: -1 }" />
+          </span>
+        </div>
+        <div v-if="field.supporting" data-slot="text-field-supporting-row">
+          <span :id="supportingId" :role="props.error ? 'alert' : undefined" data-slot="text-field-supporting">{{ field.supporting }}</span>
+        </div>
+      </div>
+      <ComboboxContent :anchor="anchorContainer" match-width align="start" class="max-h-80">
+        <LoadingState v-if="loading" size="sm" />
+        <div v-else-if="sourceError" role="alert" class="flex items-center justify-between gap-2 px-4 py-3 text-xs text-error">
+          <span>{{ sourceError.message }}</span>
+          <Button type="button" variant="text" @click="source.refresh">{{ uiDefaults.retryLabel }}</Button>
+        </div>
+        <template v-else-if="filteredData.length">
+          <ComboboxItem v-for="{ key, item } in filteredData" :key="key" :value="key"
+            @select="controlValue === key && commitSelection(item)">{{ itemLabel(item) }}</ComboboxItem>
+        </template>
+        <ComboboxEmpty v-else class="px-4 py-3 text-xs text-muted">{{ uiDefaults.emptyOptionsLabel }}</ComboboxEmpty>
       </ComboboxContent>
     </SearchCombobox>
   </BaseInput>
 </template>
+
+<style scoped>
+.select-clear {
+  color: inherit;
+}
+
+.select-summary::placeholder {
+  color: var(--m3-field-color);
+}
+
+[data-readonly-select] [data-slot="text-field-input"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding-inline: 16px 64px;
+}
+
+[data-readonly-select]:has(label) [data-slot="text-field-input"] {
+  padding-block-start: 16px;
+}
+
+[data-readonly-select]:has(.select-clear) [data-slot="text-field-input"] {
+  padding-inline-end: 104px;
+}
+
+[data-readonly-select] [data-slot="text-field-label"] {
+  pointer-events: none;
+}
+
+[data-readonly-select] [data-slot="text-field-trailing"] {
+  pointer-events: none;
+}
+
+[data-readonly-select] [data-slot="text-field-trailing"] :deep(button) {
+  pointer-events: auto;
+}
+
+[data-slot="text-field"]:not([data-disabled]) [data-readonly-select],
+[data-slot="text-field"]:not([data-disabled]) [data-readonly-select] :is(label, input) {
+  cursor: pointer;
+}
+
+[data-slot="text-field"][data-disabled] [data-readonly-select],
+[data-slot="text-field"][data-disabled] [data-readonly-select] :is(label, input) {
+  cursor: default;
+}
+</style>

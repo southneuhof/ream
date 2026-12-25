@@ -1,14 +1,10 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { isCancelledError } from '@tanstack/vue-query'
 import type { RouteLocationRaw } from 'vue-router'
-import { useResourceRuntime } from '../adapters/resourceRuntime'
-import type { RecordIdentity, ResourceOperation } from '../contracts'
-import { isStandardRowOperation } from '../contracts/access'
-import { WriteRefreshError } from '../contracts/results'
+import { useResourceRuntime } from '../runtime'
+import { isStandardRowOperation, WriteRefreshError, type RecordIdentity, type ResourceOperation } from '../contracts'
 import { invalidateResourceData, type ResourceInvalidation } from '../query/client'
-import { assertAllowed, customAllowed, standardAllowed } from './access'
-import { resolveIdentity, sameIdentity } from './identity'
-import type { Resource, ResourceAction, ResourceCommands, ResourceRoute, ResourceStaticRoute } from './operations'
+import { customAllowed, resolveIdentity, sameIdentity, type Resource, type ResourceAction, type ResourceCommands, type ResourceRoute, type ResourceStaticRoute } from './define'
 
 export function routeTarget<I extends RecordIdentity>(route?: ResourceRoute<I> | ResourceStaticRoute, id?: I): RouteLocationRaw | undefined {
   if (!route) return
@@ -25,14 +21,16 @@ export function useResource<R extends object, I extends RecordIdentity, Q extend
 
   function can(operation: ResourceOperation, record?: R) {
     const policy = resource()?.[operation]
-    return !!policy && standardAllowed(access, operation, policy.permission, policy.visible, isStandardRowOperation(operation) ? record : undefined)
+    if (!policy) return false
+    const row = isStandardRowOperation(operation) ? record : undefined
+    return access.allows({ operation, permission: policy.permission, ...(row && { record: row }) })
+      && (policy.visible?.({ record: row, access }) ?? true)
   }
 
   function requireAccess(operation: ResourceOperation, record?: R) {
     const current = resource()
-    const policy = current?.[operation]
-    if (!current || !policy) throw new Error(`[loom] Resource operation "${operation}" is unavailable.`)
-    assertAllowed(current.key, access, operation, policy.permission, policy.visible, record)
+    if (!current?.[operation]) throw new Error(`[loom] Resource operation "${operation}" is unavailable.`)
+    if (!can(operation, record)) throw new Error(`[loom] Resource "${current.key}" action "${operation}" is not allowed.`)
   }
 
   function checkRecord(operation: ResourceOperation, id: RecordIdentity, record: R) {
@@ -43,31 +41,23 @@ export function useResource<R extends object, I extends RecordIdentity, Q extend
     requireAccess(operation, record)
   }
 
-  async function refreshWrite(key: string, operation: string, result: unknown, related: readonly string[] = [], target?: Omit<ResourceInvalidation, 'resource'>) {
-    const refresh = async () => {
-      const results = await Promise.allSettled([
-        invalidateResourceData(queryClient, { resource: key, ...target }, true),
-        ...[...new Set(related)].filter(resource => resource !== key).map(resource => invalidateResourceData(queryClient, { resource }, true)),
-      ])
-      const failures = results.filter(result => result.status === 'rejected')
-      const failure = failures.find(result => !isCancelledError(result.reason)) ?? failures[0]
-      if (failure) throw failure.reason
-    }
-    try {
-      await refresh()
-    } catch (error) {
-      if (!isCancelledError(error)) throw new WriteRefreshError(operation, key, result, refresh, error)
+  async function refreshWrite(target: ResourceInvalidation, operation: string, result: unknown) {
+    const refresh = () => invalidateResourceData(queryClient, target, true)
+    try { await refresh() } catch (error) {
+      if (!isCancelledError(error)) throw new WriteRefreshError(operation, target.resource, result, refresh, error)
     }
   }
 
-  async function save(operation: 'create' | 'update', run: () => Promise<R> | R, id?: I, original?: R) {
+  async function save(operation: 'create' | 'update', run: () => Promise<Partial<R> | void> | Partial<R> | void, id?: I, original?: R) {
     const current = resource()
     if (!current) throw new Error('[loom] Resource is unavailable.')
     requireAccess(operation, original)
     const result = await run()
     let resultId: RecordIdentity
     try {
-      resultId = resolveIdentity(current.key, current.identity, result, operation)
+      resultId = result === undefined && id !== undefined
+        ? id
+        : resolveIdentity(current.key, current.identity, result as R, operation)
       if (id !== undefined && !sameIdentity(resultId, id)) throw new Error('The result identity differs from the edited record.')
     } catch (cause) {
       const failure: unknown = await invalidateResourceData(queryClient, { resource: current.key, id }, true).catch(error => error)
@@ -75,7 +65,7 @@ export function useResource<R extends object, I extends RecordIdentity, Q extend
         cause: failure === undefined ? cause : new AggregateError([cause, failure]),
       }), { code: 'RESOURCE_RESULT_INVALID', operation, retryable: false, postWrite: true, writeOutcome: 'uncertain' })
     }
-    await refreshWrite(current.key, operation, result, current[operation]?.invalidates, { id: resultId })
+    await refreshWrite({ resource: current.key, id: resultId, related: current[operation]?.invalidates }, operation, result)
     return result
   }
 
@@ -85,7 +75,7 @@ export function useResource<R extends object, I extends RecordIdentity, Q extend
     const id = resolveIdentity(current.key, current.identity, record, 'delete')
     requireAccess('delete', record)
     const result = await current.delete.run(record)
-    await refreshWrite(current.key, 'delete', result, current.delete.invalidates, { id, outcome: 'removed' })
+    await refreshWrite({ resource: current.key, id, outcome: 'removed', related: current.delete.invalidates }, 'delete', result)
     return result
   }
 
@@ -101,7 +91,7 @@ export function useResource<R extends object, I extends RecordIdentity, Q extend
           async run(...args: never[]) {
             if (!can(...args)) throw new Error(`[loom] Resource "${key}" action "${name}" is not allowed.`)
             const result = await action.run(...args)
-            await refreshWrite(key, name, result, action.invalidates)
+            await refreshWrite({ resource: key, related: action.invalidates }, name, result)
             return result
           },
           route: action.route,

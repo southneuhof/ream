@@ -6,3 +6,6 @@ export const commonProps = {
   error: { type: String, default: '' },
   required: Boolean,
 }
+
+export interface TouchValidationEvents { 'validation:touch': [] }
+export interface ValidationEvents extends TouchValidationEvents { 'validation:error': [message: string | undefined] }

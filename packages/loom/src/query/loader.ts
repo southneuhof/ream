@@ -1,13 +1,9 @@
-import { computed, toValue, unref, type MaybeRef, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, shallowRef, toValue, unref, watch, type MaybeRef, type MaybeRefOrGetter, type Ref } from 'vue'
 import { CancelledError, useQuery } from '@tanstack/vue-query'
-import { useFrameworkAdapters } from '../adapters/projectAdapters'
-import type { Load, LoadSignalContext } from '../contracts/load'
-import type { SubmitError } from '../contracts/results'
-import { missingReadResult, useFrameworkQueryClient } from './client'
-import type { QueryKey } from './contracts'
-import { readFailureFeedbackMetaKey } from './feedback'
-import { isSameKey } from './keys'
-import { usePageReadiness } from './readiness'
+import { useFrameworkAdapters } from '../runtime'
+import type { Load, LoadSignalContext, SubmitError } from '../contracts'
+import { createSchemaRuntime, type RawSchema } from '../schemas'
+import { isSameKey, missingReadResult, normalizeQueryFilters, readFailureFeedbackMetaKey, useFrameworkQueryClient, usePageReadiness, type QueryKey, type QueryValues } from './client'
 
 export interface LoaderOptions<TContext extends LoadSignalContext, TResult> {
   key: MaybeRefOrGetter<QueryKey>
@@ -16,6 +12,7 @@ export interface LoaderOptions<TContext extends LoadSignalContext, TResult> {
   data?: MaybeRef<TResult | undefined>
   enabled?: MaybeRefOrGetter<boolean>
 }
+
 export interface LoaderState<TResult> {
   data: Ref<TResult | undefined>
   error: Ref<SubmitError | undefined>
@@ -52,7 +49,6 @@ export function useLoader<TContext extends LoadSignalContext, TResult>(options: 
   }))
   const data = computed(() => external.value !== undefined ? external.value : query.data.value === missingReadResult ? undefined : query.data.value)
   const error = computed(() => enabled.value && query.error.value ? normalizeError(query.error.value) : undefined)
-  const fetching = computed(() => query.isFetching.value)
   const loading = computed(() => enabled.value && query.isPending.value)
   usePageReadiness()?.track(computed(() => enabled.value && (query.isPending.value || query.isFetching.value)), error)
 
@@ -66,5 +62,38 @@ export function useLoader<TContext extends LoadSignalContext, TResult>(options: 
     }
   }
 
-  return { data, error, loading, fetching, refresh }
+  return { data, error, loading, fetching: query.isFetching, refresh }
+}
+
+export async function parseCollectionQuery<T extends object>(values: QueryValues, schema?: RawSchema<object, T>): Promise<T> {
+  const query = normalizeQueryFilters(values)
+  if (!schema) return query as T
+  const result = await createSchemaRuntime(schema).parseAsync(query)
+  if (!result.success) throw new Error(`[loom][SURFACE_OPTION_INVALID] Collection query does not match querySchema at "${result.issues[0]?.path.join('.') || '$'}".`)
+  const { page, pageSize } = query
+  return normalizeQueryFilters({ ...(page !== undefined && { page }), ...(pageSize !== undefined && { pageSize }), ...result.data }) as T
+}
+
+export function useCollectionQuery<T extends object>(
+  values: MaybeRefOrGetter<QueryValues>,
+  schema: MaybeRefOrGetter<RawSchema<object, T> | undefined>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
+  const { data: { normalizeError } } = useFrameworkAdapters()
+  const parsed = shallowRef<T>()
+  const error = shallowRef<SubmitError>()
+  const pending = computed(() => toValue(enabled) && !!toValue(schema) && parsed.value === undefined && error.value === undefined)
+  watch([() => toValue(values), () => toValue(schema), () => toValue(enabled)], ([query, validator, active], _, cleanup) => {
+    parsed.value = undefined
+    error.value = undefined
+    if (!validator || !active) return
+    let current = true
+    cleanup(() => { current = false })
+    void parseCollectionQuery(query, validator).then(
+      result => { if (current) parsed.value = result },
+      failure => { if (current) error.value = normalizeError(failure) },
+    )
+  }, { immediate: true, flush: 'sync' })
+  usePageReadiness()?.track(pending, error)
+  return { query: computed(() => toValue(schema) ? parsed.value : normalizeQueryFilters(toValue(values)) as T), pending, error }
 }

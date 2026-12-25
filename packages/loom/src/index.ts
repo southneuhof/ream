@@ -1,28 +1,28 @@
-export { FrameworkPlugin, type FrameworkPluginOptions } from './adapters/plugin'
-export { defaultDataAdapter } from './adapters/projectAdapters'
-export type { DataAdapter, UiAdapter, QueryRuntimeDefaults, FrameworkAdaptersInput } from './adapters/projectAdapters'
-export { createResourceRuntime, useResourceRuntime, type ResourceRuntime } from './adapters/resourceRuntime'
+export { FrameworkPlugin, type FrameworkPluginOptions } from './plugin'
+export {
+  defaultDataAdapter, createResourceRuntime, useResourceRuntime,
+  type DataAdapter, type UiAdapter, type QueryRuntimeDefaults,
+  type FrameworkAdaptersInput, type ResourceRuntime,
+} from './runtime'
 export type { DisplayFormatterOptions } from './display/formatters'
 export type { FrameworkUiDefaultsInput } from './defaults/uiDefaults'
-export type { AssetAdapter, AssetPreview, AssetValue } from './assets/contracts'
-export { useAssetAdapter } from './assets/provider'
-export type {
-  Load, LoadSignalContext, CollectionQuery, CollectionLoadContext, RecordLoadContext, MaybePromise, RecordIdentity,
-  RecordIdentityValue, OptionLoadContext, OptionLoad,
-} from './contracts/load'
-export type { CollectionMeta, CollectionResult, RecordResult, SubmitError, SchemaIssue } from './contracts/results'
-export type { UploadProgress, UploadContext, UploadOperation } from './contracts/upload'
-export type { Coordinate, LocationPrediction, LocationOperations } from './contracts/location'
-export type { Label, LabelDictionary } from './contracts/labels'
-export type { ResourceOperation, StandardRowOperation, AccessRequest, AccessAdapter } from './contracts/access'
-export { WriteRefreshError } from './contracts/results'
-export { isStandardRowOperation } from './contracts/access'
-export type { RawSchema, RawSchemaInput, RawSchemaOutput, SchemaParseResult } from './schemas/contracts'
-export type { QueryNamespace, QueryValues, QueryLocationAdapter, QueryKey } from './query/contracts'
-export { createFrameworkQueryClient, useFrameworkQueryClient } from './query/client'
+export { useAssetAdapter, type AssetAdapter, type AssetPreview, type AssetValue } from './assets/index'
+export {
+  WriteRefreshError, isStandardRowOperation,
+  type Load, type LoadSignalContext, type CollectionQuery, type CollectionLoadContext, type RecordLoadContext,
+  type MaybePromise, type RecordIdentity, type RecordIdentityValue, type OptionLoadContext, type OptionLoad,
+  type CollectionMeta, type CollectionResult, type RecordResult, type SubmitError, type SchemaIssue,
+  type UploadProgress, type UploadContext, type UploadOperation,
+  type Coordinate, type LocationPrediction, type LocationOperations,
+  type Label, type LabelDictionary,
+  type ResourceOperation, type StandardRowOperation, type AccessRequest, type AccessAdapter,
+} from './contracts'
+export type { RawSchema, RawSchemaInput, RawSchemaOutput, SchemaParseResult } from './schemas'
+export type { QueryNamespace, QueryValues, QueryLocationAdapter, QueryKey, ResourceInvalidation } from './query/client'
+export { createFrameworkQueryClient, invalidateResourceData, useFrameworkQueryClient } from './query/client'
 export { useNamespacedQuery, type NamespacedQuery, type NamespacedQueryOptions } from './query/namespace'
 export { useLoader } from './query/loader'
-export { createPageReadiness, usePageReadiness } from './query/readiness'
+export { createPageReadiness, usePageReadiness } from './query/client'
 export type {
   BaseInputControlBindings, FormBehaviorContext, FormBehavior, FormInput, FormFieldContext, FormFieldsContext,
   FormFieldBinding, BoundFormInput, FormFields, FormDraft, FormDraftSnapshot, FormInputSlotField,
@@ -32,35 +32,33 @@ export type {
 } from './forms/contracts'
 export type { DialogFormCloseContext, DialogFormCloseReason, DialogFormSlots, DialogFormProps, BeforeSubmit, FormProps, FormSubmit } from './forms/props'
 export { defineForm } from './forms/defineForm'
-export { defineFormOutput } from './forms/draft'
-export type { FormOutput, FormOutputs, FormPublisher } from './forms/draft'
-export type {
-  TableColumn, TableColumnCell, TableColumnContext, TableColumnEntry, TableDefinition, TableColumnsContext,
-} from './tables/contracts'
-export { defineTable } from './tables/defineTable'
-export type {
-  DetailField, DetailFieldContext, DetailFieldEntry, DetailSection, DetailDefinition, DetailFieldsContext,
-} from './details/contracts'
-export { defineDetail } from './details/defineDetail'
-export type { DisplayField, DisplayValueConfiguration } from './display/contracts'
-export { defineResource } from './resources/defineResource'
-export type {
-  Resource, ResourceBinding, ResourceCreateDeclaration, ResourceCustomCommand, ResourceCustomContext,
-  ResourceCustomHandle, ResourceCustomPermission, ResourceDeleteDeclaration, ResourceDetailDeclaration,
-  ResourceIdentityFunction, ResourceIdentityValue, ResourceListDeclaration, ResourceRoute,
-  ResourceRoutePermission, ResourceRouteParams, ResourceStaticRoute, ResourceUpdateDeclaration,
-  ResourceVisibility,
-} from './resources/operations'
-export { createResourceRouteAccess } from './resources/access'
-export type { ResourceRouteRequirement } from './resources/access'
-export type { SourceGuard } from './resources/sourceGuard'
+export {
+  defineTable,
+  type TableColumn, type TableColumnCell, type TableColumnContext, type TableColumnEntry,
+  type TableDefinition, type TableColumnsContext,
+} from './tables'
+export {
+  defineDetail,
+  type DetailField, type DetailFieldContext, type DetailFieldEntry, type DetailSection,
+  type DetailDefinition, type DetailFieldsContext,
+} from './details'
+export type { DisplayField, DisplayValueConfiguration } from './display/resolveDisplay'
+export {
+  defineResource, createResourceRouteAccess,
+  type Resource, type ResourceBinding, type ResourceCreateDeclaration, type ResourceCustomCommand,
+  type ResourceCustomContext, type ResourceCustomHandle, type ResourceCustomPermission,
+  type ResourceDeleteDeclaration, type ResourceDetailDeclaration, type ResourceIdentityFunction,
+  type ResourceIdentityValue, type ResourceListDeclaration, type ResourceRoute,
+  type ResourceRoutePermission, type ResourceRouteParams, type ResourceStaticRoute,
+  type ResourceUpdateDeclaration, type ResourceVisibility, type ResourceRouteRequirement, type Source,
+} from './resources/define'
+export { useResource } from './resources/useResource'
+export { saveBlob } from './exports/saveBlob'
 export type {
   ExportFormat, ExportDownloadOption, ExportOptions, ExportValueConfiguration, ExportTableColumnEntry,
   ExportDetailFieldEntry, ListExportConfiguration, DetailExportConfiguration, ExportControls,
 } from './exports/contracts'
-export type {
-  FormRendererComponents, FormRendererKey, FormRenderer, FormRendererProps, FormRendererModelValue,
-} from './renderers/formContracts'
+export type { FormRendererComponents, FormRendererKey, FormRenderer, FormRendererProps, FormRendererModelValue } from './renderers/formContracts'
 export type { FormRendererRegistriesInput, DisplayRendererRegistriesInput, RendererRegistriesInput } from './renderers/registry'
 export type { DisplayRendererComponents, DisplayRendererKey, DisplayRendererProps } from './renderers/displayContracts'
 export type {
@@ -72,26 +70,24 @@ export { default as ListView } from './components/views/ListView.vue'
 export { default as DetailView } from './components/views/DetailView.vue'
 export { default as FormView } from './components/views/FormView.vue'
 export { default as PageHeader } from './components/views/PageHeader.vue'
+export { default as FilterPopover } from './components/views/ListFilterPopover.vue'
 export type {
   CollectionSourceOptions, CollectionSlotProps, TableProps, TreeTableProps, TableContentProps, TableFooterCell,
-  TableFooterRow, TreeRowScope, SubtreeFooterRows, TreeRowContext, TreePresentationOptions,
-  DetailProps, RowReorderPayload,
+  TableFooterRow, TreeRowScope, SubtreeFooterRows, TreeRowContext, TreePresentationOptions, DetailProps, RowReorderPayload,
 } from './components/core/contracts'
 export { default as Table } from './components/core/Table.vue'
 export { default as TreeTable } from './components/core/TreeTable.vue'
 export { default as TableContent } from './components/core/TableContent.vue'
 export { default as Detail } from './components/core/Detail.vue'
 export { default as Form } from './components/core/Form.vue'
-export { useCollection } from './components/core/useCollection'
-export { useRecord } from './components/core/useRecord'
-export type { CollectionReader, UseCollectionOptions } from './components/core/useCollection'
-export type { RecordReader } from './components/core/useRecord'
+export { useCollection, type CollectionReader, type UseCollectionOptions } from './components/core/useCollection'
+export { useRecord, type RecordReader } from './components/core/useRecord'
 export { default as Icon, type RemixIconName } from './components/base/Icon.vue'
 export { default as ImagePreview } from './components/base/ImagePreview.vue'
 export { default as ImagePreviewMulti } from './components/base/ImagePreviewMulti.vue'
 export { default as Loader } from './components/base/Loader.vue'
 export { default as LoadingState } from './components/base/LoadingState.vue'
-export { default as StatusChip } from './components/base/StatusChip.vue'
+export { default as StatusChip, type StatusChipColor, type StatusChipOption, type StatusChipVariant } from './components/base/StatusChip.vue'
 export { default as Toast } from './components/base/Toast.vue'
 export { default as ConfirmationDialog, type ConfirmationDialogActions } from './components/composites/ConfirmationDialog.vue'
 export { default as DialogForm } from './components/composites/DialogForm.vue'
@@ -118,6 +114,3 @@ export { default as TextInput } from './components/inputs/TextInput.vue'
 export { default as TextareaInput } from './components/inputs/TextareaInput.vue'
 export { default as TimeInput } from './components/inputs/TimeInput.vue'
 export { default as FileComponent } from './components/utils/FileComponent.vue'
-
-export { useResource } from './resources/useResource'
-export type { Source } from './resources/source'

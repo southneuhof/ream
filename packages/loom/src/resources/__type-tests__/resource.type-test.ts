@@ -72,6 +72,92 @@ defineResource({
   },
 })
 
+type ComplexRow = { id: number; name: string; tags: string[]; createdAt: Date; meta: { region: string }; items: { sku: string }[] }
+
+defineTable<ComplexRow>({
+  columns: {
+    name: {},
+    tags: {},
+    createdAt: { format: 'date' },
+    meta: { read: (row) => row.meta.region },
+    items: { read: (row) => String(row.items.length) },
+  },
+})
+
+defineTable<ComplexRow>({
+  columns: {
+    // @ts-expect-error Date column without format, read, renderer, or cell must fail at compile time.
+    createdAt: {},
+    // @ts-expect-error Object column without format, read, renderer, or cell must fail at compile time.
+    meta: {},
+    // @ts-expect-error Object array column without format, read, renderer, or cell must fail at compile time.
+    items: {},
+  },
+})
+
+defineDetail<ComplexRow>({
+  fields: {
+    name: {},
+    tags: {},
+    // @ts-expect-error Object field without format, read, or renderer must fail at compile time.
+    meta: {},
+  },
+})
+
+defineResource({
+  key: 'complex-ok',
+  identity: (row: ComplexRow) => row.id,
+  fields: {
+    createdAt: { display: { format: 'date' } },
+    meta: { display: { read: (row) => row.meta.region } },
+  },
+  detail: {
+    permission: null,
+    load: ({ id }) => ({ id, name: 'A', tags: ['x'], createdAt: new Date(), meta: { region: 'us' }, items: [], extraObj: { a: 1 } }),
+    fields: ['name', 'tags', 'createdAt', 'meta'],
+  },
+})
+
+defineResource({
+  key: 'complex-bad',
+  identity: (row: ComplexRow) => row.id,
+  detail: {
+    permission: null,
+    load: ({ id }) => ({ id, name: 'A', tags: ['x'], createdAt: new Date(), meta: { region: 'us' }, items: [], extraObj: { a: 1 } }),
+    // @ts-expect-error Unconfigured object field from detail.load must fail at compile time.
+    fields: ['name', 'extraObj'],
+  },
+})
+
+type JoinedListRow = { id: number; name: string; joinedCount: number }
+type JoinedDetailRow = JoinedListRow & { notes: string }
+
+defineResource({
+  key: 'joined-writes',
+  identity: (row: JoinedListRow) => row.id,
+  fields: { name: { label: 'Name', input: { renderer: 'text' } } },
+  list: { permission: null, columns: ['name'], load: () => ({ data: [{ id: 1, name: 'A', joinedCount: 3 }] }) },
+  detail: {
+    permission: null,
+    load: ({ id }): JoinedDetailRow => ({ id, name: 'A', joinedCount: 3, notes: 'detail note' }),
+    fields: ['name', 'notes'],
+  },
+  create: {
+    permission: null,
+    schema,
+    fields: ['name'],
+    submit: (input: z.output<typeof schema>) => ({ id: 2, name: input.name }),
+  },
+  update: {
+    permission: null,
+    schema,
+    fields: ['name'],
+    load: ({ id }): JoinedDetailRow => ({ id, name: 'A', joinedCount: 3, notes: 'detail note' }),
+    toDraft: (record) => ({ name: `${record.name}:${record.notes}` }),
+    submit: async () => {},
+  },
+})
+
 export function verifyResourceTypes() {
   const { commands, deleteRecord, invalidate } = useResource(rows)
   type CommandKeys = Assert<Equal<keyof typeof commands, 'rename' | 'clear'>>

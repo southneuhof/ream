@@ -1,29 +1,23 @@
 <script setup lang="ts">
+import type { FieldVariant } from '@southneuhof/loom-m3-core'
 import { DateRangePicker } from '@southneuhof/loom-m3-vue'
 import { computed, type PropType } from 'vue'
-import BaseInput from './BaseInput.vue'
-import { parseLocalDate, serializeLocalDate } from './dateInput.utils'
 import { useFrameworkUiDefaults } from '../../defaults/uiDefaults'
-import { commonProps } from './commonprops'
-import { datepickerTeleportProp } from './datepickerPopup'
+import BaseInput from './BaseInput.vue'
+import { commonProps, type ValidationEvents } from './commonprops'
+import { datepickerTeleportProp, parseLocalDate, serializeLocalDate } from './dateInput.utils'
+import { fieldAttrs, fieldControlAttrs, fieldLabel, nativeAttrs } from './fieldAttrs'
 
+defineOptions({ inheritAttrs: false })
 const props = defineProps({
-  placeholder: String,
-  locale: String,
-  unit: { type: String as PropType<'arbitrary' | 'week'>, default: 'arbitrary' },
-  inline: Boolean,
-  teleport: datepickerTeleportProp,
-  ...commonProps,
+  variant: { type: String as PropType<FieldVariant>, default: 'outlined' },
+  placeholder: String, locale: String, unit: { type: String as PropType<'arbitrary' | 'week'>, default: 'arbitrary' },
+  inline: Boolean, teleport: datepickerTeleportProp, ...commonProps,
 })
-
-const emit = defineEmits<{
-  'validation:touch': []
-  'validation:error': [message: string | undefined]
-}>()
+const emit = defineEmits<ValidationEvents>()
 const modelValue = defineModel<string[]>()
 const uiDefaults = useFrameworkUiDefaults()
 const locale = computed(() => props.locale ?? uiDefaults.locale)
-
 const dates = computed(() => {
   const start = parseLocalDate(modelValue.value?.at(0))
   const end = parseLocalDate(modelValue.value?.at(1))
@@ -35,32 +29,22 @@ const range = computed<[string, string] | undefined>(() => {
   return start && end ? [start, end] : undefined
 })
 const displayValue = computed(() => {
-  if (!dates.value) return undefined
-  const formatter = new Intl.DateTimeFormat(locale.value, {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-  })
-  return `${formatter.format(dates.value.start)} - ${formatter.format(dates.value.end)}`
+  if (!dates.value) return
+  const format = new Intl.DateTimeFormat(locale.value, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+  return `${format.format(dates.value.start)} - ${format.format(dates.value.end)}`
 })
-
 </script>
 
 <template>
-  <BaseInput v-bind="props" v-slot="{ controlBindings }">
+  <BaseInput v-bind="inline ? fieldAttrs(props, $attrs) : fieldControlAttrs(props, $attrs)" v-slot="{ controlBindings }">
     <div @focusout.stop>
-      <DateRangePicker
-        v-bind="{ ...controlBindings, ...(label ? { 'aria-label': label } : {}) }"
-        :model-value="range"
-        :mode="inline ? 'inline' : 'docked'"
-        :unit="unit"
-        :locale="locale"
-        :placeholder="placeholder"
-        :display-value="displayValue"
-        :error="Boolean(error)"
-        :teleport="teleport"
-        @update:model-value="modelValue = $event ?? []"
-        @invalid="emit('validation:error', $event ? 'Enter a valid date range.' : undefined)"
-        @blur="emit('validation:touch')"
-      />
+      <DateRangePicker v-bind="{ ...(inline && label ? { 'aria-label': label } : {}), ...nativeAttrs($attrs, controlBindings) }"
+        :variant="props.variant"
+        :label="inline ? undefined : fieldLabel(label, required)"
+        :supporting-text="inline ? undefined : helperMessage" :error-text="inline ? undefined : error" :error="inline && Boolean(error)"
+        :model-value="range" :mode="inline ? 'inline' : 'docked'" :unit="unit" :locale="locale"
+        :placeholder="placeholder" :display-value="displayValue" :teleport="teleport"
+        @update:model-value="modelValue = $event ?? []" @invalid="emit('validation:error', $event ? 'Enter a valid date range.' : undefined)" @blur="emit('validation:touch')" />
     </div>
   </BaseInput>
 </template>

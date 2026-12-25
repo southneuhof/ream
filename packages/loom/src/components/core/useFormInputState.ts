@@ -1,32 +1,18 @@
-import { computed, inject, provide, ref, type InjectionKey } from 'vue'
+import { computed, inject, provide, shallowReactive, type InjectionKey } from 'vue'
 
-function createPendingRegistry(track: boolean) {
-  const pending = ref(0)
-  return {
-    pending: computed(() => pending.value > 0),
-    begin() {
-      if (track) pending.value += 1
-      let released = false
-      return {
-        release: () => {
-          if (released) return
-          released = true
-          if (track) pending.value -= 1
-        },
-      }
-    },
-  }
-}
-
-const key: InjectionKey<ReturnType<typeof createPendingRegistry>> = Symbol.for('loom-form-input-pending')
-const standalone = createPendingRegistry(false)
+const key: InjectionKey<Set<symbol>> = Symbol.for('loom-form-input-pending')
 
 export function provideFormInputPending() {
-  const registry = createPendingRegistry(true)
-  provide(key, registry)
-  return registry
+  const operations = shallowReactive(new Set<symbol>())
+  provide(key, operations)
+  return computed(() => operations.size > 0)
 }
 
 export function useFormInputPending() {
-  return inject(key, standalone)
+  const operations = inject(key, null)
+  return () => {
+    const id = Symbol()
+    operations?.add(id)
+    return () => { operations?.delete(id) }
+  }
 }

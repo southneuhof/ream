@@ -1,6 +1,6 @@
 import { ref, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
-import { useFrameworkAdapters } from '../adapters/projectAdapters'
-import type { QueryNamespace, QueryValues } from './contracts'
+import { useFrameworkAdapters } from '../runtime'
+import type { QueryNamespace, QueryValues } from './client'
 
 function coerceValue(raw: unknown, fallback: unknown): unknown {
   if (raw == null || raw === '') return fallback

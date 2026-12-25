@@ -1,29 +1,28 @@
 {
-  "revision": "fe9838b9fe41e519e4fbce06d51c527d9fa7e294",
+  "revision": "b235d9927f488d616551b92ea1123d8a65ab2d85",
   "packages": {
-    "packages/loom": "804a20716dcc618baef0947f7e0547f0cab128cdb06605b160c4c12a8d09a653",
-    "packages/spool": "5c623f4f4d8e2f393f7b5059fe94735c40aaa9f22deee5ba89106c5e6a398733",
-    "packages/utilities": "9e7476613dfbfde030e82a61870eda91db418f2178bc82155a557b51c339e143"
+    "packages/loom": "d33f60bc17f76eae1cf165a6a086483e463bf227e56db1938ee46fdafb690896"
   },
   "copies": {
+    "src/components/navigations/NavigationLink.vue": "e15d9f7d2ef1f408d0e5ac5b1544f447d3e6becba699798e3bcebccd30da81a2",
     "src/assets/fonts/google-sans-flex-latin-ext.woff2": "a3bd9664466147666a1e6d36344135eb8e47c4d4fecc7da6b02226648d9e980b",
     "src/assets/fonts/google-sans-flex-latin.woff2": "9ec7b22b710ffd078fc5d89b6677d8eef8d06e33b33b7dffcf24668b689eb45c",
     "public/licenses/google-sans-flex.txt": "69522f4115e5ef3f017152461c6abdbeb3cbe212576404f8c5034f422c8375c4",
-    "src/assets/main.css": "7b0993fd52d95059bdaebd70ea14ada4f50d7fa22ce18c754e9311fb9afe3187",
+    "src/assets/main.css": "ec0f92e46ad081bac8d5cd23764ec14d0e473157fc1245bdccaadc4abc56843b",
     "src/assets/themes/dark-extension.css": "2dbdbdce8fa01fb4e0c334132043297b986b76b8cf98def3e5397f2db4399fdc",
     "src/assets/themes/dark.css": "df62f2a093ee0c55fc2b0fdb226e76e51a713b9e9c99f56a54e33e97871895a2",
     "src/assets/themes/light-extension.css": "59e1598c148a907f705987c8f94f6773f03921592a90029539352af9850ac477",
     "src/assets/themes/light.css": "1ea6b5dd503fb9441950a1930994a18a73ad959afcb70d91648984bfbdd26a36",
-    "src/framework/adapters/query/routeQuery.ts": "e2b370c2a598aa666bff121f054e415f12821bfbd61736a0001e26f2c9eb7a59",
+    "src/framework/adapters/query/routeQuery.ts": "6d0093139ec07006c8ab2702dcc9404acb3a9b90d89df2ea403af5d05b03d675",
     "src/assets/startup.css": "86171e41c1e65146031c2f29a664396b8e4dedee7dcec9d1e42491ba9895956b",
     "src/assets/app/login/login-background.webp": "e837483b62219c3bdf13838cea230044734dfbe628dc641f6d5085f40b6ab873",
-    "src/stores/colorpreference.ts": "a9c2c15b2941871687e33f1ed0e8f2d2e20c74b3f129d31dd9955156c3984143",
-    "src/routes/(public)/public.layout.vue": "7103469abb35fa9a3c54d364543437ce693b6d0d1e4315e0df432bbc2d89c05a"
+    "src/stores/colorpreference.ts": "2bba5063b1968c6b5beab0f93e18e581bb430419090dfcbf0d7ff55a48c48750",
+    "src/routes/(public)/public.layout.vue": "776f3fba570aeabb6101d0ffbbffa777ea4b63dd2c75cd67c77cf048b2351747"
   },
   "presentation": {
-    "src/components/navigations/CommandPalette.vue": "311839f78a0c01992cdfe81c214fa69058dc5ff0152a64607ae209b5566059bf",
+    "src/components/navigations/CommandPalette.vue": "43f285376d2372a58c1dd9a8f0c9b8c47a2e3917154b61325d031393451b2dc0",
     "src/components/navigations/GlobalToolbar.vue": "cc3efea2f0972ef785318b96b3c8a5166e7e38193e9030cb08c8dfa2f83dac0c",
-    "src/components/navigations/sidebar/rail/Sidebar.vue": "75ab1b0f0e038b0759e3242f0c2d7891e75cbbf725378a6e49ee5164f668663e"
+    "src/components/navigations/sidebar/rail/Sidebar.vue": "96ebee957645a0eef4c58fe5b15bd4818363149ba47831da440c951e9b9f6171"
   },
   "stylesheets": [
     "./assets/main.css",

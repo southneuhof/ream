@@ -17,7 +17,7 @@ The user requested poteto-mode during architecture and implementation. Its local
 | Decision | Implementation |
 | --- | --- |
 | Dependencies | Apostrophe 4.34.1, its Astro integration 1.18.1, Astro 7.4.12, Node adapter 11.1.13, and Astro Vue integration 7.1.6. The lockfile fixes the full dependency graph. pnpm uses its hoisted linker so Apostrophe's generated editor source can resolve its dependencies. |
-| Carta packages | Ream pins Loom 3, Spool, and Utilities to Carta `fe9838b9`. The package trees match that revision without local patches. |
+| Carta packages | Ream pins Loom 3 to Carta `b235d992` without local patches. Loom and the site use Loom M3 Core and Vue 0.1.10. Loom consumes Spool from npm, and the theme store uses localStorage directly. |
 | Carta frontend | Astro starts Vue on Admin Panel routes. Ream installs the Loom 3 runtime after sign-in. Loom manages resource route access, forms, queries, and page readiness. Tailwind 4 scans the Admin Panel, Loom, and Loom M3 components. Ream owns authentication, navigation, the Editor pane, and the account status renderer. |
 | Interface names | **Admin Panel** is the management app. **Editor** is the visual editing interface on Astro. |
 | Wisp chat | Local development uses patched Wisp 0.4.3. The Admin Panel mounts one Wisp host for administrators when Apostrophe has a CloudflareOS account configured. Its Wisp launcher uses the native button and a Remix Icon sparkle. Apostrophe authenticates the shared account and returns a native Wisp session from a CSRF-protected, non-cacheable endpoint. The browser clears its Wisp session on Ream sign-out. CloudflareOS owns chat history, workspaces, and models. |
@@ -28,7 +28,7 @@ The user requested poteto-mode during architecture and implementation. Its local
 | Local routing | Astro at `localhost:4321` serves the public site and Editor, and serves one Admin Panel shell for `/admin` and nested requests. Vue Router uses `/admin` as its history base. Apostrophe at `localhost:3000` handles CMS requests through the existing Astro integration. `CARTA_SITE_ORIGIN` sets both the Astro origin and Apostrophe's public base URL, including when a shared environment carries an older `APOS_BASE_URL`. Carta and native page writes reserve the `/admin` slug subtree. `/manage` is available to CMS content. |
 | Editor entry | **Open Editor** opens the Vue route `/admin/editor`. Its same-origin iframe loads the Astro draft inside the Admin Panel's content pane. The page seeds Apostrophe's edit context when the backend grants edit access. The stock editor owns its advisory lock, media and relationship pickers, and compact toolbar. The Vue route asks the editor to release the lock before removing the iframe and blocks navigation during an active edit or save. |
 | Page list | The Loom list renders Apostrophe's hierarchy as an expandable tree in native sibling order. Search keeps visible ancestors and title sorting applies within each level. The visual editor link uses the same eye icon as Loom's detail action. **Create** and the plus icon on a parent row open Loom `DialogForm` on the tree. The dialog shows the generated full URL in a read-only field. Apostrophe computes the path from the title and current parent under its page tree lock. |
-| Management defaults | Accounts and Roles use Loom resource lists. Pages shows Open Editor, Edit, Delete, and Add child in that order. Delete uses Loom's confirmation and Apostrophe's archive tree operation. Confirming it removes the page and its descendants from the list and the public site. Home and parked pages are protected. |
+| Management defaults | Accounts and Roles use Loom resource lists. Pages shows Open Editor, Edit, Add child, View analytics, and Delete in that order when available. Delete uses Loom's confirmation and Apostrophe's archive tree operation. Confirming it removes the page and its descendants from the list and the public site. Home and parked pages are protected. |
 | Media | The MinIO branch uses Apostrophe's native media library and Uploadfs S3 storage. Astro streams `/uploads/attachments/` and `/hkr/media/` from MinIO under stable site URLs. The deployed release still uses the earlier filesystem configuration. |
 | Contracts | Custom Carta endpoints validate their wire inputs and outputs with `@carta/contracts`. The SDK validates its responses and custom write inputs. Native CMS calls use the endpoint shapes verified in the application. |
 | Build | Apostrophe module entry points use ESM JavaScript. The SDK and contracts compile from TypeScript to ESM with declaration files. |
@@ -92,9 +92,7 @@ ream/
 ├── packages/
 │   ├── contracts/
 │   ├── sdk/
-│   ├── loom/
-│   ├── spool/
-│   └── utilities/
+│   └── loom/
 ├── package.json
 ├── pnpm-workspace.yaml
 └── turbo.json

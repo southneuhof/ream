@@ -25,7 +25,7 @@ async function signOut() {
     }
     session.value = await api.logout()
     cache.clear()
-    await router.replace({ name: 'login' })
+    await router.replace({ name: 'auth-login' })
   } catch {
     toast.error('Sign-out failed. Try again.')
   } finally {
